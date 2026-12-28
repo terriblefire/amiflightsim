@@ -158,6 +158,7 @@ static void air(flight_t *f, const matrix_t *m, int32_t accel[3], int32_t turn[3
 	accel[2] += fx_mul14(fx_mul14(fx_mul14(power, sigma), f->throttle), m->m[2][2]);
 	f->stalled = 0;
 	f->alpha = 0;
+	f->slip = 0;
 	if (speed < 2 * 64)
 		return;
 
@@ -204,6 +205,7 @@ static void air(flight_t *f, const matrix_t *m, int32_t accel[3], int32_t turn[3
 	cl = fx_mul14(force, cl);
 	cd = fx_mul14(force, cd);
 	side = fx_mul14(force, cy);
+	f->slip = side;
 	out = fx_mul14(cl, sa) - fx_mul14(cd, ca);
 	up = fx_mul14(cl, ca) + fx_mul14(cd, sa);
 	for (i = 0; i < 3; i++)

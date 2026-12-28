@@ -9,6 +9,7 @@
 #include "core/testframes.h"
 #include "core/testscene.h"
 #include "core/world.h"
+#include "render/panel.h"
 #include "render/render.h"
 
 int test_flight(void);                  /* test_flight.c */
@@ -170,6 +171,60 @@ static void test_frames(void)
 	testscene_close();
 }
 
+/* Updated bit by bit, the panel must look the same as when drawn afresh. */
+static void test_panel(void)
+{
+	static uint8_t kept[SCREEN_W * SCREEN_H + GUARD], fresh[SCREEN_W * SCREEN_H + GUARD];
+	flight_t f;
+	uint32_t fps = 0;
+	int n, i, touched = 0;
+
+	memset(&f, 0, sizeof f);
+	memset(kept, 0xfe, sizeof kept);
+	memset(fresh, 0xfe, sizeof fresh);
+	panel_background(kept);
+	for (n = 0; n < 3000; n++) {
+		uint32_t what = (uint32_t)random();     /* which of them change */
+		static flight_t before;
+		uint32_t fps_before = fps;
+
+		before = f;
+		if (what & 1) f.airspeed = rnd(0, 150 * 64);
+		if (what & 2) f.cam.pitch = (angle_t)rnd(-0x4000, 0x4000);
+		if (what & 4) f.cam.roll = (angle_t)rnd(0, 65535);
+		if (what & 8) f.pos.z = rnd(-FIX8(100), FIX8(6000));
+		if (what & 16) f.r = rnd(-60000, 60000);
+		if (what & 32) f.slip = rnd(-200000, 200000);
+		if (what & 64) f.cam.heading = (angle_t)rnd(0, 65535);
+		if (what & 128) f.v[2] = rnd(-50 * 65536, 50 * 65536);
+		if (what & 256) f.throttle = rnd(0, 16384);
+		if (what & 512) f.trim = rnd(-16384, 16384);
+		if (what & 1024) f.flap_lever = rnd(0, 3);
+		if (what & 2048) f.stalled = rnd(0, 1);
+		if (what & 4096) f.crashed = rnd(0, 1);
+		if (what & 8192) fps = (uint32_t)rnd(0, 9999);
+		panel_background(fresh);
+		panel_update(fresh, &f, fps);
+		/* its memory of what it shows must be of `kept` again */
+		panel_background(kept);
+		panel_update(kept, &before, fps_before);
+		panel_update(kept, &f, fps);
+		CHECK(!memcmp(kept, fresh, sizeof kept), "panel %d differs from a fresh one", n);
+	}
+	/* 104.2 frames a second must not lose its first digit */
+	memset(&f, 0, sizeof f);
+	panel_background(fresh);
+	panel_update(fresh, &f, 2042);
+	panel_background(kept);
+	panel_update(kept, &f, 1042);
+	CHECK(memcmp(kept, fresh, sizeof kept), "the frame rate loses its hundreds");
+	for (i = 0; i < SCREEN_W * VIEW_H; i++)
+		touched += kept[i] != 0xfe;
+	for (i = SCREEN_W * SCREEN_H; i < (int)sizeof kept; i++)
+		touched += kept[i] != 0xfe;
+	CHECK(!touched, "the panel wrote %d pixels outside its strip", touched);
+}
+
 /* The scenery pack: whole, and with a byte missing or changed it must be refused or at
  * least do no harm (the guard allocator sees to that). */
 /* the runway under the wheels, and off it */
@@ -262,7 +317,7 @@ int main(int argc, char **argv)
 {
 	static const struct { const char *name; void (*run)(void); } parts[] = {
 		{ "maths", test_maths }, { "matrix", test_matrix }, { "clip", test_clip },
-		{ "fill", test_fill }, { "frames", test_frames }, { "world", test_world }, { "flight", test_flying },
+		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "world", test_world }, { "flight", test_flying },
 	};
 	size_t i;
 
@@ -276,6 +331,6 @@ int main(int argc, char **argv)
 				printf("%s: passed\n", argv[1]);
 			return failures != 0;
 		}
-	printf("usage: test_core maths|matrix|clip|fill|frames|world|flight\n");
+	printf("usage: test_core maths|matrix|clip|fill|frames|panel|world|flight\n");
 	return 2;
 }

@@ -2,7 +2,7 @@
 #ifndef CORE_TESTFRAMES_H
 #define CORE_TESTFRAMES_H
 
-#include "core/scene.h"
+#include "core/flight.h"
 
 typedef struct {
 	int count;
@@ -17,6 +17,8 @@ extern const views_t test_views, world_views;   /* of the test scene, of a scene
 #define TRACE_VALUES  10
 void testflight(const scene_t *scene, const camera_t *start, int32_t out[TRACE_SECONDS][TRACE_VALUES]);
 
+/* sitting at view n, with the instruments showing something different in each */
+void testframe_flight(flight_t *f, const views_t *views, int n);
 void testframe_draw(uint8_t *frame, const views_t *views, int n);       /* with its panel */
 /* the views and then the flight; 0 = failed */
 int testframes_write(const char *path, uint8_t *frame, const views_t *views, const scene_t *scene);

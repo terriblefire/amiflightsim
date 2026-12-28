@@ -1,7 +1,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "core/flight.h"
 #include "core/testframes.h"
 #include "core/testscene.h"
 #include "core/world.h"
@@ -11,14 +10,27 @@
 const views_t test_views = { TEST_POSES, testscene_pose, testscene_start };
 const views_t world_views = { WORLD_VIEWS, world_view, world_start };
 
+void testframe_flight(flight_t *f, const views_t *views, int n)
+{
+	memset(f, 0, sizeof *f);
+	views->get(n, &f->cam);
+	f->pos = f->cam.pos;
+	f->airspeed = n * 128;
+	f->v[2] = (n % 21 - 10) * 65536;
+	f->r = (n % 13 - 6) * 1000;
+	f->slip = (n % 5 - 2) * 30000;
+	f->throttle = n * 256;
+	f->trim = -n * 256;
+	f->flap_lever = n % 4;
+	f->stalled = n % 3 == 1;
+	f->crashed = n % 7 == 6;
+}
+
 void testframe_draw(uint8_t *frame, const views_t *views, int n)
 {
 	flight_t f;
 
-	memset(&f, 0, sizeof f);
-	views->get(n, &f.cam);
-	f.pos = f.cam.pos;
-	f.airspeed = n * 64;
+	testframe_flight(&f, views, n);
 	render_prepare(&f.cam);
 	render_draw(frame);
 	panel_background(frame);

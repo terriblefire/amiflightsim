@@ -1,7 +1,7 @@
 /* AmiFS on the Amiga.
  *   amifs            fly, over egpk.world if it is there or else the test scene:
  *                    cursor keys or joystick = stick, A/Z power, comma/point pedals,
- *                    F/R flaps down/up, T/G trim nose up/down, B brakes,
+ *                    F/R flaps down/up, T/G trim nose down/up, B brakes,
  *                    Return back to the runway, Esc quits
  *   amifs BENCH [N]  show every test view N times (5) and write the timings to amifs.log
  *   amifs TEST FILE [WORLD]  write the test views to a file, without opening a screen
@@ -29,23 +29,25 @@ static UBYTE *frame;
 static const views_t *views;            /* of what is loaded */
 
 typedef struct {
-	ULONG frames, prepare, draw, show;      /* E-clock ticks */
+	ULONG frames, prepare, draw, panel, show;      /* E-clock ticks */
 	ULONG objects, vertices, faces, clipped, pixels;
 } totals_t;
 
 static void one_frame(const flight_t *f, ULONG fps10, totals_t *t)
 {
-	ULONG t0 = timer_ticks(), t1, t2;
+	ULONG t0 = timer_ticks(), t1, t2, t3;
 
 	render_prepare(&f->cam);
 	t1 = timer_ticks();
 	render_draw(frame);
-	panel_update(frame, f, fps10);
 	t2 = timer_ticks();
+	panel_update(frame, f, fps10);
+	t3 = timer_ticks();
 	video_show(frame);
-	t->show += timer_ticks() - t2;
+	t->show += timer_ticks() - t3;
 	t->prepare += t1 - t0;
 	t->draw += t2 - t1;
+	t->panel += t3 - t2;
 	t->frames++;
 	t->objects += r_stats.objects;
 	t->vertices += r_stats.vertices;
@@ -56,16 +58,18 @@ static void one_frame(const flight_t *f, ULONG fps10, totals_t *t)
 
 static void report(FILE *out, const totals_t *t)
 {
-	unsigned long n = t->frames, prepare, draw, show, sum;
+	unsigned long n = t->frames, prepare, draw, panel, show, sum;
 
 	if (!n)
 		return;
 	prepare = timer_ticks_to_us(t->prepare / n);
 	draw = timer_ticks_to_us(t->draw / n);
+	panel = timer_ticks_to_us(t->panel / n);
 	show = timer_ticks_to_us(t->show / n);
-	sum = prepare + draw + show;
-	fprintf(out, "%lu frames; per frame: transform and sort %lu us, fill %lu us, display %lu us, "
-	        "all %lu us (%lu fps)\n", n, prepare, draw, show, sum, sum ? 1000000UL / sum : 0);
+	sum = prepare + draw + panel + show;
+	fprintf(out, "%lu frames; per frame: transform and sort %lu us, fill %lu us, panel %lu us, "
+	        "display %lu us, "
+	        "all %lu us (%lu fps)\n", n, prepare, draw, panel, show, sum, sum ? 1000000UL / sum : 0);
 	fprintf(out, "per frame: %lu tiles, %lu vertices, %lu faces (%lu clipped), %lu pixels\n",
 	        t->objects / n, t->vertices / n, t->faces / n, t->clipped / n, t->pixels / n);
 }
@@ -85,11 +89,9 @@ static void bench(int rounds)
 	int round, n;
 
 	panel_background(frame);
-	memset(&f, 0, sizeof f);
 	for (round = 0; round < rounds; round++)
 		for (n = 0; n < views->count; n++) {
-			views->get(n, &f.cam);
-			f.pos = f.cam.pos;
+			testframe_flight(&f, views, n);
 			one_frame(&f, 0, &t);
 		}
 	log = fopen("amifs.log", "w");

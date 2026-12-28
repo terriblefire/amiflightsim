@@ -48,7 +48,7 @@ AMI_CFLAGS   = -std=gnu99 -O2 -fomit-frame-pointer -m$(1) -msoft-float -noixemul
 
 HOST_CORE := $(CORE:src/%.c=build/host/%.o) build/host/sintab.o $(HOST_LOOPS)
 
-TESTS := maths matrix clip fill frames world flight
+TESTS := maths matrix clip fill frames panel world flight
 .PHONY: all world fetch test $(TESTS:%=test-%) test-amiga test-030 test-060 test-input bench shot shot-030 shot-060 run clean
 all: build/amifs-host build/test_core build/amifs.030 build/amifs.060 world
 

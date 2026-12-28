@@ -1,5 +1,5 @@
 #!/bin/sh
-# Flies the 68030 build with played-in keys, three emulators side by side, and
+# Flies the 68030 build with played-in keys, four emulators side by side, and
 # checks how each flight ended. The limits are wide: key timing depends on the emulator.
 AIMATIC=${AIMATIC:-$HOME/git/aimatic}
 export AIMATIC_HEADLESS=1 AIMATIC_RUN_FRAMES=3000 AMIFS_CPU=68030 AIMATIC_FSUAE="$PWD/tests/fsuae.sh"
@@ -21,11 +21,13 @@ amifs >out.txt" || return 1
 	}
 }
 
-# 20: A, 4d: cursor down, 4f: cursor left, 35: B, 23: F
+# 20: A, 4d: cursor down, 4f: cursor left, 24: G
 fly take-off 's > 50 && z > 60 && /flying/ && (h < 10 || h > 350)' "down:20 wait:900 down:4d wait:70 up:4d wait:600 up:20" & a=$!
 fly left-turn 's > 50 && z > 60 && /flying/ && h > 180 && h < 352' "down:20 wait:900 down:4d wait:70 up:4d wait:500 down:4f wait:45 up:4f wait:200 up:20" & b=$!
 fly mouse 'h == 0 && s == 0 && /on the ground/' "mouse:20,-10 wait:5 mouse:20,-10 wait:5 down:4d wait:50 up:4d mouse:90,90 wait:50" & c=$!
+# trimmed nose up it leaves the runway by itself
+fly trim-up 's > 50 && z > 60 && /flying/' "down:20 down:24 wait:50 up:24 wait:1400 up:20" & d=$!
 bad=0
-for p in $a $b $c; do wait "$p" || bad=1; done
+for p in $a $b $c $d; do wait "$p" || bad=1; done
 [ $bad = 0 ] && echo "keys: passed (and the mouse does nothing)"
 exit $bad

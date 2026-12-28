@@ -24,6 +24,7 @@ typedef struct {
 	int flap_lever;                 /* 0..3 */
 	int on_ground, stalled, crashed;
 	int32_t airspeed;               /* indicated, 1/64 m/s */
+	int32_t slip;                   /* push of the air from the left, 16.16 m/s2 */
 	int32_t alpha;                  /* angle of attack, Q14 radians */
 } flight_t;
 

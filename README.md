@@ -3,9 +3,9 @@
 An open world civil flight simulator for accelerated Amigas (68030 at 50MHz and up, AGA),
 to be built from real-world scenery and navigation data. GPL v2 or later, see `COPYING`.
 
-So far: the flat-shaded renderer, and 104 km square of real scenery round EGPK (Glasgow
-Prestwick), and a light aircraft of the Cessna 172 class to fly over it. The panel is plain
-readouts, and there is no wind, engine sound or radio navigation yet.
+So far: the flat-shaded renderer, 104 km square of real scenery round EGPK (Glasgow
+Prestwick), and a light aircraft of the Cessna 172 class to fly over it, with the six basic
+instruments. There is no wind, engine sound or radio navigation yet.
 
     make -j8             build/amifs.030 and build/amifs.060, and the Mac tools
     make fetch           download the scenery's source data to cache/ (make does it if need be)
@@ -26,7 +26,7 @@ It needs `m68k-amigaos-gcc`, `vasmm68k_mot`, Python 3.11, and `~/git/aimatic` fo
 | A / Z | more / less power |
 | , / . | left / right pedal: rudder, and nose wheel on the ground |
 | F / R | flaps down / up a notch |
-| T / G | trim nose up / down |
+| T / G | trim nose down / up |
 | B | brakes |
 | Return | back to the runway |
 | Esc | quit |

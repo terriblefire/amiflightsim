@@ -17,8 +17,8 @@ extern volatile struct Custom custom;
 #define KEY_Z     0x31                  /* less */
 #define KEY_COMMA 0x38                  /* left pedal */
 #define KEY_POINT 0x39                  /* right pedal */
-#define KEY_T     0x14                  /* trim nose up */
-#define KEY_G     0x24                  /* and down */
+#define KEY_T     0x14                  /* trim nose down: the upper key, as with the stick */
+#define KEY_G     0x24                  /* and up */
 #define KEY_B     0x35                  /* brakes */
 
 static UBYTE held[128], pressed[128];
@@ -61,6 +61,6 @@ void input_controls(controls_t *c)
 	c->right = right - left;
 	c->rudder = held[KEY_POINT] - held[KEY_COMMA];
 	c->throttle = held[KEY_A] - held[KEY_Z];
-	c->trim = held[KEY_T] - held[KEY_G];
+	c->trim = held[KEY_G] - held[KEY_T];
 	c->brake = held[KEY_B];
 }
