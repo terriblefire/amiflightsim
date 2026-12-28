@@ -1,0 +1,38 @@
+/* The aircraft: a light four-seater of the Cessna 172 class, in six degrees of freedom. */
+#ifndef CORE_FLIGHT_H
+#define CORE_FLIGHT_H
+
+#include "core/ground.h"
+
+#define FLIGHT_HZ 50                    /* steps a second, whatever the frame rate */
+
+/* What the pilot is doing, each -1, 0 or 1. */
+typedef struct {
+	int pull, right, rudder;        /* stick back, stick right, right pedal */
+	int throttle, trim;             /* more power, nose up */
+	int brake;
+} controls_t;
+
+typedef struct {
+	camera_t cam;                   /* the pilot's eyes, and the attitude */
+	vec3 pos;                       /* of the centre of gravity */
+	uint8_t pos_low[3];             /* its next 8 bits */
+	int32_t v[3];                   /* over the ground: east, north, up. 16.16 m/s */
+	int32_t p, q, r;                /* roll right, nose up, yaw right. 16.16 rad/s */
+	uint32_t heading, pitch, roll;  /* angles, with 16 more bits */
+	int32_t elevator, aileron, rudder, throttle, trim, flaps;       /* where they are, Q14 */
+	int flap_lever;                 /* 0..3 */
+	int on_ground, stalled, crashed;
+	int32_t airspeed;               /* indicated, 1/64 m/s */
+	int32_t alpha;                  /* angle of attack, Q14 radians */
+} flight_t;
+
+void flight_start(flight_t *f, const camera_t *where, const scene_t *scene);   /* on the ground */
+void flight_step(flight_t *f, const controls_t *c, const ground_t *g);         /* g NULL = no ground */
+void flight_run(flight_t *f, const controls_t *c, const scene_t *scene, int steps);
+
+int32_t flight_knots(const flight_t *f);
+int32_t flight_feet(const flight_t *f);
+int32_t flight_climb(const flight_t *f);        /* feet a minute */
+
+#endif

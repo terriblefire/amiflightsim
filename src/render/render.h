@@ -1,0 +1,48 @@
+/* The flat-shaded renderer: an 8-bit chunky frame, 3D window on top, panel below. */
+#ifndef RENDER_RENDER_H
+#define RENDER_RENDER_H
+
+#include "core/scene.h"
+
+#define SCREEN_W    320
+#define SCREEN_H    200
+#define VIEW_H      136                 /* the 3D window; the panel has the rest */
+#define FOCAL_BITS  8                   /* focal length 256 pixels: 64 degrees across */
+#define NEAR_Z      FIX8(1)
+
+typedef struct { int32_t x, y, z; } cvec;       /* camera space, fix8: right, up, forward */
+typedef struct { int16_t x, y; } spt;           /* screen, 28.4 pixels */
+
+typedef struct {
+	uint32_t objects;               /* in view */
+	uint32_t vertices, faces;       /* transformed, drawn (decals and sky included; not those
+	                                 * too small to cover a pixel) */
+	uint32_t clipped, pixels;       /* faces that needed clipping, pixels filled */
+} render_stats;
+
+extern render_stats r_stats;
+
+/* transform.c */
+typedef struct { int16_t m[3][3]; } matrix_t;   /* Q14 rows: right, up, forward */
+void camera_matrix(matrix_t *out, const camera_t *cam);
+
+/* clip.c: distances to the view planes, and clipping to them */
+#define CLIP_PLANES 5
+unsigned clip_outcode(const cvec *v);
+int clip_face(cvec *a, cvec *b, int n, unsigned planes, const cvec **out);  /* scratch: n + CLIP_PLANES each */
+void project(spt *out, const cvec *v);
+
+/* span.c */
+enum { FILL_BACK, FILL_EMPTY, FILL_DONE };      /* seen from behind; covers no pixel; drawn */
+int fill_poly(uint8_t *frame, const spt *p, int n, uint8_t color);
+
+/* sky.c */
+void draw_sky(uint8_t *frame, const matrix_t *m);
+
+/* render.c. render_open sizes its buffers from the scene; 0 = out of memory. */
+int render_open(const scene_t *scene);
+void render_close(void);
+void render_prepare(const camera_t *cam);       /* transform, cull and sort */
+void render_draw(uint8_t *frame);               /* fill the 3D window */
+
+#endif

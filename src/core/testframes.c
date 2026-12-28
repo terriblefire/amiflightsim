@@ -1,0 +1,78 @@
+#include <stdio.h>
+#include <string.h>
+
+#include "core/flight.h"
+#include "core/testframes.h"
+#include "core/testscene.h"
+#include "core/world.h"
+#include "render/panel.h"
+#include "render/render.h"
+
+const views_t test_views = { TEST_POSES, testscene_pose, testscene_start };
+const views_t world_views = { WORLD_VIEWS, world_view, world_start };
+
+void testframe_draw(uint8_t *frame, const views_t *views, int n)
+{
+	flight_t f;
+
+	memset(&f, 0, sizeof f);
+	views->get(n, &f.cam);
+	f.pos = f.cam.pos;
+	f.airspeed = n * 64;
+	render_prepare(&f.cam);
+	render_draw(frame);
+	panel_background(frame);
+	panel_update(frame, &f, (uint32_t)n);
+}
+
+void testflight(const scene_t *scene, const camera_t *start, int32_t out[TRACE_SECONDS][TRACE_VALUES])
+{
+	flight_t f;
+	int s, i;
+
+	flight_start(&f, start, scene);
+	for (s = 0; s < TRACE_SECONDS; s++) {
+		controls_t c = { 0 };
+
+		c.throttle = s >= 2 && s < 60 ? 1 : s >= 100 ? -1 : 0;
+		f.flap_lever = s >= 100;
+		c.brake = s < 2;
+		for (i = 0; i < 10; i++) {
+			c.pull = s < 40 && flight_knots(&f) > 55 && (int16_t)f.cam.pitch < (int)DEG(7);
+			c.right = s < 45 || s >= 100 ? 0 : (int16_t)f.cam.roll < (int)(s < 65 ? DEG(20) : 0) ? 1 : s >= 65 ? -1 : 0;
+			c.rudder = s == 80;
+			flight_run(&f, &c, scene, FLIGHT_HZ / 10);
+		}
+		{
+			const int32_t now[TRACE_VALUES] = { f.pos.x, f.pos.y, f.pos.z, f.v[0], f.v[1], f.v[2],
+				(int32_t)f.heading, (int32_t)f.pitch, (int32_t)f.roll,
+				f.airspeed * 4 + f.crashed * 2 + f.on_ground };
+
+			memcpy(out[s], now, sizeof now);
+		}
+	}
+}
+
+int testframes_write(const char *path, uint8_t *frame, const views_t *views, const scene_t *scene)
+{
+	static int32_t trace[TRACE_SECONDS][TRACE_VALUES];
+	camera_t start;
+	FILE *out = fopen(path, "wb");
+	int n, ok = out != NULL;
+
+	for (n = 0; ok && n < views->count; n++) {
+		testframe_draw(frame, views, n);
+		ok = fwrite(frame, SCREEN_W * SCREEN_H, 1, out) == 1;
+	}
+	views->start(&start);
+	testflight(scene, &start, trace);
+	for (n = 0; ok && n < TRACE_SECONDS * TRACE_VALUES; n++) {
+		uint32_t v = (uint32_t)trace[n / TRACE_VALUES][n % TRACE_VALUES];
+		const uint8_t b[4] = { (uint8_t)(v >> 24), (uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v };
+
+		ok = fwrite(b, sizeof b, 1, out) == 1;
+	}
+	if (out && fclose(out))
+		ok = 0;
+	return ok;
+}

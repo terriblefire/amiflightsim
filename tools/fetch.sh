@@ -1,0 +1,24 @@
+#!/bin/sh
+# Download the source data for the EGPK scenery into cache/, whatever is not there yet.
+mkdir -p cache
+get() { # file url
+	[ -s "cache/$1" ] && return
+	echo "fetching $1"
+	curl -sfL --retry 3 -o "cache/$1.part" "$2" && mv "cache/$1.part" "cache/$1" && return
+	echo "could not fetch $2" >&2
+	return 1
+}
+dem=https://copernicus-dem-30m.s3.amazonaws.com
+cover=https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map
+fg=https://gitlab.com/flightgear/fgdata/-/raw/next
+oa=https://davidmegginson.github.io/ourairports-data
+bad=0
+for t in N55_00_W004 N55_00_W005 N55_00_W006; do
+	n=Copernicus_DSM_COG_10_${t}_00_DEM
+	get $n.tif $dem/$n/$n.tif || bad=1
+done
+n=ESA_WorldCover_10m_2021_v200_N54W006_Map.tif
+get $n $cover/$n || bad=1
+get apt.dat.gz $fg/Airports/apt.dat.gz || bad=1
+get runways.csv $oa/runways.csv || bad=1
+exit $bad
