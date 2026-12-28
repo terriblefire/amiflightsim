@@ -74,7 +74,7 @@ static face_t *add_face(mesh_t *m, uint32_t slot)
 	f->color = 0;
 	f->decal = 0;
 	f->decals = 0;
-	f->unused = 0;
+	f->rise = 0;
 	return f;
 }
 

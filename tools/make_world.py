@@ -1,6 +1,6 @@
 #!/usr/bin/env python3.11
 """Make a scenery pack from public data: elevation (Copernicus), land cover (ESA WorldCover)
-and an airport (FlightGear's apt.dat, OurAirports). See make_world.py --help.
+and an airport (FlightGear's apt.dat, OurAirports, OpenStreetMap). See make_world.py --help.
 
 Everything is on a flat metre grid (transverse Mercator, centred on the main runway), x east
 and y north, cut into 8 km tiles. The file format is in src/core/world.c."""
@@ -8,7 +8,6 @@ import argparse
 import csv
 import math
 import multiprocessing
-import re
 import struct
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -27,14 +26,14 @@ from scipy import ndimage
 from scipy.spatial import Delaunay
 
 sys.path.insert(0, str(Path(__file__).parent))
+from airfield import airport_objects, read_buildings  # noqa: E402
 from apt import read_airport  # noqa: E402
+from mesh import FACE_SKIRT, LODS, RAMPS, Mesh, quarter, rgb, shade  # noqa: E402
 
 ROOT = Path(__file__).parent.parent
 TILE = 8000                     # metres
 STEP = 40                       # of the elevation and land cover grids
 N = TILE // STEP                # steps across a tile
-SCALE = 2                       # vertices in quarter metres
-LODS = 4
 RANGE = (5500, 12000, 24000, 90000)     # metres at which each level gives way to the next
 HEIGHT_TOL = (8, 22, 55, 130)           # metres of error allowed, by level
 FACES = (400, 160, 50, 16)              # most triangles in a tile, by level
@@ -43,31 +42,11 @@ COAST_SEG = (350, 700, 1500, 3000)      # longest piece of coast
 LAKE_KM2 = (0.06, 0.3, 1.5, 6.0)        # smallest water kept
 COVER_BLUR = (200, 400, 800, 1600)      # land cover patches smaller than this merge
 SKIRT = (25, 60, 130, 250)              # how far skirts hang down
-FACE_SKIRT = 0x100
 WATER = 80                              # WorldCover class
 
 # WorldCover class -> palette ramp
 RAMP_OF = {10: "FOREST", 20: "MOOR", 30: "GRASS", 40: "CROP", 50: "TOWN", 60: "SAND",
            70: "GREY", 80: "WATER", 90: "MOOR", 95: "FOREST", 100: "MOOR"}
-
-
-def read_palette():
-    """Ramp numbers and end colours, from the C source so that there is one copy of them."""
-    names = re.search(r"enum \{(.*?)\}", (ROOT / "src/core/palette.h").read_text(), re.S).group(1)
-    ramps = {n: i for i, n in enumerate(re.findall(r"RAMP_(\w+)", names))}
-    ends = {}
-    for name, body in re.findall(r"\[RAMP_(\w+)\]\s*=\s*\{(.*?)\}\}", (ROOT / "src/core/palette.c").read_text()):
-        v = list(map(int, re.findall(r"\d+", body)))
-        ends[ramps[name]] = (v[:3], v[3:6])
-    return ramps, ends
-
-
-RAMPS, RAMP_ENDS = read_palette()
-
-
-def rgb(color):
-    lo, hi = RAMP_ENDS[(color & 255) >> 4]
-    return tuple(a + (b - a) * (color & 15) // 15 for a, b in zip(lo, hi))
 
 
 # ---- source data ---------------------------------------------------------------------
@@ -158,7 +137,7 @@ class Region:
 class Field:
     """The airport, laid on one sloping plane."""
 
-    def __init__(self, airport, project, ends):
+    def __init__(self, airport, project, ends, buildings):
         self.runways = []
         for width, _surface, two in airport.runways:
             self.runways.append((width, [(name, np.array(project(lon, lat)), displaced)
@@ -170,7 +149,8 @@ class Field:
             shape = shapely.make_valid(shapely.Polygon(flat[0], flat[1:])).simplify(6)
             self.pavements.append((surface, shape))
         outline = shapely.union_all([p for _, p in self.pavements]
-                                    + [shapely.LineString([e[1] for e in r]).buffer(w / 2) for w, r in self.runways])
+                                    + [shapely.LineString([e[1] for e in r]).buffer(w / 2) for w, r in self.runways]
+                                    + [b.shape for b in buildings if b.on_airfield])
         hull = shapely.segmentize(outline.convex_hull.simplify(40).buffer(70, join_style="mitre"), 250)
         self.hull = shapely.Polygon(np.round(np.asarray(hull.exterior.coords) * 4) / 4)
         # the plane through the surveyed runway ends, as nearly as it goes
@@ -184,43 +164,6 @@ class Field:
 
 
 # ---- tiles -----------------------------------------------------------------------------
-
-def quarter(v):
-    return np.round(np.asarray(v, float) * 4) / 4
-
-
-class Mesh:
-    def __init__(self, cx, cy):
-        self.cx, self.cy = cx, cy
-        self.verts, self.lookup = [], {}
-        self.faces, self.decals = [], []        # (corners, colour, has decals)
-
-    def vert(self, x, y, z):
-        v = (round((x - self.cx) * 4), round((y - self.cy) * 4), round(z * 4))
-        if v not in self.lookup:
-            self.lookup[v] = len(self.verts)
-            self.verts.append(v)
-        return self.lookup[v]
-
-    def pack(self):
-        index, records = [], []
-        for corners, color, host in self.faces + self.decals:
-            records.append(struct.pack(">IHHIHH", len(index), len(corners), color,
-                                       len(self.faces) if host else 0, len(self.decals) if host else 0, 0))
-            index += corners
-        head = struct.pack(">5i", SCALE, len(self.verts), len(self.faces), len(self.decals), len(index))
-        body = (np.array(self.verts, ">i2").tobytes() + b"".join(records) + np.array(index, ">u2").tobytes())
-        return head, body
-
-
-SUN = np.array([-7300, -8900, 11650]) / 16384
-
-
-def shade(p, q, r):
-    """0..15, with the slopes made twice as steep as they are to bring the land out."""
-    n = np.cross(q - p, r - p) * (2, 2, 1)
-    return 3 + int(max(0.0, n @ SUN / (np.linalg.norm(n) or 1)) * 12)
-
 
 def ground_color(kind, height, light):
     ramp = RAMP_OF[kind]
@@ -389,42 +332,6 @@ def tile_mesh(ix, iy, lod):
     return mesh
 
 
-def convex_parts(shape):
-    """Cut a shape into convex pieces: triangles, joined up while they stay convex."""
-    loops = []
-    for part in shapely.get_parts(shapely.constrained_delaunay_triangles(shape)):
-        q = [tuple(c) for c in shapely.orient_polygons(part).exterior.coords[:3]]
-        if part.area > 4:
-            loops.append(q)
-
-    def convex(q):
-        v = np.roll(q, -1, axis=0) - np.asarray(q)
-        w = np.roll(v, -1, axis=0)
-        return np.all(v[:, 0] * w[:, 1] - v[:, 1] * w[:, 0] >= -1e-6)
-
-    k = 0
-    while k < len(loops):
-        a = loops[k]
-        for m in range(k + 1, len(loops)):
-            b = loops[m]
-            for i, p in enumerate(a):
-                q = a[(i + 1) % len(a)]
-                if q in b and b[(b.index(q) + 1) % len(b)] == p:
-                    j = b.index(q)
-                    # a from q round to p, then b from after p round to before q
-                    joined = a[i + 1:] + a[:i + 1] + [b[(j + 2 + n) % len(b)] for n in range(len(b) - 2)]
-                    if len(set(joined)) == len(joined) and convex(joined):
-                        break
-            else:
-                continue
-            loops[k] = joined
-            del loops[m]
-            break
-        else:
-            k += 1
-    return loops
-
-
 def add_decals(mesh, lod):
     def flat(corners, color):
         q = np.asarray(corners, float)
@@ -432,15 +339,11 @@ def add_decals(mesh, lod):
             q = q[::-1]
         mesh.decals.append(([mesh.vert(x, y, float(field.z(x, y))) for x, y in q], color, False))
 
-    tar, white = RAMPS["TARMAC"] * 16, RAMPS["GREY"] * 16 + 14
-    if lod == 0:
-        for surface, shape in field.pavements:
-            for part in convex_parts(shape):
-                flat(part, tar + (12 if surface == 2 else 9))
+    tar = RAMPS["TARMAC"] * 16
     for number, (width, ends) in enumerate(field.runways):
         if lod == 2 and number:
             break
-        (_, a, shift_a), (_, b, shift_b) = ends
+        (_, a, _), (_, b, _) = ends
         length = np.hypot(*(b - a))
         along = (b - a) / length
         across = np.array([along[1], -along[0]])
@@ -450,19 +353,6 @@ def add_decals(mesh, lod):
             flat([o, o + across * wide, o + across * wide + along * long, o + along * long], color)
 
         bar(0, -width / 2, length, width, tar + 6)
-        if lod:
-            continue
-        for near in (shift_a + 6, length - shift_b - 36):
-            for k in range(4):
-                for d in (2.5 + k * 5, -5.5 - k * 5):
-                    bar(near, d, 30, 3, white)
-        for near in (shift_a + 400, length - shift_b - 450):
-            for d in (6, -14):
-                bar(near, d, 50, 8, white)
-        s = shift_a + 90
-        while s + 30 < length - shift_b - 80:
-            bar(s, -0.5, 30, 1, white)
-            s += 60
 
 
 # ---- putting it together -----------------------------------------------------------------
@@ -471,14 +361,15 @@ region = field = None
 
 
 def make_tile(at):
-    ix, iy = at
-    meshes = [tile_mesh(ix, iy, lod) for lod in range(LODS)]
-    top = max(abs(v[2]) for m in meshes for v in m.verts) / 4
+    return pack_object([tile_mesh(*at, lod) for lod in range(LODS)], 0)
+
+
+def pack_object(meshes, detail):
+    radius = max((math.hypot(*v) for m in meshes for v in m.verts), default=0) / 4 + 1
     packed = [m.pack() for m in meshes]
-    radius = math.hypot(TILE / math.sqrt(2), top) + 1
-    head = struct.pack(">4i", round(meshes[0].cx * 256), round(meshes[0].cy * 256), 0, math.ceil(radius * 256))
+    head = struct.pack(">5i", round(meshes[0].cx * 256), round(meshes[0].cy * 256), 0, math.ceil(radius * 256), detail)
     outline = [[([(meshes[0].cx + mesh.verts[c][0] / 4, meshes[0].cy + mesh.verts[c][1] / 4) for c in corners], color)
-                for corners, color, _ in mesh.faces + mesh.decals if not color & FACE_SKIRT]
+                for corners, color, _ in mesh.faces + mesh.decals if not color & FACE_SKIRT and len(corners) > 2]
                for mesh in meshes[:1]][0]
     return (head + b"".join(h for h, _ in packed), b"".join(b for _, b in packed),
             [(len(m.verts), len(m.faces), len(m.decals)) for m in meshes], outline)
@@ -515,7 +406,8 @@ def main():
     project = pyproj.Transformer.from_crs("EPSG:4326", crs, always_xy=True).transform
     surveyed = [(e, r, project(float(r[f"{e}_longitude_deg"]), float(r[f"{e}_latitude_deg"])),
                  float(r[f"{e}_elevation_ft"]) * 0.3048) for r in now for e in ("le", "he")]
-    field = Field(airport, project, [(p, z) for _, _, p, z in surveyed])
+    buildings, tower = read_buildings(args.cache / f"{args.icao}.osm.json", project)
+    field = Field(airport, project, [(p, z) for _, _, p, z in surveyed], buildings)
 
     print(f"{args.icao}: centre {lat:.5f}, {lon:.5f}")
     geod = pyproj.Geod(ellps="WGS84")
@@ -548,6 +440,8 @@ def main():
     with ProcessPoolExecutor(mp_context=multiprocessing.get_context("fork")) as pool:
         tiles = list(pool.map(make_tile, todo, chunksize=4))
 
+    extras = [pack_object(*o) for o in airport_objects(airport, field, names, buildings, tower, project)]
+
     width, ends = field.runways[0]
     first, other = sorted(ends, key=lambda e: names[e[0]])
     d = (other[1] - first[1]) / math.dist(other[1], first[1])
@@ -555,19 +449,21 @@ def main():
     heading = round(math.atan2(d[0], d[1]) / (2 * math.pi) * 65536) & 0xffff
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "wb") as out:
-        out.write(struct.pack(">4s2i", b"AFSW", 1, len(tiles)))
+        out.write(struct.pack(">4s2i", b"AFSW", 2, len(tiles) + len(extras)))
         out.write(struct.pack(">4i", *(round(v * 256) for v in (*start, field.z(*start) + 2)), heading))
         out.write(struct.pack(f">{LODS}i", *(r * 256 for r in RANGE)))
-        for head, _, _, _ in tiles:
+        for head, _, _, _ in tiles + extras:
             out.write(head)
-        for _, body, _, _ in tiles:
+        for _, body, _, _ in tiles + extras:
             out.write(body)
     counts = np.array([t[2] for t in tiles])
     for l in range(LODS):
         print(f"  level {l}: {counts[:, l, 1].mean():.0f} faces a tile, at most {counts[:, l, 1].max()}; "
               f"{counts[:, l, 0].mean():.0f} vertices")
+    most = [sum(t[2][l][1] for t in extras) for l in range(LODS)]
+    print(f"  airport: {len(extras)} objects more, with {most} faces and lights by level")
     print(f"  {args.out}: {args.out.stat().st_size / 1e6:.1f} MB, start {names[first[0]]}, heading {heading * 360 / 65536:.1f}")
-    polygons = [p for t in tiles for p in t[3]]
+    polygons = [p for t in tiles + extras for p in t[3]]
     picture(args.out.with_suffix(".map.png"), polygons, -region.half, -region.half, region.half * 2, 1300)
     picture(args.out.with_suffix(".airport.png"), polygons, -2500, -2500, 5000, 1300)
     args.out.with_suffix(".credits.txt").write_text(CREDITS)
@@ -583,6 +479,10 @@ ESA WorldCover 2021 (CC BY 4.0): (c) ESA WorldCover project 2021 / Contains modi
 Sentinel data (2021) processed by ESA WorldCover consortium. doi:10.5281/zenodo.7254221
 
 Airport layout: FlightGear's apt.dat, (c) 2013 Robin A. Peel and the FlightGear team, GPL v2 or later.
+
+Buildings: (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright. They are
+available under the Open Database License (ODbL) 1.0, and so is their simplified form in this pack.
+Few have a height there: most heights are guesses from the size of the building.
 
 Runway names and elevations: OurAirports (public domain), https://ourairports.com/data/
 

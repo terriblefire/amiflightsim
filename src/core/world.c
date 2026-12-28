@@ -2,7 +2,7 @@
  *   long     'AFSW', version, objects
  *   long     x, y, z, heading of the start
  *   long     range[LODS]
- *   objects  long x, y, z, radius; for each level: scale, verts, faces, decals, indices
+ *   objects  long x, y, z, radius, detail; for each level: scale, verts, faces, decals, indices
  *   then for each object and level: the vertices, faces (decals last) and indices
  */
 #include <stdio.h>
@@ -11,7 +11,7 @@
 #include "core/world.h"
 
 #define MAGIC   0x41465357L
-#define VERSION 1
+#define VERSION 2
 
 static scene_t scene;
 static camera_t start;
@@ -83,7 +83,7 @@ static int get_mesh(FILE *in, mesh_t *m)
 	for (i = 0; i < faces; i++) {
 		const face_t *f = &m->face[i];
 
-		if (f->count < 3 || f->first > m->indices || f->count > m->indices - f->first
+		if (!f->count || f->count == 2 || f->first > m->indices || f->count > m->indices - f->first
 		    || (f->decals && (f->decal > faces || f->decals > faces - f->decal)))
 			return 0;
 	}
@@ -97,7 +97,7 @@ static int get_mesh(FILE *in, mesh_t *m)
 const scene_t *world_open(const char *path, const char **error)
 {
 	FILE *in = *path ? fopen(path, "rb") : NULL;
-	int32_t head[7 + LODS], v[4 + LODS * 5];
+	int32_t head[7 + LODS], v[5 + LODS * 5];
 	uint32_t i;
 	int l, ok;
 
@@ -126,16 +126,21 @@ const scene_t *world_open(const char *path, const char **error)
 	for (i = 0; ok && i < scene.objects; i++) {
 		object_t *o = &scene.object[i];
 
-		ok = get_longs(in, v, 4 + LODS * 5);
+		ok = get_longs(in, v, 5 + LODS * 5);
 		if (!ok)
 			break;
 		o->origin.x = v[0];
 		o->origin.y = v[1];
 		o->origin.z = v[2];
 		o->radius = v[3];
+		o->detail = v[4];
+		if (o->detail < 0 || o->detail > 4) {
+			ok = 0;
+			break;
+		}
 		for (l = 0; l < LODS; l++) {
 			mesh_t *m = &o->lod[l];
-			const int32_t *n = &v[4 + l * 5];
+			const int32_t *n = &v[5 + l * 5];
 
 			m->scale = n[0];
 			m->verts = (uint32_t)n[1];

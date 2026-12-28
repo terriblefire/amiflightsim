@@ -15,14 +15,20 @@ typedef struct {
 	uint32_t first;                 /* into mesh.index */
 	uint16_t count;
 	uint16_t color;
-	uint32_t decal;                 /* first decal, into mesh.face */
+	uint32_t decal;                 /* first decal, into mesh.face; of a light, see below */
 	uint16_t decals;
-	uint16_t unused;                /* the same 16 bytes everywhere, and in world files */
+	uint16_t rise;                  /* the same 16 bytes everywhere, and in world files */
 } face_t;
 
 /* Added to a colour: a skirt, hung from a tile's edge to hide the gap to a neighbour at
  * another level of detail. It is drawn before anything else near it. */
 #define FACE_SKIRT 0x100
+
+/* A face with a single corner is a light. One way: it is only seen from in front, `decal`
+ * being the heading it shines to. PAPI: four in a row that show white or red by how high
+ * they are seen from, about the glide slope whose tangent (Q14) is `rise`. */
+#define FACE_ONE_WAY 0x200
+#define FACE_PAPI    0x400
 
 typedef struct {
 	int32_t scale;                  /* vertices are in units of 2^-scale metres */
@@ -41,6 +47,7 @@ void mesh_finish(mesh_t *m);            /* works out ground_verts */
 typedef struct {
 	vec3 origin;
 	fix8 radius;                    /* of a sphere round the origin that holds it all */
+	int32_t detail;                 /* the scene's ranges are 2^detail times shorter for it */
 	mesh_t lod[LODS];               /* finest first */
 } object_t;
 

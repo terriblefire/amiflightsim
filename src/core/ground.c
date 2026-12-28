@@ -73,7 +73,7 @@ int ground_find(const scene_t *s, fix8 x, fix8 y, ground_t *g)
 		for (k = 0; k < m->faces; k++) {
 			const face_t *f = &m->face[k];
 
-			if (!(f->color & FACE_SKIRT) && inside(m, f, mx, my)) {
+			if (f->count > 2 && !(f->color & FACE_SKIRT) && inside(m, f, mx, my)) {
 				last_o = o;
 				last_f = f;
 				plane(o, f, g);

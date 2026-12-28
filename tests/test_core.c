@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include "core/flight.h"
+#include "core/palette.h"
 #include "core/testframes.h"
 #include "core/testscene.h"
 #include "core/world.h"
@@ -171,6 +172,50 @@ static void test_frames(void)
 	testscene_close();
 }
 
+/* A PAPI seen from 2 km out, at angles from too low to too high: red lights turn white one
+ * by one. From behind there is nothing. */
+static void test_papi(void)
+{
+	static const struct { int hundredths, reds; } from[5] = { { 220, 4 }, { 265, 3 }, { 300, 2 }, { 333, 1 }, { 380, 0 } };
+	static uint8_t frame[SCREEN_W * SCREEN_H];
+	static object_t o;
+	static scene_t s = { 1, &o, { FIX8(9000), FIX8(9000), FIX8(9000), FIX8(9000) } };
+	vtx16 v = { 0, 0, 0 };
+	face_t f = { 0, 1, COLOR(RAMP_GREY, 15) | FACE_ONE_WAY | FACE_PAPI, DEG(180), 0, 859 };
+	uint16_t index = 0;
+	int n, i;
+
+	o.radius = FIX8(1);
+	o.lod[0].verts = o.lod[0].faces = o.lod[0].indices = o.lod[0].ground_verts = 1;
+	o.lod[0].vert = &v;
+	o.lod[0].face = &f;
+	o.lod[0].index = &index;
+	CHECK(render_open(&s), "no memory");
+	for (n = 0; n < 6; n++) {
+		camera_t cam = { { 0, -FIX8(2000), FIX8(105) }, 0, 0, 0 };
+		int reds = 0, whites = 0;
+
+		if (n < 5)      /* small angles: tan(a) = a, nearly */
+			cam.pos.z = (fix8)(2000 * 256 * (from[n].hundredths * 0.000174533 * 1.0009));
+		else {
+			cam.pos.y = FIX8(2000);
+			cam.heading = DEG(180);
+		}
+		render_prepare(&cam);
+		render_draw(frame);
+		for (i = 0; i < SCREEN_W * VIEW_H; i++) {
+			reds += frame[i] == COLOR(RAMP_SIGNAL, 0);
+			whites += frame[i] == COLOR(RAMP_GREY, 15);
+		}
+		if (n < 5)
+			CHECK(reds == from[n].reds * 4 && whites == 16 - reds, "PAPI at %d/100 degrees: %d red, %d white pixels",
+			      from[n].hundredths, reds, whites);
+		else
+			CHECK(!reds && !whites, "PAPI seen from behind");
+	}
+	render_close();
+}
+
 /* Updated bit by bit, the panel must look the same as when drawn afresh. */
 static void test_panel(void)
 {
@@ -317,7 +362,7 @@ int main(int argc, char **argv)
 {
 	static const struct { const char *name; void (*run)(void); } parts[] = {
 		{ "maths", test_maths }, { "matrix", test_matrix }, { "clip", test_clip },
-		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "world", test_world }, { "flight", test_flying },
+		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "world", test_world }, { "flight", test_flying },
 	};
 	size_t i;
 
@@ -331,6 +376,6 @@ int main(int argc, char **argv)
 				printf("%s: passed\n", argv[1]);
 			return failures != 0;
 		}
-	printf("usage: test_core maths|matrix|clip|fill|frames|panel|world|flight\n");
+	printf("usage: test_core maths|matrix|clip|fill|frames|panel|papi|world|flight\n");
 	return 2;
 }

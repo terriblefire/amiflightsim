@@ -48,7 +48,7 @@ AMI_CFLAGS   = -std=gnu99 -O2 -fomit-frame-pointer -m$(1) -msoft-float -noixemul
 
 HOST_CORE := $(CORE:src/%.c=build/host/%.o) build/host/sintab.o $(HOST_LOOPS)
 
-TESTS := maths matrix clip fill frames panel world flight
+TESTS := maths matrix clip fill frames panel papi world flight
 .PHONY: all world fetch test $(TESTS:%=test-%) test-amiga test-030 test-060 test-input bench shot shot-030 shot-060 run clean
 all: build/amifs-host build/test_core build/amifs.030 build/amifs.060 world
 
@@ -115,7 +115,7 @@ fetch: ; tools/fetch.sh
 	.venv/bin/pip install -q -r $<
 	touch $@
 
-$(WORLD): tools/make_world.py tools/apt.py src/core/palette.h src/core/palette.c .venv/ready
+$(WORLD): tools/make_world.py tools/mesh.py tools/airfield.py tools/apt.py tools/fetch.sh src/core/palette.h src/core/palette.c .venv/ready
 	tools/fetch.sh
 	.venv/bin/python -W ignore tools/make_world.py EGPK --out $@
 

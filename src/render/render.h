@@ -39,6 +39,9 @@ int fill_poly(uint8_t *frame, const spt *p, int n, uint8_t color);
 /* sky.c */
 void draw_sky(uint8_t *frame, const matrix_t *m);
 
+/* lights.c: faces with one corner. at = the light's place in the world */
+void draw_light(uint8_t *frame, const spt *p, int32_t z, const face_t *f, const vec3 *at, const vec3 *eye);
+
 /* render.c. render_open sizes its buffers from the scene; 0 = out of memory. */
 int render_open(const scene_t *scene);
 void render_close(void);

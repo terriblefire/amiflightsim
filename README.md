@@ -5,7 +5,7 @@ to be built from real-world scenery and navigation data. GPL v2 or later, see `C
 
 So far: the flat-shaded renderer, 104 km square of real scenery round EGPK (Glasgow
 Prestwick), and a light aircraft of the Cessna 172 class to fly over it, with the six basic
-instruments. There is no wind, engine sound or radio navigation yet.
+instruments. The airport has its buildings, runway markings and lights, and working PAPIs. There is no wind, engine sound or radio navigation yet.
 
     make -j8             build/amifs.030 and build/amifs.060, and the Mac tools
     make fetch           download the scenery's source data to cache/ (make does it if need be)
@@ -39,5 +39,5 @@ To take off: hold A for full power, pull gently at 55 knots, and climb at about 
 `src/amiga/c2p8.s` is NovaCoder's chunky to planar routine from AmiQuake.
 
 The scenery is made by `tools/make_world.py` from Copernicus elevation, ESA WorldCover land cover,
-FlightGear's airport layouts and OurAirports. The pack's credits file has their terms, and has to
-go with it.
+FlightGear's airport layouts, OurAirports, and OpenStreetMap's buildings (few have a height there,
+so most heights are guesses). The pack's credits file has their terms, and has to go with it.

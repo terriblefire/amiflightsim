@@ -11,6 +11,7 @@
 /* An object in view, at the level of detail chosen for it. */
 typedef struct {
 	const mesh_t *mesh;
+	const object_t *object;
 	rvert *vert;
 	cvec origin;                    /* in camera space */
 	int decals_ready;               /* their vertices are transformed too */
@@ -26,6 +27,7 @@ render_stats r_stats;
 
 static const scene_t *scene;
 static matrix_t view;
+static vec3 eye;
 static shown *visible;
 static rvert *verts;
 static entry *entries, *bucket[BUCKETS];
@@ -108,13 +110,13 @@ static int locate(cvec *t, const object_t *o, const vec3 *d)
 }
 
 /* The level of detail for a distance over the ground (roughly: an octagon), -1 = too far. */
-static int choose_lod(const vec3 *d)
+static int choose_lod(const vec3 *d, int detail)
 {
 	fix8 x = labs(d->x), y = labs(d->y), far_xy = x > y ? x + y / 2 : y + x / 2;
 	int l;
 
 	for (l = 0; l < LODS; l++)
-		if (far_xy < scene->range[l])
+		if (far_xy < scene->range[l] >> detail)
 			return l;
 	return -1;
 }
@@ -149,6 +151,7 @@ void render_prepare(const camera_t *cam)
 	memset(&r_stats, 0, sizeof r_stats);
 	memset(bucket, 0, sizeof bucket);
 	camera_matrix(&view, cam);
+	eye = cam->pos;
 	for (i = 0; i < scene->objects; i++) {
 		const object_t *o = &scene->object[i];
 		vec3 d;
@@ -158,9 +161,12 @@ void render_prepare(const camera_t *cam)
 		d.x = o->origin.x - cam->pos.x;
 		d.y = o->origin.y - cam->pos.y;
 		d.z = o->origin.z - cam->pos.z;
-		if ((l = choose_lod(&d)) < 0 || !locate(&t, o, &d))
+		if ((l = choose_lod(&d, (int)o->detail)) < 0 || !locate(&t, o, &d))
 			continue;
+		if (!o->lod[l].faces)
+			continue;               /* too far for this one to have anything to show */
 		s->mesh = &o->lod[l];
+		s->object = o;
 		s->vert = end;
 		s->origin = t;
 		s->decals_ready = 0;
@@ -204,6 +210,24 @@ void render_prepare(const camera_t *cam)
 	}
 }
 
+static void light(uint8_t *frame, const shown *s, const face_t *f)
+{
+	int i = s->mesh->index[f->first], unit = 256 >> s->mesh->scale;
+	const vtx16 *p = &s->mesh->vert[i];
+	rvert *v = &s->vert[i];
+	vec3 at;
+
+	if (v->s.x < 0) {
+		if (CODE(v))
+			return;
+		project(&v->s, &v->c);
+	}
+	at.x = s->object->origin.x + p->x * unit;
+	at.y = s->object->origin.y + p->y * unit;
+	at.z = s->object->origin.z + p->z * unit;
+	draw_light(frame, &v->s, v->c.z, f, &at, &eye);
+}
+
 /* Returns a FILL_ code. Off the screen counts as empty. */
 static int draw_face(uint8_t *frame, const shown *s, const face_t *f)
 {
@@ -211,6 +235,11 @@ static int draw_face(uint8_t *frame, const shown *s, const face_t *f)
 	rvert *verts_of = s->vert;
 	spt *to = corners;
 	int any = 0, all = 31, n = f->count, i;
+
+	if (n == 1) {
+		light(frame, s, f);
+		return FILL_EMPTY;
+	}
 
 	/* as if all of it were in view, until a corner turns out not to be */
 	for (i = n; i; i--) {

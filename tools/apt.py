@@ -11,6 +11,9 @@ class Airport:
     elevation_ft: float
     runways: list = field(default_factory=list)    # width, surface, ((name, lat, lon, displaced), (...))
     pavements: list = field(default_factory=list)  # surface, name, [ring, ...]: the first is the outside
+    approach: dict = field(default_factory=dict)   # runway name: kind of approach lights
+    papis: list = field(default_factory=list)      # lat, lon, kind, landing heading, glide angle
+    tower: tuple = None                            # lat, lon, height of the eyes in it (feet)
 
 
 def _curve(a, b):
@@ -60,6 +63,11 @@ def read_airport(path, icao):
             if code == "100":
                 ends = tuple((f[i], float(f[i + 1]), float(f[i + 2]), float(f[i + 3])) for i in (8, 17))
                 airport.runways.append((float(f[1]), int(f[2]), ends))
+                airport.approach.update({f[i]: int(f[i + 6]) for i in (8, 17)})
+            elif code == "21" and int(f[3]) in (2, 3):
+                airport.papis.append((float(f[1]), float(f[2]), int(f[3]), float(f[4]), float(f[5])))
+            elif code == "14":
+                airport.tower = float(f[1]), float(f[2]), float(f[3])
             elif code == "110":
                 rings = []
                 airport.pavements.append((int(f[1]), " ".join(f[4:]), rings))
