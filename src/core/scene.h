@@ -78,6 +78,21 @@ typedef struct {
 typedef struct { fix8 x0, y0, x1, y1; } strip_t;                /* a runway */
 typedef struct { int32_t khz; char name[12]; } channel_t;       /* to talk to */
 
+/* An instrument approach to a runway with an ILS: the points it goes through. You join at one
+ * of the first three; the runway is where you must see it or go round, by the last two. */
+enum { APP_LEFT, APP_RIGHT, APP_TURN, APP_FINAL, APP_RUNWAY, APP_AWAY, APP_HOLD, APP_POINTS };
+
+typedef struct {
+	char name[8];
+	vec3 pos;                       /* z = height to be at */
+} waypoint_t;
+
+typedef struct {
+	char airport[4], runway[4];
+	int32_t frequency;              /* of its ILS, 10 kHz */
+	waypoint_t at[APP_POINTS];
+} approach_t;
+
 typedef struct {
 	uint32_t objects;
 	object_t *object;
@@ -87,6 +102,8 @@ typedef struct {
 	airport_t *airport;
 	strip_t *strip;
 	channel_t *channel;
+	uint32_t approaches;
+	approach_t *approach;
 	/* a square picture of the land in palette colours, its middle at 0, 0, south first */
 	int32_t map_size, map_cell;     /* cells across, metres across a cell */
 	uint8_t *map;

@@ -4,7 +4,7 @@
 
 #include "core/scene.h"
 
-#define WORLD_VIEWS 32
+#define WORLD_VIEWS 34
 
 /* Load a pack. NULL = failed, and *error says why ("" = there is no such file); if it
  * worked, *error is NULL. */

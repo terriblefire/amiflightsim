@@ -391,49 +391,70 @@ static vec3 on_ils(const station_t *b, double metres, double right, double up)
 	return p;
 }
 
+/* A pilot who sees only the needles and the dials. */
+typedef struct { double turn, trim, knots; } pilot_t;
+
+static double within(double v, double limit)
+{
+	return fmax(-limit, fmin(limit, v));
+}
+
+static void by_needles(pilot_t *p, flight_t *f, const nav_reading *r)
+{
+	const controls_t none = { 0 };
+	const double needle = r->needle / 128.0, knots = f->airspeed / 64.0 * 1.944;
+	double want, e;
+
+	/* bank to a heading that closes on the course */
+	if (r->kind == NAV_ILS) {
+		p->turn += needle * 0.002;
+		want = 30 * needle + p->turn;
+	} else
+		want = within(120 * needle, 45);
+	want -= (int16_t)(f->cam.heading - r->course) / 182.04;
+	e = (within(1.2 * want, 25) - (int16_t)f->cam.roll / 182.04) * 0.03 - f->p / 65536.0 * 0.3;
+	f->aileron = (int32_t)(within(e, 1) * 16384);
+	/* pitch for the slope, or for the height the GPS gives */
+	e = r->kind == NAV_ILS && r->has_glide ? r->glide / 128.0
+	  : r->feet ? within((r->feet - flight_feet(f)) / 150.0 - flight_climb(f) / 1500.0, 1) : 0;
+	p->trim = within(p->trim + e * 0.004, 8);
+	want = -1 + 4 * e + p->trim;
+	e = (want - (int16_t)f->cam.pitch / 182.04) * 0.05 - f->q / 65536.0 * 0.5;
+	f->elevator = (int32_t)(within(e, 1) * 16384);
+	/* power for 75 knots */
+	f->throttle += (int32_t)(within((75 - knots) * 0.1 - (knots - p->knots) * 8, 1) * 60);
+	f->throttle = f->throttle < 0 ? 0 : f->throttle > 16384 ? 16384 : f->throttle;
+	p->knots = knots;
+	flight_step(f, &none, NULL);
+}
+
+/* metres right of the centre line */
+static double off_line(const station_t *b, const vec3 *pos)
+{
+	double course = b->course / 65536.0 * 2 * M_PI;
+
+	return ((pos->x - b->pos.x) * cos(course) - (pos->y - b->pos.y) * sin(course)) / 256;
+}
+
 /* Fly an ILS by the needles alone, from 9 km out and to one side, down to 60 m. */
 static void fly_ils(const scene_t *s, const char *name)
 {
 	const station_t *b = &s->station[find_station(s, name)];
+	const vec3 out = on_ils(b, 9000, 1.5, -0.3);
 	nav_reading r;
-	controls_t none = { 0 };
+	pilot_t p = { 0 };
 	flight_t f;
-	double off, course = b->course / 65536.0 * 2 * M_PI, trim = 0, turn = 0;
-	double needle, before = 0;
+	double off;
 	int i;
 
-	memset(&f, 0, sizeof f);
-	f.pos = on_ils(b, 9000, 1.5, -0.3);
-	f.heading = (uint32_t)b->course << 16;
-	f.v[0] = (int32_t)(38 * 65536 * sin(course));
-	f.v[1] = (int32_t)(38 * 65536 * cos(course));
-	f.throttle = 8000;
-	f.trim = 6000;
+	flight_aloft(&f, &out, (angle_t)b->course);
 	for (i = 0; i < 400 * FLIGHT_HZ && f.pos.z - b->glide_pos.z > FIX8(60) && !f.crashed; i++) {
-		double knots = f.airspeed / 64.0 * 1.944, want, bank, e;
-
 		nav_read(&r, s, b->frequency, 0, &f.pos, f.cam.heading);
 		if (!r.received || !r.has_glide)
 			break;
-		/* bank to a heading that closes on the course; pitch for the slope; power for 75 knots */
-		needle = r.needle / 128.0;
-		turn += needle * 0.002;
-		want = 30 * needle + turn;
-		bank = 1.2 * (want - (int16_t)(f.cam.heading - (uint16_t)b->course) / 182.04);
-		bank = bank > 20 ? 20 : bank < -20 ? -20 : bank;
-		e = (bank - (int16_t)f.cam.roll / 182.04) * 0.03 - f.p / 65536.0 * 0.3;
-		f.aileron = (int32_t)(fmax(-1, fmin(1, e)) * 16384);
-		trim += r.glide / 128.0 * 0.004;
-		want = -1 + 4.0 * r.glide / 128 + trim;
-		e = (want - (int16_t)f.cam.pitch / 182.04) * 0.05 - f.q / 65536.0 * 0.5;
-		f.elevator = (int32_t)(fmax(-1, fmin(1, e)) * 16384);
-		f.throttle += (int32_t)(fmax(-1, fmin(1, (75 - knots) * 0.1 - (knots - before) * 8)) * 60);
-		f.throttle = f.throttle < 0 ? 0 : f.throttle > 16384 ? 16384 : f.throttle;
-		before = knots;
-		flight_step(&f, &none, NULL);
+		by_needles(&p, &f, &r);
 	}
-	/* how far right of the centre line */
-	off = ((f.pos.x - b->pos.x) * cos(course) - (f.pos.y - b->pos.y) * sin(course)) / 256;
+	off = off_line(b, &f.pos);
 	nav_read(&r, s, b->frequency, 0, &f.pos, f.cam.heading);
 	printf("  ILS %.4s on needles: at %.0f m after %d s, %.0f m off the centre line, glide needle %d of 128, %d knots\n",
 	       b->runway, (f.pos.z - b->glide_pos.z) / 256.0, i / FLIGHT_HZ, off, r.glide, (int)flight_knots(&f));
@@ -599,6 +620,114 @@ static void test_gps(void)
 	world_close();
 }
 
+/* Load an approach with the GPS's keys and fly all of it as the GPS says: from a few miles
+ * before the point where it is joined to 60 m over the runway, and then round to the hold. */
+static void fly_approach(const scene_t *s, int n, int start)
+{
+	const approach_t *a = &s->approach[n];
+	const waypoint_t *at = a->at;
+	const station_t *b = NULL;
+	nav_reading r;
+	pilot_t p = { 0 };
+	flight_t f;
+	vec3 pos = at[start].pos;
+	gps_t g;
+	uint32_t i;
+	int step, legs = 0, was, low = 0;
+	double off, lost = 0, least = 1e9;
+	/* come from outside, a little to one side */
+	angle_t in = nav_bearing(&pos, start == APP_TURN ? &at[APP_FINAL].pos : &at[APP_TURN].pos);
+
+	for (i = 0; i < s->stations; i++)
+		if (s->station[i].kind == NAV_ILS && !strncmp(s->station[i].airport, a->airport, 4) && !strncmp(s->station[i].runway, a->runway, 4))
+			b = &s->station[i];
+	CHECK(b && b->frequency == a->frequency, "no ILS for %.4s %.4s", a->airport, a->runway);
+	if (!b)
+		return;
+	pos.x -= 3000 / 64 * fx_sin((angle_t)(in + DEG(20)));
+	pos.y -= 3000 / 64 * fx_cos((angle_t)(in + DEG(20)));
+	flight_aloft(&f, &pos, in);
+	gps_open(&g, s, &pos);
+	g.vloc = 11750;
+	turn(&g, KNOB_PROC, 1, s, &pos);
+	turn(&g, KNOB_MORE, n, s, &pos);
+	turn(&g, KNOB_ENTER, 1, s, &pos);
+	turn(&g, KNOB_MORE, start, s, &pos);
+	turn(&g, KNOB_ENTER, 1, s, &pos);
+	CHECK(g.proc == n && g.leg == start && g.use_gps && g.vloc_next == a->frequency, "not loaded: %d, leg %d", g.proc, g.leg);
+	turn(&g, KNOB_SWAP, 1, s, &pos);
+	for (was = g.leg, step = 0; step < 1500 * FLIGHT_HZ && f.pos.z - b->glide_pos.z > FIX8(60) && !f.crashed; step++) {
+		ground_t ground;
+
+		gps_update(&g, s, &f);
+		legs += g.leg != was;
+		was = g.leg;
+		gps_read(&r, &g, s, &f.pos, f.cam.heading);
+		by_needles(&p, &f, &r);
+		if (r.kind == NAV_GPS && legs)
+			lost = fmax(lost, abs(r.needle));
+		if (g.leg <= APP_FINAL && step % FLIGHT_HZ == 0) {
+			ground_find(s, f.pos.x, f.pos.y, &ground);
+			least = fmin(least, (f.pos.z - ground_height(&ground, f.pos.x, f.pos.y)) / 256.0 * 3.28);
+		}
+	}
+	off = off_line(b, &f.pos);
+	low = (f.pos.z - b->glide_pos.z) / 256;
+	CHECK(low <= 60 && g.leg == APP_RUNWAY && !g.use_gps && legs == (start == APP_TURN ? 2 : 3) && fabs(off) < 25 && r.missed,
+	      "%.4s %.4s from %s: %d m up, leg %d, %d legs, %.0f m off", a->airport, a->runway, at[start].name, low, g.leg, legs, off);
+	CHECK(lost < NAV_FULL, "%.4s %.4s from %s: the needle went to the end", a->airport, a->runway, at[start].name);
+	CHECK(least > 450, "%.4s %.4s from %s: %.0f feet over the ground", a->airport, a->runway, at[start].name, least);
+	turn(&g, KNOB_OBS, 1, s, &f.pos);
+	CHECK(g.leg == APP_AWAY && g.use_gps, "going round: leg %d", g.leg);
+	for (i = 0; i < 1200 * FLIGHT_HZ && !f.crashed; i++) {
+		vec3 level = f.pos;
+
+		gps_update(&g, s, &f);
+		gps_read(&r, &g, s, &f.pos, f.cam.heading);
+		by_needles(&p, &f, &r);
+		level.z = at[APP_HOLD].pos.z;
+		if (g.leg == APP_HOLD && nav_distance(&level, &at[APP_HOLD].pos) < 500)
+			break;
+	}
+	printf("  %.4s %.4s from %-5s: %4d s, %3.0f m off the centre line at %d m, needle up to %3.0f, %5.0f ft clear; round to %s in %d s at %d ft\n",
+	       a->airport, a->runway, at[start].name, step / FLIGHT_HZ, off, low, lost, least, at[APP_HOLD].name, (int)i / FLIGHT_HZ, (int)flight_feet(&f));
+	CHECK(i < 1200 * FLIGHT_HZ && !f.crashed && abs((int)flight_feet(&f) - (int)r.feet) < 200, "did not get to the hold: leg %d, %d feet", g.leg, (int)flight_feet(&f));
+}
+
+static void test_approach(void)
+{
+	const char *error;
+	const scene_t *s = world_open("build/world/egpk.world", &error);
+	vec3 pos = { 0, 0, FIX8(1000) };
+	gps_t g;
+	uint32_t i;
+	int start;
+
+	CHECK(s && s->approaches >= 2, "no approaches: %s", error);
+	if (!s)
+		return;
+	for (i = 0; i < s->approaches; i++)
+		for (start = 0; start <= APP_TURN; start++)
+			fly_approach(s, (int)i, start);
+	/* a loaded one: choosing a leg, going straight to one, leaving it for another place */
+	gps_open(&g, s, &pos);
+	turn(&g, KNOB_OBS, 1, s, &pos);
+	CHECK(g.leg < 0, "went round without an approach");
+	turn(&g, KNOB_PROC, 1, s, &pos);
+	turn(&g, KNOB_ENTER, 2, s, &pos);
+	turn(&g, KNOB_MORE, 2, s, &pos);
+	turn(&g, KNOB_ENTER, 1, s, &pos);
+	CHECK(g.leg == APP_FINAL && g.from.x == s->approach[0].at[APP_TURN].pos.x, "leg %d chosen", g.leg);
+	turn(&g, KNOB_DIRECT, 1, s, &pos);
+	CHECK(g.leg == APP_FINAL && g.from.x == pos.x && g.page == GPS_PROC, "leg %d straight", g.leg);
+	turn(&g, KNOB_MORE, 50, s, &pos);
+	turn(&g, KNOB_ENTER, 1, s, &pos);
+	CHECK(g.view == PROC_LIST && g.leg == APP_FINAL, "the last line is not to choose another");
+	turn(&g, KNOB_DIRECT, 2, s, &pos);
+	CHECK(g.leg < 0 && g.target >= 0, "still on the approach");
+	world_close();
+}
+
 static void test_flying(void)
 {
 	failures += test_flight();
@@ -608,7 +737,7 @@ int main(int argc, char **argv)
 {
 	static const struct { const char *name; void (*run)(void); } parts[] = {
 		{ "maths", test_maths }, { "matrix", test_matrix }, { "clip", test_clip },
-		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "nav", test_nav }, { "gps", test_gps }, { "world", test_world }, { "flight", test_flying },
+		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "nav", test_nav }, { "gps", test_gps }, { "approach", test_approach }, { "world", test_world }, { "flight", test_flying },
 	};
 	size_t i;
 
@@ -622,6 +751,6 @@ int main(int argc, char **argv)
 				printf("%s: passed\n", argv[1]);
 			return failures != 0;
 		}
-	printf("usage: test_core maths|matrix|clip|fill|frames|panel|papi|nav|gps|world|flight\n");
+	printf("usage: test_core maths|matrix|clip|fill|frames|panel|papi|nav|gps|approach|world|flight\n");
 	return 2;
 }

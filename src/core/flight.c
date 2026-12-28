@@ -300,6 +300,18 @@ void flight_start(flight_t *f, const camera_t *where, const scene_t *scene)
 	f->on_ground = 1;
 }
 
+void flight_aloft(flight_t *f, const vec3 *pos, angle_t heading)
+{
+	memset(f, 0, sizeof *f);
+	f->pos = f->cam.pos = *pos;
+	f->heading = (uint32_t)heading << 16;
+	f->cam.heading = heading;
+	f->v[0] = 38 * 4 * fx_sin(heading);
+	f->v[1] = 38 * 4 * fx_cos(heading);
+	f->throttle = Q14(0.5);
+	f->trim = Q14(0.37);
+}
+
 int32_t flight_knots(const flight_t *f) { return f->airspeed * 311 / 10240; }
 int32_t flight_feet(const flight_t *f)  { return f->pos.z / 64 * 105 / 128; }
 int32_t flight_climb(const flight_t *f) { return (f->v[2] >> 8) * 197 / 256; }

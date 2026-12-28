@@ -9,6 +9,7 @@
  *   amifs SHOW N     show test view N for ten seconds
  */
 #include <exec/execbase.h>
+#include <dos/var.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
 #include <stdio.h>
@@ -107,7 +108,23 @@ static void bench(int rounds, const scene_t *scene)
 	}
 }
 
-static void fly(const scene_t *scene)
+/* REPORT: the state of the flight in a global variable, for tools/drive.py. */
+static void tell_state(const flight_t *f, const gps_t *g, const nav_reading *nav)
+{
+	static char s[400];
+
+	snprintf(s, sizeof s, "x=%ld y=%ld feet=%ld knots=%ld climb=%ld heading=%lu pitch=%ld roll=%ld power=%ld trim=%ld "
+	         "ground=%d crashed=%d page=%d kind=%d to=%s course=%lu needle=%d glide=%d hasglide=%d miles10=%ld leg=%d want=%ld",
+	         (long)f->pos.x >> 8, (long)f->pos.y >> 8, (long)flight_feet(f), (long)flight_knots(f), (long)flight_climb(f),
+	         (unsigned long)f->cam.heading * 360 >> 16, (long)(int16_t)f->cam.pitch * 360 / 65536,
+	         (long)(int16_t)f->cam.roll * 360 / 65536, (long)f->throttle * 100 / 16384, (long)f->trim * 1000 / 16384,
+	         f->on_ground, f->crashed, g->page, nav->kind, nav->name, (unsigned long)nav->course * 360 >> 16,
+	         nav->needle, nav->glide, nav->has_glide, (long)nav->miles10, g->leg, (long)nav->feet);
+	SetVar((STRPTR)"amifs", (STRPTR)s, -1, GVF_GLOBAL_ONLY);
+}
+
+/* aloft: where to begin in the air (metres, feet, degrees), or NULL */
+static void fly(const scene_t *scene, int tell, char **aloft)
 {
 	totals_t t = { 0 };
 	camera_t start;
@@ -115,11 +132,19 @@ static void fly(const scene_t *scene)
 	gps_t gps;
 	nav_reading nav;
 	int open = 0;                   /* the GPS is on the screen */
-	ULONG drawn = 0;
+	ULONG drawn = 0, told = 0;
 	ULONG last = timer_ms(), since = last, shown = 0, fps10 = 0, due = 0;
 
 	views->start(&start);
 	flight_start(&f, &start, scene);
+	if (aloft) {
+		vec3 pos;
+
+		pos.x = atol(aloft[0]) * 256;
+		pos.y = atol(aloft[1]) * 256;
+		pos.z = atol(aloft[2]) * 78;    /* 1 foot is 78.03 / 256 m */
+		flight_aloft(&f, &pos, (angle_t)(atol(aloft[3]) * 65536 / 360));
+	}
 	gps_open(&gps, scene, &f.pos);
 	panel_background(frame);
 	for (;;) {
@@ -136,16 +161,13 @@ static void fly(const scene_t *scene)
 		}
 		if (input_pressed(KEY_M))
 			fresh = open = !open;
-		if (input_pressed(KEY_RETURN)) {
-			if (open) {
-				gps_turn(&gps, KNOB_ENTER, scene, &f.pos);
-				fresh = 1;
-			} else
-				flight_start(&f, &start, scene);
-		}
 		while (input_knob(&k)) {
 			/* out of sight, only what the line over the view shows */
-			if (open || k == KNOB_SWAP || k == KNOB_SOURCE || k == KNOB_COURSE)
+			if (k == KNOB_PROC)
+				open = 1;
+			if (k == KNOB_ENTER && !open)   /* it is Return */
+				flight_start(&f, &start, scene);
+			if (open || k == KNOB_SWAP || k == KNOB_SOURCE || k == KNOB_COURSE || k == KNOB_OBS)
 				gps_turn(&gps, k, scene, &f.pos);
 			fresh = 1;
 		}
@@ -159,7 +181,12 @@ static void fly(const scene_t *scene)
 		last = now;
 		flight_run(&f, &c, scene, (int)(due / (1000 / FLIGHT_HZ)));
 		due %= 1000 / FLIGHT_HZ;
+		gps_update(&gps, scene, &f);
 		gps_read(&nav, &gps, scene, &f.pos, f.cam.heading);
+		if (tell && now - told >= 200) {
+			told = now;
+			tell_state(&f, &gps, &nav);
+		}
 		if (!open)
 			one_frame(&f, &nav, fps10, &t);
 		else {                          /* it hides the view, and changes twice a second */
@@ -192,6 +219,7 @@ int main(int argc, char **argv)
 	const scene_t *scene = NULL;
 	const char *error = NULL;
 	int test = argc >= 3 && !stricmp(argv[1], "TEST");
+	int tell = (argc == 2 || argc == 6) && !stricmp(argv[1], "REPORT");
 	int show = argc == 3 && !stricmp(argv[1], "SHOW") ? atoi(argv[2]) : -1;
 
 	if (!(SysBase->AttnFlags & AFF_68020)) {
@@ -223,7 +251,7 @@ int main(int argc, char **argv)
 		} else if (argc >= 2 && !stricmp(argv[1], "BENCH"))
 			bench(argc > 2 ? atoi(argv[2]) : BENCH_ROUNDS, scene);
 		else
-			fly(scene);
+			fly(scene, tell, tell && argc == 6 ? argv + 2 : NULL);
 	}
 	video_close();
 	timer_close();

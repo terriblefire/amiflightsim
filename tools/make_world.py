@@ -27,6 +27,7 @@ from scipy.spatial import Delaunay
 
 sys.path.insert(0, str(Path(__file__).parent))
 from airfield import airport_objects, read_buildings  # noqa: E402
+from approach import read_approaches  # noqa: E402
 from apt import read_airport  # noqa: E402
 from nav import read_airfields, read_stations  # noqa: E402
 from mesh import FACE_SKIRT, LODS, RAMPS, Mesh, quarter, rgb, shade  # noqa: E402
@@ -455,7 +456,9 @@ def main():
 
     stations = read_stations(args.cache / "nav.dat.gz", args.icao, project, {**names, "lat": lat, "lon": lon}, BEACONS)
     fields = read_airfields(args.cache / "apt.dat.gz", project, (lat, lon), BEACONS)
-    print("  radio:", ", ".join(f"{i} {r}".strip() for i, r, _ in stations))
+    print("  radio:", ", ".join(f"{i} {r}".strip() for i, r, _, _ in stations))
+    lonlat = pyproj.Transformer.from_crs(crs, "EPSG:4326", always_xy=True).transform
+    approaches = read_approaches(args.cache, project, lonlat, [s for _, _, _, s in stations])
 
     width, ends = field.runways[0]
     first, other = sorted(ends, key=lambda e: names[e[0]])
@@ -464,7 +467,7 @@ def main():
     heading = round(math.atan2(d[0], d[1]) / (2 * math.pi) * 65536) & 0xffff
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "wb") as out:
-        out.write(struct.pack(">4s2i", b"AFSW", 4, len(tiles) + len(extras)))
+        out.write(struct.pack(">4s2i", b"AFSW", 5, len(tiles) + len(extras)))
         out.write(struct.pack(">4i", *(round(v * 256) for v in (*start, field.z(*start) + 2)), heading))
         out.write(struct.pack(f">{LODS}i", *(r * 256 for r in RANGE)))
         for head, _, _, _ in tiles + extras:
@@ -472,11 +475,12 @@ def main():
         for _, body, _, _ in tiles + extras:
             out.write(body)
         out.write(struct.pack(">i", len(stations)))
-        for _, _, record in stations:
+        for _, _, record, _ in stations:
             out.write(record)
         out.write(struct.pack(">3i", *(len(f) for f in fields)) + b"".join(b"".join(f) for f in fields))
         cells = region.moving_map()
         out.write(struct.pack(">2i", len(cells), MAP_CELL) + cells.tobytes())
+        out.write(struct.pack(">i", len(approaches)) + b"".join(approaches))
     counts = np.array([t[2] for t in tiles])
     for l in range(LODS):
         print(f"  level {l}: {counts[:, l, 1].mean():.0f} faces a tile, at most {counts[:, l, 1].max()}; "
@@ -499,8 +503,11 @@ Read from https://registry.opendata.aws/copernicus-dem
 ESA WorldCover 2021 (CC BY 4.0): (c) ESA WorldCover project 2021 / Contains modified Copernicus
 Sentinel data (2021) processed by ESA WorldCover consortium. doi:10.5281/zenodo.7254221
 
-Airport layout and radio beacons: FlightGear's apt.dat and nav.dat, (c) 2013 Robin A. Peel and the
-FlightGear team, GPL v2 or later.
+Airport layout, radio beacons and waypoints: FlightGear's apt.dat, nav.dat and fix.dat, (c) 2013
+Robin A. Peel and the FlightGear team, GPL v2 or later.
+
+The instrument approaches were worked out from those and the elevation. They are not the published
+ones.
 
 Buildings: (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright. They are
 available under the Open Database License (ODbL) 1.0, and so is their simplified form in this pack.

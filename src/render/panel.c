@@ -374,12 +374,12 @@ void panel_update(uint8_t *frame, const flight_t *f, const nav_reading *nav, uin
 void panel_radio(uint8_t *frame, const nav_reading *nav)
 {
 	static const char *const kinds[] = { "", "", "VOR ", "ILS ", "GPS " };
-	char line[48];
+	char line[80];
 	int n;
 
 	if (!nav->kind)
 		return;
-	n = snprintf(line, sizeof line, "%s%.4s", kinds[nav->kind], nav->name);
+	n = snprintf(line, sizeof line, "%s%.7s", kinds[nav->kind], nav->name);
 	if (nav->frequency)
 		n += snprintf(line + n, sizeof line - (size_t)n, " %ld.%02ld", (long)nav->frequency / 100, (long)nav->frequency % 100);
 	if (!nav->received)
@@ -387,7 +387,11 @@ void panel_radio(uint8_t *frame, const nav_reading *nav)
 	else if (nav->kind != NAV_ILS)
 		n += snprintf(line + n, sizeof line - (size_t)n, " %s %03lu", nav->from ? "FROM" : "TO", (unsigned long)nav->course * 360 >> 16);
 	if (nav->miles10 >= 0)
-		snprintf(line + n, sizeof line - (size_t)n, "  %ld.%ld NM", (long)nav->miles10 / 10, (long)nav->miles10 % 10);
+		n += snprintf(line + n, sizeof line - (size_t)n, "  %ld.%ld NM", (long)nav->miles10 / 10, (long)nav->miles10 % 10);
+	if (nav->missed)
+		snprintf(line + n, sizeof line - (size_t)n, "  GO ROUND: O");
+	else if (nav->feet && nav->kind == NAV_GPS)
+		snprintf(line + n, sizeof line - (size_t)n, "  %ld FT", (long)nav->feet);
 	lcd_text(frame, 5, 5, line, 1, COLOR(RAMP_GREY, 0));
 	lcd_text(frame, 4, 4, line, 1, INK);
 }

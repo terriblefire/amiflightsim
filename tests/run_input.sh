@@ -1,5 +1,5 @@
 #!/bin/sh
-# Flies the 68030 build with played-in keys, five emulators side by side, and
+# Flies the 68030 build with played-in keys, six emulators side by side, and
 # checks how each flight ended. The limits are wide: key timing depends on the emulator.
 AIMATIC=${AIMATIC:-$HOME/git/aimatic}
 export AIMATIC_HEADLESS=1 AIMATIC_RUN_FRAMES=3000 AMIFS_CPU=68030 AIMATIC_FSUAE="$PWD/tests/fsuae.sh"
@@ -32,7 +32,9 @@ fly trim-up 's > 50 && z > 60 && /flying/' "down:20 down:24 wait:50 up:24 wait:1
 # talk on 121.125 + 1.025 MHz, then the standby VOR into use and its course turned
 tap() { for k; do printf 'down:%s up:%s wait:10 ' "$k" "$k"; done; }
 cp_world=1 fly radio '/com 122150 vloc 11750 needles 2 TRN course [1-9]/' "$(tap 37 54 51 53 55 54 55)down:1b wait:100 up:1b wait:10 $(tap 37)" & e=$!
+# 19: P, 0c: =, 44: Return: load the third approach, joining from the left, and its ILS
+cp_world=1 fly approach '/vloc 11010 needles 4 IL23/' "$(tap 19 0c 0c 44 44 55 37)" & f=$!
 bad=0
-for p in $a $b $c $d $e; do wait "$p" || bad=1; done
+for p in $a $b $c $d $e $f; do wait "$p" || bad=1; done
 [ $bad = 0 ] && echo "keys: passed (and the mouse does nothing)"
 exit $bad

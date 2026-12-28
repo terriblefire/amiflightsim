@@ -4,6 +4,7 @@ import math
 import struct
 
 import numpy as np
+import pyproj
 
 from apt import read_airports
 
@@ -11,9 +12,23 @@ NDB, VOR, ILS = 1, 2, 3
 FOOT, MILE = 0.3048, 1852
 
 
+def direction(a, b):
+    """Unit vector on the map."""
+    d = np.subtract(b, a)[:2]
+    return d / math.hypot(*d)
+
+
+def grid_course(project, lon, lat, course):
+    """A true course as an angle on the flat map, whose north is only true along its middle."""
+    far = pyproj.Geod(ellps="WGS84").fwd(lon, lat, course, 10000)
+    d = direction(project(lon, lat), project(*far[:2]))
+    return math.degrees(math.atan2(*d)) % 360
+
+
 def read_stations(path, icao, project, names, reach):
     """Beacons and ILSs within `reach` metres, nearest first. names: what the runways of the
-    airport itself are called now. Each is packed as src/core/world.c reads it."""
+    airport itself are called now. Each has its name, runway, what src/core/world.c reads, and
+    for an ILS or another beacon what read_approaches wants."""
     beacons, glides, dmes = [], {}, {}
     with gzip.open(path, "rt", encoding="latin-1") as lines:
         for line in lines:
@@ -30,19 +45,21 @@ def read_stations(path, icao, project, names, reach):
                 dmes[f[7]] = at
             elif f[0] == "4":
                 if math.hypot(*at[:2]) < reach:
-                    beacons.append((ILS, f[7], at, int(f[4]), int(f[5]), float(f[6]),
-                                    names[f[9]] if f[8] == icao else f[9], f[8]))
+                    beacons.append((ILS, f[7], at, int(f[4]), int(f[5]), grid_course(project, lon, lat, float(f[6])),
+                                    names[f[9]] if f[8] == icao else f[9], f[8], f[9]))
             elif math.hypot(*at[:2]) < reach:
-                beacons.append((NDB if f[0] == "2" else VOR, f[7], at, int(f[4]), int(f[5]), 0.0, "", ""))
+                beacons.append((NDB if f[0] == "2" else VOR, f[7], at, int(f[4]), int(f[5]), 0.0, "", "", ""))
     out = []
-    for kind, ident, at, frequency, miles, course, runway, airport in sorted(beacons, key=lambda b: (-b[0], math.hypot(*b[2][:2]))):
+    for kind, ident, at, frequency, miles, course, runway, airport, old in sorted(beacons, key=lambda b: (-b[0], math.hypot(*b[2][:2]))):
         glide, angle = glides.get(ident, (at, 0)) if kind == ILS else (at, 0)
         dme = dmes.get(ident) if kind != NDB else None
         out.append((ident, runway, struct.pack(
             ">15i4s4s4s", kind, frequency, *(round(v * 256) for v in at), round(course / 360 * 65536) & 0xffff,
             round(math.tan(math.radians(angle)) * 16384), miles * MILE, *(round(v * 256) for v in glide),
             dme is not None, *(round(v * 256) for v in dme or at), ident.encode()[:4], runway.encode()[:4],
-            airport.encode()[:4])))
+            airport.encode()[:4]),
+            dict(kind=kind, ident=ident, at=at, frequency=frequency, course=course, runway=runway,
+                 airport=airport, old=old, glide=glide, slope=math.tan(math.radians(angle)))))
     return out
 
 

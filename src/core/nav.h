@@ -16,6 +16,8 @@ typedef struct {
 	angle_t course;
 	int needle;                     /* -NAV_FULL..NAV_FULL: the course is to the right */
 	int has_glide, glide;           /* the same: the glide slope is above */
+	int32_t feet;                   /* height for the GPS's next point, 0 = none */
+	int missed;                     /* on the last part of an approach: O goes round */
 	int32_t miles10;                /* tenths of nautical miles by DME, -1 = none */
 } nav_reading;
 

@@ -44,6 +44,11 @@ void testframe_draw(uint8_t *frame, const views_t *views, int n, const scene_t *
 		g.range = n;
 		g.line = n;
 		g.target = n;
+		if (n >= GPS_PAGES) {
+			g.proc = 0;
+			g.leg = n % APP_POINTS;
+			g.view = PROC_PLAN;
+		}
 		g.use_gps = n < GPS_PAGES;
 		g.from.x = g.from.y = g.from.z = 0;
 		gps_read(&nav, &g, scene, &f.pos, f.cam.heading);

@@ -7,6 +7,7 @@
  *   long     radio beacons, and then each: a station_t
  *   long     airports, runways, radio channels, and then all of each: airport_t and so on
  *   long     map cells across, metres to a cell, and then the map, a byte a cell
+ *   long     approaches, and then each: an approach_t
  */
 #include <stddef.h>
 #include <stdio.h>
@@ -15,7 +16,7 @@
 #include "core/world.h"
 
 #define MAGIC   0x41465357L
-#define VERSION 4
+#define VERSION 5
 
 static scene_t scene;
 static camera_t start;
@@ -156,6 +157,30 @@ static int get_map(FILE *in)
 	return scene.map != NULL;
 }
 
+static int get_approaches(FILE *in)
+{
+	int32_t n;
+	uint32_t i;
+	int k;
+
+	if (!get_longs(in, &n, 1) || n < 0)
+		return 0;
+	scene.approach = get_array(in, sizeof *scene.approach, (size_t)n);
+	if (!scene.approach)
+		return 0;
+	scene.approaches = (uint32_t)n;
+	for (i = 0; i < scene.approaches; i++) {
+		approach_t *a = &scene.approach[i];
+
+		swap32(&a->frequency, 1);
+		for (k = 0; k < APP_POINTS; k++) {
+			swap32(&a->at[k].pos, 3);
+			a->at[k].name[7] = 0;
+		}
+	}
+	return 1;
+}
+
 const scene_t *world_open(const char *path, const char **error)
 {
 	FILE *in = *path ? fopen(path, "rb") : NULL;
@@ -214,7 +239,7 @@ const scene_t *world_open(const char *path, const char **error)
 	for (i = 0; ok && i < scene.objects; i++)
 		for (l = 0; ok && l < LODS; l++)
 			ok = get_mesh(in, &scene.object[i].lod[l]);
-	ok = ok && get_stations(in) && get_map(in);
+	ok = ok && get_stations(in) && get_map(in) && get_approaches(in);
 	fclose(in);
 	if (ok) {
 		*error = NULL;
@@ -241,12 +266,15 @@ void world_close(void)
 	free(scene.strip);
 	free(scene.channel);
 	free(scene.map);
+	free(scene.approach);
 	scene.object = NULL;
 	scene.station = NULL;
 	scene.airport = NULL;
 	scene.strip = NULL;
 	scene.channel = NULL;
 	scene.map = NULL;
+	scene.approach = NULL;
+	scene.approaches = 0;
 	scene.objects = scene.stations = scene.airports = scene.strips = scene.channels = 0;
 	scene.map_size = 0;
 }

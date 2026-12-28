@@ -26,7 +26,9 @@ extern volatile struct Custom custom;
 #define KEY_OPEN  0x1a                  /* [ and ]: the course knob */
 #define KEY_CLOSE 0x1b
 
-static UBYTE held[128], pressed[128], typed[128];
+static UBYTE held[128], pressed[128];
+static UBYTE typed[32];                 /* the last keys, repeats too, in order */
+static unsigned typed_in, typed_out;
 
 void input_poll(void)
 {
@@ -39,8 +41,11 @@ void input_poll(void)
 			if (down && !held[key])         /* not a repeat */
 				pressed[key] = 1;
 			held[key] = (UBYTE)down;
-			if (down && typed[key] < 255)   /* repeats too */
-				typed[key]++;
+			if (down) {
+				typed[typed_in++ % sizeof typed] = (UBYTE)key;
+				if (typed_in - typed_out > sizeof typed)
+					typed_out++;    /* full: forget the oldest */
+			}
 		}
 		ReplyMsg((struct Message *)msg);
 	}
@@ -59,17 +64,20 @@ int input_knob(knob *k)
 	static const struct { UBYTE key, knob; } keys[] = {
 		{ 0x50, KNOB_MHZ_DOWN }, { 0x51, KNOB_MHZ_UP }, { 0x52, KNOB_KHZ_DOWN }, { 0x53, KNOB_KHZ_UP },
 		{ 0x54, KNOB_RADIO }, { 0x55, KNOB_SWAP }, { 0x56, KNOB_PAGE_DOWN }, { 0x57, KNOB_PAGE_UP },
-		{ 0x0b, KNOB_LESS }, { 0x0c, KNOB_MORE }, { 0x43, KNOB_ENTER }, { 0x22, KNOB_DIRECT },
-		{ 0x17, KNOB_SOURCE }, { 0x33, KNOB_COURSE },
+		{ 0x0b, KNOB_LESS }, { 0x0c, KNOB_MORE }, { KEY_RETURN, KNOB_ENTER }, { 0x22, KNOB_DIRECT },
+		{ 0x17, KNOB_SOURCE }, { 0x33, KNOB_COURSE }, { 0x19, KNOB_PROC }, { 0x18, KNOB_OBS },
 	};
 	size_t i;
 
-	for (i = 0; i < sizeof keys / sizeof keys[0]; i++)
-		if (typed[keys[i].key]) {
-			typed[keys[i].key]--;
-			*k = (knob)keys[i].knob;
-			return 1;
-		}
+	while (typed_out != typed_in) {
+		const UBYTE key = typed[typed_out++ % sizeof typed];
+
+		for (i = 0; i < sizeof keys / sizeof keys[0]; i++)
+			if (key == keys[i].key) {
+				*k = (knob)keys[i].knob;
+				return 1;
+			}
+	}
 	return 0;
 }
 

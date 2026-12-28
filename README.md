@@ -29,6 +29,8 @@ It needs `m68k-amigaos-gcc`, `vasmm68k_mot`, Python 3.11, and `~/git/aimatic` fo
 | T / G | trim nose down / up: tap for a little, hold for more |
 | B | brakes |
 | M | the GPS and radios, on and off |
+| P | the GPS with its approaches |
+| O | on an approach: go round |
 | [ / ] | turn the course of a VOR |
 | C | course straight to the VOR |
 | I | needles show the GPS or the navigation radio |
@@ -43,10 +45,18 @@ view while it is up, and the aircraft keeps flying. Its other keys are written b
 |---|---|
 | F1 F2 / F3 F4 | tune the standby frequency: MHz / kHz |
 | F5 | tune the other radio |
-| F7 F8 | page: course, map, nearest places, frequencies of the nearest airport |
+| F7 F8 | page: course, map, nearest places, frequencies of the nearest airport, approaches |
 | - = | map range, or the line in a list |
 | Return | the line's frequency to standby |
-| D | choose a place, and again to go straight there |
+| D | choose a place, and again to go straight there; on a loaded approach, straight to its point |
+
+To fly an approach press P, choose it and where to join it, with Return each time. Its ILS goes to
+standby: F6 puts it into use. The GPS then leads from point to point and says what height to be at.
+On the way in the needles go over to the ILS by themselves. If you do not see the runway, O leads round
+to the hold. Return on a point of the loaded approach flies the leg to it.
+
+The approaches are generated from the ILSs, waypoints and elevation data. They are not the
+published ones: there are none of those in free data.
 
 What the needles show is also at the top of the view. On the heading dial an arrow is the course and
 a bar shows where it is: fly towards the bar. Green is the radio, magenta the GPS. The yellow bar is
@@ -62,3 +72,9 @@ To take off: hold A for full power, pull gently at 55 knots, and climb at about 
 The scenery is made by `tools/make_world.py` from Copernicus elevation, ESA WorldCover land cover,
 FlightGear's airport layouts, OurAirports, and OpenStreetMap's buildings (few have a height there,
 so most heights are guesses). The pack's credits file has their terms, and has to go with it.
+
+## Flying it from a script
+
+`tools/drive.py` (run it with `.venv/bin/python`) starts AmiFS in an emulator, hidden or with
+`--window`, on the runway or in the air. It presses keys, takes pictures of the Amiga's screen and
+reads height, speed and needles. Without arguments it says how.

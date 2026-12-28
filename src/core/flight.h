@@ -31,6 +31,7 @@ typedef struct {
 } flight_t;
 
 void flight_start(flight_t *f, const camera_t *where, const scene_t *scene);   /* on the ground */
+void flight_aloft(flight_t *f, const vec3 *pos, angle_t heading);       /* level at 74 knots */
 void flight_step(flight_t *f, const controls_t *c, const ground_t *g);         /* g NULL = no ground */
 void flight_run(flight_t *f, const controls_t *c, const scene_t *scene, int steps);
 

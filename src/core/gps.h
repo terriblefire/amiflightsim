@@ -1,14 +1,16 @@
 /* A panel-mounted GPS navigator with its two radios, working the way the well-known units of
  * the type with a 240 by 128 screen do: a talking and a navigation radio, each with a
  * frequency in use and a standby one that is being tuned, and pages for the course, a map, the
- * nearest places and the frequencies of the nearest airport. Drawn by render/gpsview.c. */
+ * nearest places and the frequencies of the nearest airport, and
+ * approaches, which it goes through point by point. Drawn by render/gpsview.c. */
 #ifndef CORE_GPS_H
 #define CORE_GPS_H
 
 #include "core/flight.h"
 #include "core/nav.h"
 
-enum { GPS_NAV, GPS_MAP, GPS_NEAREST, GPS_RADIO, GPS_PAGES };
+enum { GPS_NAV, GPS_MAP, GPS_NEAREST, GPS_RADIO, GPS_PROC, GPS_PAGES };
+enum { PROC_LIST, PROC_START, PROC_PLAN };      /* what the procedures page shows */
 
 /* Its knobs and buttons. */
 typedef enum {
@@ -20,7 +22,9 @@ typedef enum {
 	KNOB_ENTER,                     /* the line's frequency to standby */
 	KNOB_DIRECT,                    /* straight to the line's place */
 	KNOB_SOURCE,                    /* the needles show: GPS or the navigation radio */
-	KNOB_COURSE                     /* the VOR course straight to the beacon */
+	KNOB_COURSE,                    /* the VOR course straight to the beacon */
+	KNOB_PROC,                      /* the procedures page; there, between the loaded one and the list */
+	KNOB_OBS                        /* past the final fix: go round */
 } knob;
 
 typedef struct {
@@ -32,16 +36,21 @@ typedef struct {
 	int page, range, line;
 	int target;                     /* place flown to, -1 = none */
 	vec3 from;                      /* where that course began */
+	int view, pick;                 /* of the procedures page; the approach being chosen */
+	int proc, start;                /* the approach loaded, -1 = none, and where to join it */
+	int leg;                        /* the point of it flown to, -1 = none */
+	int captured;                   /* the needles went over to the ILS by themselves */
 } gps_t;
 
 /* An airport, a VOR or an NDB: places have one numbering, airports first. */
 typedef struct {
-	int kind;                       /* 0 = airport */
-	const char *ident;              /* up to 4 letters */
+	int kind;                       /* 0 = airport, GPS_FIX = a point of the approach */
+	const char *ident;              /* up to 4 letters, of a point 7 */
 	vec3 pos;
 	int32_t frequency;              /* as station_t; 0 = none */
 } place_t;
 
+#define GPS_FIX 5
 #define GPS_RANGES 8
 extern const int16_t gps_range[GPS_RANGES];     /* tenths of miles from the middle to the edge */
 
@@ -54,6 +63,10 @@ typedef struct {
 
 void gps_open(gps_t *g, const scene_t *s, const vec3 *pos);
 void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos);
+void gps_update(gps_t *g, const scene_t *s, const flight_t *f);         /* every frame */
+int gps_goal(const gps_t *g, const scene_t *s, place_t *out);           /* flown to; 0 = nothing */
+int gps_next(int leg);                          /* of an approach, -1 after the last */
+int gps_plan(const gps_t *g, int line);         /* the leg on a line of the plan, -1 = none */
 void gps_read(nav_reading *out, const gps_t *g, const scene_t *s, const vec3 *pos, angle_t heading);
 
 int gps_places(const scene_t *s);
