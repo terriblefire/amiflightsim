@@ -9,6 +9,7 @@
 #include "core/palette.h"
 #include "core/testframes.h"
 #include "core/testscene.h"
+#include "core/gps.h"
 #include "core/world.h"
 #include "render/panel.h"
 #include "render/render.h"
@@ -155,7 +156,7 @@ static void check_frames(const scene_t *scene, const views_t *views)
 
 		for (i = 0; i < 2; i++) {
 			memset(mem[i], i ? 0xff : 0xfe, sizeof mem[i]);
-			testframe_draw(mem[i] + GUARD, views, n);
+			testframe_draw(mem[i] + GUARD, views, n, scene);
 		}
 		for (i = 0; i < SCREEN_W * SCREEN_H; i++)
 			unwritten += mem[0][GUARD + i] != mem[1][GUARD + i];
@@ -179,7 +180,7 @@ static void test_papi(void)
 	static const struct { int hundredths, reds; } from[5] = { { 220, 4 }, { 265, 3 }, { 300, 2 }, { 333, 1 }, { 380, 0 } };
 	static uint8_t frame[SCREEN_W * SCREEN_H];
 	static object_t o;
-	static scene_t s = { 1, &o, { FIX8(9000), FIX8(9000), FIX8(9000), FIX8(9000) } };
+	static scene_t s = { .objects = 1, .object = &o, .range = { FIX8(9000), FIX8(9000), FIX8(9000), FIX8(9000) } };
 	vtx16 v = { 0, 0, 0 };
 	face_t f = { 0, 1, COLOR(RAMP_GREY, 15) | FACE_ONE_WAY | FACE_PAPI, DEG(180), 0, 859 };
 	uint16_t index = 0;
@@ -220,6 +221,7 @@ static void test_papi(void)
 static void test_panel(void)
 {
 	static uint8_t kept[SCREEN_W * SCREEN_H + GUARD], fresh[SCREEN_W * SCREEN_H + GUARD];
+	nav_reading nav = { 0 }, nav_before;
 	flight_t f;
 	uint32_t fps = 0;
 	int n, i, touched = 0;
@@ -234,6 +236,16 @@ static void test_panel(void)
 		uint32_t fps_before = fps;
 
 		before = f;
+		nav_before = nav;
+		if (what & 16384) {
+			nav.kind = (int[]){ 0, NAV_VOR, NAV_ILS, NAV_GPS }[rnd(0, 3)];
+			nav.received = rnd(0, 3) != 0;
+			nav.bearing = (angle_t)rnd(0, 65535);
+			nav.course = (angle_t)rnd(0, 65535);
+			nav.needle = rnd(-NAV_FULL, NAV_FULL);
+			nav.glide = rnd(-NAV_FULL, NAV_FULL);
+			nav.has_glide = rnd(0, 1);
+		}
 		if (what & 1) f.airspeed = rnd(0, 150 * 64);
 		if (what & 2) f.cam.pitch = (angle_t)rnd(-0x4000, 0x4000);
 		if (what & 4) f.cam.roll = (angle_t)rnd(0, 65535);
@@ -249,19 +261,19 @@ static void test_panel(void)
 		if (what & 4096) f.crashed = rnd(0, 1);
 		if (what & 8192) fps = (uint32_t)rnd(0, 9999);
 		panel_background(fresh);
-		panel_update(fresh, &f, fps);
+		panel_update(fresh, &f, &nav, fps);
 		/* its memory of what it shows must be of `kept` again */
 		panel_background(kept);
-		panel_update(kept, &before, fps_before);
-		panel_update(kept, &f, fps);
+		panel_update(kept, &before, &nav_before, fps_before);
+		panel_update(kept, &f, &nav, fps);
 		CHECK(!memcmp(kept, fresh, sizeof kept), "panel %d differs from a fresh one", n);
 	}
 	/* 104.2 frames a second must not lose its first digit */
 	memset(&f, 0, sizeof f);
 	panel_background(fresh);
-	panel_update(fresh, &f, 2042);
+	panel_update(fresh, &f, &nav, 2042);
 	panel_background(kept);
-	panel_update(kept, &f, 1042);
+	panel_update(kept, &f, &nav, 1042);
 	CHECK(memcmp(kept, fresh, sizeof kept), "the frame rate loses its hundreds");
 	for (i = 0; i < SCREEN_W * VIEW_H; i++)
 		touched += kept[i] != 0xfe;
@@ -353,6 +365,240 @@ static void test_world(void)
 	free(data);
 }
 
+static int find_station(const scene_t *s, const char *name)
+{
+	uint32_t i;
+
+	for (i = 0; i < s->stations; i++)
+		if (!strncmp(s->station[i].ident, name, 4))
+			return (int)i;
+	CHECK(0, "there is no beacon %s", name);
+	return 0;
+}
+
+/* a place so far out from an ILS's glide antenna, so many degrees off its two beams */
+static vec3 on_ils(const station_t *b, double metres, double right, double up)
+{
+	double course = b->course / 65536.0 * 2 * M_PI, off = right * M_PI / 180;
+	double from_loc = metres + hypot(b->pos.x - b->glide_pos.x, b->pos.y - b->glide_pos.y) / 256;
+	vec3 p;
+
+	/* angles are from the localizer, at the far end of the runway */
+	p.x = b->pos.x - (fix8)(256 * from_loc * sin(course - off));
+	p.y = b->pos.y - (fix8)(256 * from_loc * cos(course - off));
+	metres = hypot(p.x - b->glide_pos.x, p.y - b->glide_pos.y) / 256;
+	p.z = b->glide_pos.z + (fix8)(256 * metres * tan(atan(b->glide / 16384.0) + up * M_PI / 180));
+	return p;
+}
+
+/* Fly an ILS by the needles alone, from 9 km out and to one side, down to 60 m. */
+static void fly_ils(const scene_t *s, const char *name)
+{
+	const station_t *b = &s->station[find_station(s, name)];
+	nav_reading r;
+	controls_t none = { 0 };
+	flight_t f;
+	double off, course = b->course / 65536.0 * 2 * M_PI, trim = 0, turn = 0;
+	double needle, before = 0;
+	int i;
+
+	memset(&f, 0, sizeof f);
+	f.pos = on_ils(b, 9000, 1.5, -0.3);
+	f.heading = (uint32_t)b->course << 16;
+	f.v[0] = (int32_t)(38 * 65536 * sin(course));
+	f.v[1] = (int32_t)(38 * 65536 * cos(course));
+	f.throttle = 8000;
+	f.trim = 6000;
+	for (i = 0; i < 400 * FLIGHT_HZ && f.pos.z - b->glide_pos.z > FIX8(60) && !f.crashed; i++) {
+		double knots = f.airspeed / 64.0 * 1.944, want, bank, e;
+
+		nav_read(&r, s, b->frequency, 0, &f.pos, f.cam.heading);
+		if (!r.received || !r.has_glide)
+			break;
+		/* bank to a heading that closes on the course; pitch for the slope; power for 75 knots */
+		needle = r.needle / 128.0;
+		turn += needle * 0.002;
+		want = 30 * needle + turn;
+		bank = 1.2 * (want - (int16_t)(f.cam.heading - (uint16_t)b->course) / 182.04);
+		bank = bank > 20 ? 20 : bank < -20 ? -20 : bank;
+		e = (bank - (int16_t)f.cam.roll / 182.04) * 0.03 - f.p / 65536.0 * 0.3;
+		f.aileron = (int32_t)(fmax(-1, fmin(1, e)) * 16384);
+		trim += r.glide / 128.0 * 0.004;
+		want = -1 + 4.0 * r.glide / 128 + trim;
+		e = (want - (int16_t)f.cam.pitch / 182.04) * 0.05 - f.q / 65536.0 * 0.5;
+		f.elevator = (int32_t)(fmax(-1, fmin(1, e)) * 16384);
+		f.throttle += (int32_t)(fmax(-1, fmin(1, (75 - knots) * 0.1 - (knots - before) * 8)) * 60);
+		f.throttle = f.throttle < 0 ? 0 : f.throttle > 16384 ? 16384 : f.throttle;
+		before = knots;
+		flight_step(&f, &none, NULL);
+	}
+	/* how far right of the centre line */
+	off = ((f.pos.x - b->pos.x) * cos(course) - (f.pos.y - b->pos.y) * sin(course)) / 256;
+	nav_read(&r, s, b->frequency, 0, &f.pos, f.cam.heading);
+	printf("  ILS %.4s on needles: at %.0f m after %d s, %.0f m off the centre line, glide needle %d of 128, %d knots\n",
+	       b->runway, (f.pos.z - b->glide_pos.z) / 256.0, i / FLIGHT_HZ, off, r.glide, (int)flight_knots(&f));
+	CHECK(f.pos.z - b->glide_pos.z <= FIX8(60) && fabs(off) < 20 && abs(r.glide) < 64 && !f.crashed, "bad approach on %s", name);
+}
+
+/* The needles for a VOR, with the course so many degrees to the right of straight there. */
+static nav_reading vor(const scene_t *s, const station_t *b, const vec3 *pos, int degrees)
+{
+	nav_reading r;
+
+	nav_read(&r, s, b->frequency, (angle_t)(nav_bearing(pos, &b->pos) + degrees * 65536 / 360), pos, 0);
+	return r;
+}
+
+static void test_nav(void)
+{
+	const char *error;
+	const scene_t *s = world_open("build/world/egpk.world", &error);
+	static const char *const ils[2] = { "IPP", "IKK" };
+	/* from the middle of the runway: worked out from the latitudes and longitudes */
+	static const struct { const char *name; int kind; double miles, bearing; } known[] = {
+		{ "TRN", NAV_VOR, 13.4, 208.8 }, { "GOW", NAV_VOR, 22.3, 13.0 }, { "PW", NAV_NDB, 3.6, 305.2 },
+	};
+	nav_reading r;
+	vec3 high = { 0, 0, FIX8(1000) }, low = { 0, 0, FIX8(12) };
+	int k;
+
+	CHECK(s && s->stations > 5, "no beacons: %s", error);
+	if (!s)
+		return;
+	nav_read(&r, s, 10805, 0, &high, 0);
+	CHECK(!r.kind && !r.received && r.miles10 < 0, "something on an empty frequency");
+	for (k = 0; k < 3; k++) {
+		const station_t *b = &s->station[find_station(s, known[k].name)];
+		double bearing = nav_bearing(&high, &b->pos) / 182.04, miles = nav_distance(&high, &b->pos) / 1852.0;
+
+		CHECK(b->kind == known[k].kind && fabs(bearing - known[k].bearing) < 1 && fabs(miles - known[k].miles) < 0.3,
+		      "%s: %.1f miles, bearing %.1f", known[k].name, miles, bearing);
+		if (b->kind != NAV_VOR)
+			continue;
+		r = vor(s, b, &high, 0);
+		CHECK(r.kind == NAV_VOR && r.received && !strcmp(r.name, known[k].name) && fabs(r.miles10 / 10.0 - known[k].miles) < 0.3,
+		      "%s: got %s, %.1f miles", known[k].name, r.name, r.miles10 / 10.0);
+		CHECK(abs(r.needle) <= 1 && !r.from, "%s: not centred when going straight there: %d", known[k].name, r.needle);
+		r = vor(s, b, &high, 5);        /* now it is to our left */
+		CHECK(abs(r.needle + 64) < 3 && !r.from, "%s: 5 degrees off is %d", known[k].name, r.needle);
+		r = vor(s, b, &high, 185);
+		CHECK(abs(r.needle - 64) < 3 && r.from, "%s: outbound, 5 degrees off is %d", known[k].name, r.needle);
+	}
+	r = vor(s, &s->station[find_station(s, "TLA")], &low, 0);
+	CHECK(r.miles10 < 0 || r.miles10 > 400, "Talla is at %d", r.miles10);
+	for (k = 0; k < 2; k++) {
+		const station_t *b = &s->station[find_station(s, ils[k])];
+		vec3 p = on_ils(b, 9000, 0, 0);
+
+		/* both ends share a frequency: the one in front is received, whatever the heading */
+		nav_read(&r, s, b->frequency, 0, &p, (angle_t)(b->course + 0x8000));
+		CHECK(!strncmp(r.name, b->runway, 4), "%s: received runway %s", ils[k], r.name);
+		CHECK(r.received && r.has_glide && abs(r.needle) < 6 && abs(r.glide) < 12, "%s, on it: %d %d", ils[k], r.needle, r.glide);
+		p = on_ils(b, 9000, 1.25, 0.35);
+		nav_read(&r, s, b->frequency, 0, &p, (angle_t)b->course);
+		CHECK(abs(r.needle + 64) < 6 && abs(r.glide + 64) < 12, "%s, right and high: %d %d", ils[k], r.needle, r.glide);
+		p = on_ils(b, 9000, 180, 0);
+		nav_read(&r, s, b->frequency, 0, &p, (angle_t)b->course);
+		CHECK(strncmp(r.name, b->runway, 4), "%s is received behind it", ils[k]);
+		fly_ils(s, ils[k]);
+	}
+	world_close();
+}
+
+static void turn(gps_t *g, knob k, int times, const scene_t *s, const vec3 *pos)
+{
+	while (times--)
+		gps_turn(g, k, s, pos);
+}
+
+static void test_gps(void)
+{
+	const char *error;
+	const scene_t *s = world_open("build/world/egpk.world", &error);
+	vec3 pos = { 0, 0, FIX8(1000) }, p2;
+	const airport_t *a;
+	nav_reading r;
+	place_t p;
+	line_t l;
+	gps_t g;
+	int32_t last = 0;
+	int i, n, ilss = 0;
+
+	CHECK(s && s->airports > 3, "no airports: %s", error);
+	if (!s)
+		return;
+	gps_open(&g, s, &pos);
+	CHECK(g.vloc == 11030 && g.com == 118150 && g.com_next == 121125 && g.tune_vloc,
+	      "starts with com %ld and %ld, vloc %ld", (long)g.com, (long)g.com_next, (long)g.vloc);
+
+	/* tuning by hand reaches any frequency, and changes only the standby one */
+	g.vloc_next = 11030;
+	turn(&g, KNOB_MHZ_UP, 7, s, &pos);
+	turn(&g, KNOB_KHZ_UP, 4, s, &pos);
+	CHECK(g.vloc_next == 11750 && g.vloc == 11030, "tuned to %ld", (long)g.vloc_next);
+	turn(&g, KNOB_KHZ_UP, 10, s, &pos);
+	CHECK(g.vloc_next == 11700, "the kHz do not go round: %ld", (long)g.vloc_next);
+	turn(&g, KNOB_KHZ_DOWN, 1, s, &pos);
+	CHECK(g.vloc_next == 11795, "nor down: %ld", (long)g.vloc_next);
+	turn(&g, KNOB_MHZ_UP, 1, s, &pos);
+	CHECK(g.vloc_next == 10895, "nor the MHz: %ld", (long)g.vloc_next);
+	turn(&g, KNOB_MHZ_DOWN, 1, s, &pos);
+	turn(&g, KNOB_KHZ_DOWN, 9, s, &pos);
+	turn(&g, KNOB_SWAP, 1, s, &pos);
+	CHECK(g.vloc == 11750 && g.vloc_next == 11030, "swapped to %ld, %ld", (long)g.vloc, (long)g.vloc_next);
+	gps_read(&r, &g, s, &pos, 0);
+	CHECK(r.kind == NAV_VOR && !strcmp(r.name, "TRN"), "117.50 is %s", r.name);
+	turn(&g, KNOB_COURSE, 1, s, &pos);
+	gps_read(&r, &g, s, &pos, 0);
+	CHECK(abs(r.needle) <= 1 && !r.from, "course knob: needle %d", r.needle);
+	turn(&g, KNOB_RADIO, 1, s, &pos);
+	g.com_next = 118000;
+	turn(&g, KNOB_KHZ_DOWN, 1, s, &pos);
+	CHECK(g.com_next == 118975, "com went to %ld", (long)g.com_next);
+	turn(&g, KNOB_MHZ_DOWN, 1, s, &pos);
+	CHECK(g.com_next == 136975, "com went round to %ld", (long)g.com_next);
+
+	/* the nearest places, in order, each once */
+	for (n = 0; (i = gps_nearest(s, &pos, n)) >= 0; n++) {
+		CHECK(gps_place(s, i, &p), "place %d is none", i);
+		p2 = pos;
+		p2.z = p.pos.z;
+		CHECK(nav_distance(&p2, &p.pos) >= last, "place %d is out of order", n);
+		last = nav_distance(&p2, &p.pos);
+	}
+	for (i = 0; i < gps_places(s); i++)
+		n -= gps_place(s, i, &p);
+	CHECK(n == 0, "%d too many in the list", n);
+
+	/* the frequencies of the airport, one of them entered */
+	a = gps_airport(s, &pos);
+	CHECK(a && !strncmp(a->ident, "EGPK", 4), "the airport is not Prestwick");
+	for (n = 0; gps_line(s, a, n, &l); n++)
+		ilss += l.vloc;
+	CHECK(n == 5 && ilss == 2, "%d frequencies, %d ILS", n, ilss);
+	g.page = GPS_RADIO;
+	g.line = 0;
+	turn(&g, KNOB_MORE, 50, s, &pos);
+	CHECK(g.line == n - 1, "the list ends at %d", g.line);
+	turn(&g, KNOB_ENTER, 1, s, &pos);
+	CHECK(g.tune_vloc && g.vloc_next == 11030, "entered %ld", (long)g.vloc_next);
+
+	/* straight to the second nearest: on course now, off it to one side */
+	g.page = GPS_MAP;
+	turn(&g, KNOB_DIRECT, 1, s, &pos);
+	CHECK(g.page == GPS_NEAREST && g.target < 0, "it does not ask where");
+	turn(&g, KNOB_MORE, 1, s, &pos);
+	turn(&g, KNOB_DIRECT, 1, s, &pos);
+	gps_read(&r, &g, s, &pos, 0);
+	CHECK(g.target == gps_nearest(s, &pos, 1) && r.kind == NAV_GPS && abs(r.needle) <= 1 && !r.from, "direct: needle %d", r.needle);
+	p2 = pos;
+	p2.x += fx_cos(r.course) * 926 / 64;    /* half a mile right */
+	p2.y -= fx_sin(r.course) * 926 / 64;
+	gps_read(&r, &g, s, &p2, 0);
+	CHECK(abs(r.needle + 64) < 3, "half a mile right of course: %d", r.needle);
+	world_close();
+}
+
 static void test_flying(void)
 {
 	failures += test_flight();
@@ -362,7 +608,7 @@ int main(int argc, char **argv)
 {
 	static const struct { const char *name; void (*run)(void); } parts[] = {
 		{ "maths", test_maths }, { "matrix", test_matrix }, { "clip", test_clip },
-		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "world", test_world }, { "flight", test_flying },
+		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "nav", test_nav }, { "gps", test_gps }, { "world", test_world }, { "flight", test_flying },
 	};
 	size_t i;
 
@@ -376,6 +622,6 @@ int main(int argc, char **argv)
 				printf("%s: passed\n", argv[1]);
 			return failures != 0;
 		}
-	printf("usage: test_core maths|matrix|clip|fill|frames|panel|papi|world|flight\n");
+	printf("usage: test_core maths|matrix|clip|fill|frames|panel|papi|nav|gps|world|flight\n");
 	return 2;
 }

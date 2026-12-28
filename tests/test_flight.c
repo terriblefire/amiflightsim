@@ -115,6 +115,37 @@ static void handling(void)
 	check("hands off: pitch swing after 1 min", most - least, 0, 10, "settles");
 	check("hands off: bank after 2 min", fabs(degrees(f.roll)), 0, 40, "slow drift");
 
+	/* the same for the trim: a tap is worth a knot at most, it is soon level again, and
+	 * holding the key still gets somewhere */
+	for (rate = 0, i = 0; i < 2; i++) {
+		const int steps = i ? FLIGHT_HZ : FLIGHT_HZ / 10;
+		double was;
+		int n;
+
+		airborne(&f, 100, 3000, 0.7, 0);
+		pilot(&f, 0, 120);
+		f.elevator = 0;
+		for (n = 0; n < 400 * FLIGHT_HZ; n++)
+			flight_step(&f, &none, NULL);
+		was = knots(&f);
+		c = none;
+		c.trim = 1;
+		most = -9999;
+		least = 9999;
+		for (n = 0; n < 100 * FLIGHT_HZ; n++) {
+			flight_step(&f, n < steps ? &c : &none, NULL);
+			if (n > 60 * FLIGHT_HZ) {
+				most = fmax(most, fpm(&f));
+				least = fmin(least, fpm(&f));
+			}
+		}
+		check(i ? "trim held 1 s, knots slower" : "trim tapped, tenths of a knot slower", (was - knots(&f)) * (i ? 1 : 10),
+		      i ? 6 : 1, i ? 18 : 10, i ? "a lot" : "a little");
+		check("  climb and sink after 1 min, ft/min", most - least, 0, 30, "settles");
+	}
+	rate = 0;
+	c = none;
+
 	/* a tap on the stick is a nudge, not a leap */
 	airborne(&f, 100, 3000, 0.7, 0);
 	pilot(&f, 0, 60);

@@ -51,9 +51,45 @@ typedef struct {
 	mesh_t lod[LODS];               /* finest first */
 } object_t;
 
+/* A radio beacon, as in world files. */
+enum { NAV_NDB = 1, NAV_VOR, NAV_ILS };
+
+typedef struct {
+	int32_t kind;
+	int32_t frequency;              /* 10 kHz; of an NDB, kHz */
+	vec3 pos;                       /* of an ILS, its localizer */
+	int32_t course;                 /* of an ILS: the landing heading, an angle */
+	int32_t glide;                  /* and the tangent of its glide slope, Q14; 0 = has none */
+	int32_t range;                  /* metres */
+	vec3 glide_pos;
+	int32_t has_dme;
+	vec3 dme_pos;
+	char ident[4], runway[4];       /* filled up with zeros */
+	char airport[4];                /* of an ILS */
+} station_t;
+
+/* What the moving map knows. An airport has its own stretch of the lists that follow. */
+typedef struct {
+	char ident[4], name[24];
+	vec3 pos;
+	int32_t strip, strips, channel, channels;
+} airport_t;
+
+typedef struct { fix8 x0, y0, x1, y1; } strip_t;                /* a runway */
+typedef struct { int32_t khz; char name[12]; } channel_t;       /* to talk to */
+
 typedef struct {
 	uint32_t objects;
 	object_t *object;
+	uint32_t stations;
+	station_t *station;
+	uint32_t airports, strips, channels;
+	airport_t *airport;
+	strip_t *strip;
+	channel_t *channel;
+	/* a square picture of the land in palette colours, its middle at 0, 0, south first */
+	int32_t map_size, map_cell;     /* cells across, metres across a cell */
+	uint8_t *map;
 	fix8 range[LODS];               /* how far away each level is used */
 } scene_t;
 

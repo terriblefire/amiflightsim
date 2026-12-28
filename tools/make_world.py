@@ -28,6 +28,7 @@ from scipy.spatial import Delaunay
 sys.path.insert(0, str(Path(__file__).parent))
 from airfield import airport_objects, read_buildings  # noqa: E402
 from apt import read_airport  # noqa: E402
+from nav import read_airfields, read_stations  # noqa: E402
 from mesh import FACE_SKIRT, LODS, RAMPS, Mesh, quarter, rgb, shade  # noqa: E402
 
 ROOT = Path(__file__).parent.parent
@@ -42,6 +43,8 @@ COAST_SEG = (350, 700, 1500, 3000)      # longest piece of coast
 LAKE_KM2 = (0.06, 0.3, 1.5, 6.0)        # smallest water kept
 COVER_BLUR = (200, 400, 800, 1600)      # land cover patches smaller than this merge
 SKIRT = (25, 60, 130, 250)              # how far skirts hang down
+BEACONS = 111000                        # metres from the airport (60 nautical miles)
+MAP_CELL = 160                          # metres, of the picture for the moving map
 WATER = 80                              # WorldCover class
 
 # WorldCover class -> palette ramp
@@ -125,6 +128,14 @@ class Region:
         """Bilinear."""
         return ndimage.map_coordinates(grid, [(np.asarray(y, float) + self.half) / STEP,
                                               (np.asarray(x, float) + self.half) / STEP], order=1, mode="nearest")
+
+    def moving_map(self):
+        """Palette colours: water, built-up areas, and the rest dark. Row 0 is the south."""
+        step = MAP_CELL // STEP
+        middle = slice(step // 2, self.size - 1, step)
+        wet = ndimage.uniform_filter(self.wet.astype(np.float32), step)[middle, middle] > 0.5
+        town = self.blurred[0][middle, middle] == 50
+        return np.where(wet, RAMPS["WATER"] * 16 + 9, np.where(town, RAMPS["MOOR"] * 16 + 6, RAMPS["GRASS"] * 16 + 1)).astype(np.uint8)
 
     def shore_height(self, x, y):
         r = np.clip(np.round((np.asarray(y) + self.half) / STEP).astype(int), 1, self.size - 2)
@@ -442,6 +453,10 @@ def main():
 
     extras = [pack_object(*o) for o in airport_objects(airport, field, names, buildings, tower, project)]
 
+    stations = read_stations(args.cache / "nav.dat.gz", args.icao, project, {**names, "lat": lat, "lon": lon}, BEACONS)
+    fields = read_airfields(args.cache / "apt.dat.gz", project, (lat, lon), BEACONS)
+    print("  radio:", ", ".join(f"{i} {r}".strip() for i, r, _ in stations))
+
     width, ends = field.runways[0]
     first, other = sorted(ends, key=lambda e: names[e[0]])
     d = (other[1] - first[1]) / math.dist(other[1], first[1])
@@ -449,13 +464,19 @@ def main():
     heading = round(math.atan2(d[0], d[1]) / (2 * math.pi) * 65536) & 0xffff
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "wb") as out:
-        out.write(struct.pack(">4s2i", b"AFSW", 2, len(tiles) + len(extras)))
+        out.write(struct.pack(">4s2i", b"AFSW", 4, len(tiles) + len(extras)))
         out.write(struct.pack(">4i", *(round(v * 256) for v in (*start, field.z(*start) + 2)), heading))
         out.write(struct.pack(f">{LODS}i", *(r * 256 for r in RANGE)))
         for head, _, _, _ in tiles + extras:
             out.write(head)
         for _, body, _, _ in tiles + extras:
             out.write(body)
+        out.write(struct.pack(">i", len(stations)))
+        for _, _, record in stations:
+            out.write(record)
+        out.write(struct.pack(">3i", *(len(f) for f in fields)) + b"".join(b"".join(f) for f in fields))
+        cells = region.moving_map()
+        out.write(struct.pack(">2i", len(cells), MAP_CELL) + cells.tobytes())
     counts = np.array([t[2] for t in tiles])
     for l in range(LODS):
         print(f"  level {l}: {counts[:, l, 1].mean():.0f} faces a tile, at most {counts[:, l, 1].max()}; "
@@ -478,7 +499,8 @@ Read from https://registry.opendata.aws/copernicus-dem
 ESA WorldCover 2021 (CC BY 4.0): (c) ESA WorldCover project 2021 / Contains modified Copernicus
 Sentinel data (2021) processed by ESA WorldCover consortium. doi:10.5281/zenodo.7254221
 
-Airport layout: FlightGear's apt.dat, (c) 2013 Robin A. Peel and the FlightGear team, GPL v2 or later.
+Airport layout and radio beacons: FlightGear's apt.dat and nav.dat, (c) 2013 Robin A. Peel and the
+FlightGear team, GPL v2 or later.
 
 Buildings: (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright. They are
 available under the Open Database License (ODbL) 1.0, and so is their simplified form in this pack.

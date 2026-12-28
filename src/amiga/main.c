@@ -2,6 +2,7 @@
  *   amifs            fly, over egpk.world if it is there or else the test scene:
  *                    cursor keys or joystick = stick, A/Z power, comma/point pedals,
  *                    F/R flaps down/up, T/G trim nose down/up, B brakes,
+ *                    M the GPS and radios (its keys are written on it), [ and ] VOR course,
  *                    Return back to the runway, Esc quits
  *   amifs BENCH [N]  show every test view N times (5) and write the timings to amifs.log
  *   amifs TEST FILE [WORLD]  write the test views to a file, without opening a screen
@@ -19,6 +20,7 @@
 #include "core/testframes.h"
 #include "core/testscene.h"
 #include "core/world.h"
+#include "render/gpsview.h"
 #include "render/panel.h"
 #include "render/render.h"
 
@@ -33,7 +35,7 @@ typedef struct {
 	ULONG objects, vertices, faces, clipped, pixels;
 } totals_t;
 
-static void one_frame(const flight_t *f, ULONG fps10, totals_t *t)
+static void one_frame(const flight_t *f, const nav_reading *nav, ULONG fps10, totals_t *t)
 {
 	ULONG t0 = timer_ticks(), t1, t2, t3;
 
@@ -41,7 +43,8 @@ static void one_frame(const flight_t *f, ULONG fps10, totals_t *t)
 	t1 = timer_ticks();
 	render_draw(frame);
 	t2 = timer_ticks();
-	panel_update(frame, f, fps10);
+	panel_radio(frame, nav);
+	panel_update(frame, f, nav, fps10);
 	t3 = timer_ticks();
 	video_show(frame);
 	t->show += timer_ticks() - t3;
@@ -81,8 +84,9 @@ static const char *cpu_name(void)
 	return f & 0x80 ? "68060" : f & AFF_68040 ? "68040" : f & AFF_68030 ? "68030" : "68020";
 }
 
-static void bench(int rounds)
+static void bench(int rounds, const scene_t *scene)
 {
+	nav_reading nav;
 	totals_t t = { 0 };
 	flight_t f;
 	FILE *log;
@@ -91,8 +95,8 @@ static void bench(int rounds)
 	panel_background(frame);
 	for (round = 0; round < rounds; round++)
 		for (n = 0; n < views->count; n++) {
-			testframe_flight(&f, views, n);
-			one_frame(&f, 0, &t);
+			testframe_flight(&f, &nav, views, n, scene);
+			one_frame(&f, &nav, 0, &t);
 		}
 	log = fopen("amifs.log", "w");
 	if (log) {
@@ -108,30 +112,64 @@ static void fly(const scene_t *scene)
 	totals_t t = { 0 };
 	camera_t start;
 	flight_t f;
+	gps_t gps;
+	nav_reading nav;
+	int open = 0;                   /* the GPS is on the screen */
+	ULONG drawn = 0;
 	ULONG last = timer_ms(), since = last, shown = 0, fps10 = 0, due = 0;
 
 	views->start(&start);
 	flight_start(&f, &start, scene);
+	gps_open(&gps, scene, &f.pos);
 	panel_background(frame);
 	for (;;) {
 		controls_t c;
 		ULONG now = timer_ms();
+		int fresh = 0;
+		knob k;
 
 		input_poll();
-		if (input_pressed(KEY_ESC))
-			break;
-		if (input_pressed(KEY_RETURN))
-			flight_start(&f, &start, scene);
+		if (input_pressed(KEY_ESC)) {
+			if (!open)
+				break;
+			open = 0;
+		}
+		if (input_pressed(KEY_M))
+			fresh = open = !open;
+		if (input_pressed(KEY_RETURN)) {
+			if (open) {
+				gps_turn(&gps, KNOB_ENTER, scene, &f.pos);
+				fresh = 1;
+			} else
+				flight_start(&f, &start, scene);
+		}
+		while (input_knob(&k)) {
+			/* out of sight, only what the line over the view shows */
+			if (open || k == KNOB_SWAP || k == KNOB_SOURCE || k == KNOB_COURSE)
+				gps_turn(&gps, k, scene, &f.pos);
+			fresh = 1;
+		}
 		if (input_pressed(KEY_F) && f.flap_lever < 3)
 			f.flap_lever++;
 		if (input_pressed(KEY_R) && f.flap_lever > 0)
 			f.flap_lever--;
 		input_controls(&c);
 		due += now - last;
+		gps.course += (angle_t)(input_course() * (int)(now - last) * (int)DEG(20) / 1000);
 		last = now;
 		flight_run(&f, &c, scene, (int)(due / (1000 / FLIGHT_HZ)));
 		due %= 1000 / FLIGHT_HZ;
-		one_frame(&f, fps10, &t);
+		gps_read(&nav, &gps, scene, &f.pos, f.cam.heading);
+		if (!open)
+			one_frame(&f, &nav, fps10, &t);
+		else {                          /* it hides the view, and changes twice a second */
+			if (fresh || now - drawn >= 500) {
+				gps_draw(frame, &gps, scene, &f, &nav);
+				drawn = now;
+			}
+			panel_update(frame, &f, &nav, fps10);
+			video_show(frame);
+		}
 		shown++;
 		if (now - since >= 1000) {
 			fps10 = shown * 10000 / (now - since);
@@ -141,6 +179,8 @@ static void fly(const scene_t *scene)
 	}
 	video_close();
 	report(stdout, &t);
+	printf("radio: com %ld, vloc %ld, needles %d %.4s, course %lu, ", (long)gps.com, (long)gps.vloc, nav.kind, nav.name,
+	       (unsigned long)nav.course * 360 >> 16);
 	printf("ended at heading %lu, pitch %ld, %ld feet, %ld knots, %s\n",
 	       (unsigned long)f.cam.heading * 360 >> 16, (long)(int16_t)f.cam.pitch * 360 / 65536,
 	       (long)flight_feet(&f), (long)flight_knots(&f),
@@ -177,11 +217,11 @@ int main(int argc, char **argv)
 		error = "cannot open timer.device";
 	else if (!(error = video_open())) {
 		if (show >= 0 && show < views->count) {
-			testframe_draw(frame, views, show);
+			testframe_draw(frame, views, show, scene);
 			video_show(frame);
 			Delay(500);
 		} else if (argc >= 2 && !stricmp(argv[1], "BENCH"))
-			bench(argc > 2 ? atoi(argv[2]) : BENCH_ROUNDS);
+			bench(argc > 2 ? atoi(argv[2]) : BENCH_ROUNDS, scene);
 		else
 			fly(scene);
 	}

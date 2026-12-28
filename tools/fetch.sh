@@ -20,6 +20,7 @@ done
 n=ESA_WorldCover_10m_2021_v200_N54W006_Map.tif
 get $n $cover/$n || bad=1
 get apt.dat.gz $fg/Airports/apt.dat.gz || bad=1
+get nav.dat.gz $fg/Navaids/nav.dat.gz || bad=1
 get runways.csv $oa/runways.csv || bad=1
 # the buildings of the airfield, from OpenStreetMap by way of the Overpass API
 get EGPK.osm.json "https://overpass-api.de/api/interpreter?data=%5Bout%3Ajson%5D%5Btimeout%3A60%5D%5Bbbox%3A55.480%2C-4.630%2C55.525%2C-4.555%5D%3B%28way%5Bbuilding%5D%3Bnode%5Baeroway%5D%3B%29%3Bout%20tags%20geom%3B" || bad=1

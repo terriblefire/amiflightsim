@@ -1,5 +1,5 @@
 #!/bin/sh
-# Flies the 68030 build with played-in keys, four emulators side by side, and
+# Flies the 68030 build with played-in keys, five emulators side by side, and
 # checks how each flight ended. The limits are wide: key timing depends on the emulator.
 AIMATIC=${AIMATIC:-$HOME/git/aimatic}
 export AIMATIC_HEADLESS=1 AIMATIC_RUN_FRAMES=3000 AMIFS_CPU=68030 AIMATIC_FSUAE="$PWD/tests/fsuae.sh"
@@ -10,12 +10,13 @@ fly() { # name, awk condition on h(eading) p(itch) z (feet) s(peed, knots) and t
 	mkdir -p "$dir"
 	cp build/amifs.030 "$dir/amifs"
 	cp build/sendkeys "$dir/"
+	[ -z "$cp_world" ] || cp build/world/egpk.world "$dir/"
 	"$AIMATIC/kit/amiga_run.sh" a1200 "$dir" "failat 21
 run >NIL: sendkeys wait:150 $3 wait:25 down:45 up:45
 amifs >out.txt" || return 1
-	end=$(grep '^ended' "$dir/out.txt")
+	end=$(grep 'ended at' "$dir/out.txt")
 	echo "$1: $end"
-	echo "$end" | tr -d , | awk "{ h=\$4; p=\$6; z=\$7; s=\$9; ok = $2 } END { exit !ok }" || {
+	echo "$end" | tr -d , | awk "{ split(substr(\$0, index(\$0, \"ended\")), w, \" \"); h=w[4]; p=w[6]; z=w[7]; s=w[9]; ok = $2 } END { exit !ok }" || {
 		echo "$1: WRONG, expected $2"
 		return 1
 	}
@@ -27,7 +28,11 @@ fly left-turn 's > 50 && z > 60 && /flying/ && h > 180 && h < 352' "down:20 wait
 fly mouse 'h == 0 && s == 0 && /on the ground/' "mouse:20,-10 wait:5 mouse:20,-10 wait:5 down:4d wait:50 up:4d mouse:90,90 wait:50" & c=$!
 # trimmed nose up it leaves the runway by itself
 fly trim-up 's > 50 && z > 60 && /flying/' "down:20 down:24 wait:50 up:24 wait:1400 up:20" & d=$!
+# the GPS over the real scenery. 37: M, 54: F5, 51: F2, 53: F4, 55: F6, 1b: ]
+# talk on 121.125 + 1.025 MHz, then the standby VOR into use and its course turned
+tap() { for k; do printf 'down:%s up:%s wait:10 ' "$k" "$k"; done; }
+cp_world=1 fly radio '/com 122150 vloc 11750 needles 2 TRN course [1-9]/' "$(tap 37 54 51 53 55 54 55)down:1b wait:100 up:1b wait:10 $(tap 37)" & e=$!
 bad=0
-for p in $a $b $c $d; do wait "$p" || bad=1; done
+for p in $a $b $c $d $e; do wait "$p" || bad=1; done
 [ $bad = 0 ] && echo "keys: passed (and the mouse does nothing)"
 exit $bad

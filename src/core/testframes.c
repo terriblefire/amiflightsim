@@ -4,13 +4,14 @@
 #include "core/testframes.h"
 #include "core/testscene.h"
 #include "core/world.h"
+#include "render/gpsview.h"
 #include "render/panel.h"
 #include "render/render.h"
 
 const views_t test_views = { TEST_POSES, testscene_pose, testscene_start };
 const views_t world_views = { WORLD_VIEWS, world_view, world_start };
 
-void testframe_flight(flight_t *f, const views_t *views, int n)
+void testframe_flight(flight_t *f, nav_reading *nav, const views_t *views, int n, const scene_t *scene)
 {
 	memset(f, 0, sizeof *f);
 	views->get(n, &f->cam);
@@ -24,17 +25,38 @@ void testframe_flight(flight_t *f, const views_t *views, int n)
 	f->flap_lever = n % 4;
 	f->stalled = n % 3 == 1;
 	f->crashed = n % 7 == 6;
+	nav_read(nav, scene, scene->stations ? scene->station[(uint32_t)n % scene->stations].frequency : 0, (angle_t)(n * 3000),
+	         &f->pos, f->cam.heading);
 }
 
-void testframe_draw(uint8_t *frame, const views_t *views, int n)
+void testframe_draw(uint8_t *frame, const views_t *views, int n, const scene_t *scene)
 {
 	flight_t f;
+	nav_reading nav;
 
-	testframe_flight(&f, views, n);
+	testframe_flight(&f, &nav, views, n, scene);
+	if (scene->map && n >= views->count - TEST_GPS) {       /* the GPS, on each of its pages */
+		gps_t g;
+
+		n -= views->count - TEST_GPS;
+		gps_open(&g, scene, &f.pos);
+		g.page = n % GPS_PAGES;
+		g.range = n;
+		g.line = n;
+		g.target = n;
+		g.use_gps = n < GPS_PAGES;
+		g.from.x = g.from.y = g.from.z = 0;
+		gps_read(&nav, &g, scene, &f.pos, f.cam.heading);
+		gps_draw(frame, &g, scene, &f, &nav);
+		panel_background(frame);
+		panel_update(frame, &f, &nav, (uint32_t)n);
+		return;
+	}
 	render_prepare(&f.cam);
 	render_draw(frame);
 	panel_background(frame);
-	panel_update(frame, &f, (uint32_t)n);
+	panel_radio(frame, &nav);
+	panel_update(frame, &f, &nav, (uint32_t)n);
 }
 
 void testflight(const scene_t *scene, const camera_t *start, int32_t out[TRACE_SECONDS][TRACE_VALUES])
@@ -73,7 +95,7 @@ int testframes_write(const char *path, uint8_t *frame, const views_t *views, con
 	int n, ok = out != NULL;
 
 	for (n = 0; ok && n < views->count; n++) {
-		testframe_draw(frame, views, n);
+		testframe_draw(frame, views, n, scene);
 		ok = fwrite(frame, SCREEN_W * SCREEN_H, 1, out) == 1;
 	}
 	views->start(&start);

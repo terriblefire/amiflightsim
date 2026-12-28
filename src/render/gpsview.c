@@ -1,0 +1,345 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "core/palette.h"
+#include "render/gpsview.h"
+#include "render/lcd.h"
+
+#define CASE     COLOR(RAMP_PANEL, 5)
+#define EDGE     COLOR(RAMP_PANEL, 13)
+#define KEY      COLOR(RAMP_GREY, 13)
+#define KEY_NOTE COLOR(RAMP_GREY, 9)
+#define BLACK    COLOR(RAMP_GREY, 0)
+#define WHITE    COLOR(RAMP_GREY, 15)
+#define BLUE     COLOR(RAMP_WATER, 5)
+#define CYAN     COLOR(RAMP_SKY, 11)
+#define GREEN    COLOR(RAMP_SIGNAL, 15)
+#define YELLOW   COLOR(RAMP_SAND, 14)
+#define MAGENTA  COLOR(RAMP_MAGENTA, 15)
+
+/* the screen, 240 by 128, and its parts */
+static const rect_t screen = { 40, 4, 280, 132 };
+static const rect_t radios = { 40, 4, 98, 119 }, page = { 99, 4, 280, 119 }, foot = { 40, 120, 280, 132 };
+
+#define PAGE_X (99 + 4)
+#define LINES  9                        /* of a list, 10 pixels each, under a heading */
+#define LINE_Y(n) (4 + 14 + (n) * 11)
+
+static const char *const page_name[GPS_PAGES] = { "NAV", "MAP", "NEAREST", "RADIO" };
+
+static void box(uint8_t *frame, int x0, int y0, int x1, int y1, uint8_t color)
+{
+	const rect_t r = { x0, y0, x1, y1 };
+
+	lcd_fill(frame, &r, color);
+}
+
+/* The keys that work the knob or button beside them, on the case. */
+static void legend(uint8_t *frame, int x, int y, const char *keys, const char *what)
+{
+	lcd_text(frame, x, y, keys, 1, KEY);
+	lcd_text(frame, x, y + 8, what, 1, KEY_NOTE);
+}
+
+static void draw_case(uint8_t *frame)
+{
+	box(frame, 0, 0, SCREEN_W, VIEW_H, CASE);
+	box(frame, screen.x0 - 2, screen.y0 - 2, screen.x1 + 2, screen.y1 + 2, EDGE);
+	legend(frame, 3, 6, "F1 F2", "MHZ");
+	legend(frame, 3, 28, "F3 F4", "KHZ");
+	legend(frame, 3, 50, "F5", "RADIO");
+	legend(frame, 3, 72, "F6", "SWAP");
+	legend(frame, 3, 94, "I", "GPS/V");
+	legend(frame, 3, 116, "C", "CRS");
+	legend(frame, 286, 6, "F7 F8", "PAGE");
+	legend(frame, 286, 28, "- =", "RANGE");
+	legend(frame, 286, 50, "RET", "ENTER");
+	legend(frame, 286, 72, "D", "GO TO");
+	legend(frame, 286, 94, "[ ]", "VOR");
+	legend(frame, 286, 116, "M", "CLOSE");
+}
+
+static void frequency(uint8_t *frame, int y, int32_t khz, int tuned, uint8_t ink)
+{
+	char s[24];
+
+	snprintf(s, sizeof s, "%3ld.%03ld", (long)khz / 1000, (long)khz % 1000);
+	if (tuned)
+		box(frame, 42, y - 1, 87, y + 15, CYAN);
+	lcd_text(frame, 44, y, s, 2, tuned ? BLACK : ink);
+}
+
+static void draw_radios(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f)
+{
+	nav_reading r;
+	char text[24];
+
+	lcd_fill(frame, &radios, BLUE);
+	lcd_text(frame, 43, 6, "COM", 1, CYAN);
+	frequency(frame, 15, g->com, 0, WHITE);
+	frequency(frame, 32, g->com_next, !g->tune_vloc, CYAN);
+	lcd_text(frame, 43, 51, "VLOC", 1, CYAN);
+	frequency(frame, 60, g->vloc * 10, 0, WHITE);
+	frequency(frame, 77, g->vloc_next * 10, g->tune_vloc, CYAN);
+	nav_read(&r, s, g->vloc, g->course, &f->pos, f->cam.heading);
+	if (r.received) {               /* whose signal it is */
+		snprintf(text, sizeof text, "%s %.4s", r.kind == NAV_ILS ? "ILS" : "VOR", r.name);
+		lcd_text(frame, 43, 97, text, 1, GREEN);
+	}
+	snprintf(text, sizeof text, "GS %ldKT", (long)flight_ground_knots(f));
+	lcd_text(frame, 43, 108, text, 1, WHITE);
+}
+
+static void draw_foot(uint8_t *frame, const gps_t *g)
+{
+	int i, x = 280 - GPS_PAGES * 7;
+
+	lcd_fill(frame, &foot, BLUE);
+	lcd_text(frame, 43, 123, g->use_gps ? "GPS" : "VLOC", 1, g->use_gps ? MAGENTA : GREEN);
+	lcd_text(frame, x - 6 - LCD_W * (int)strlen(page_name[g->page]), 123, page_name[g->page], 1, WHITE);
+	for (i = 0; i < GPS_PAGES; i++)
+		box(frame, x + i * 7, 123, x + i * 7 + 5, 130, i == g->page ? WHITE : CASE);
+}
+
+static void field(uint8_t *frame, int x, int y, const char *name, const char *value)
+{
+	lcd_text(frame, x, y, name, 1, CYAN);
+	lcd_text(frame, x, y + 9, value, 2, WHITE);
+}
+
+static void draw_nav(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f, const nav_reading *nav)
+{
+	const uint8_t color = nav->kind == NAV_GPS ? MAGENTA : GREEN;
+	const int32_t speed = flight_ground_knots(f);
+	char text[40];
+	place_t p;
+	int i;
+
+	if (!nav->kind) {
+		lcd_text(frame, PAGE_X, 30, g->use_gps ? "NO DESTINATION" : "NOTHING ON THIS FREQUENCY", 1, YELLOW);
+		if (g->use_gps)
+			lcd_text(frame, PAGE_X, 42, "PRESS D TO CHOOSE ONE", 1, WHITE);
+		return;
+	}
+	if (nav->kind == NAV_GPS && gps_place(s, g->target, &p) && !p.kind)
+		snprintf(text, sizeof text, "TO %.22s", s->airport[g->target].name);
+	else
+		snprintf(text, sizeof text, "%s%.7s", nav->kind == NAV_ILS ? "ILS RUNWAY " : nav->kind == NAV_VOR ? "VOR " : "TO ", nav->name);
+	lcd_text(frame, PAGE_X, 8, text, 1, color);
+	/* the course bar, as on the dial */
+	for (i = -2; i <= 2; i++)
+		box(frame, 188 + i * 32, 30, 191 + i * 32, 33, WHITE);
+	box(frame, 189, 22, 190, 41, WHITE);
+	if (nav->received)
+		box(frame, 188 + nav->needle / 2, 21, 191 + nav->needle / 2, 42, color);
+	else
+		lcd_text(frame, 160, 44, "NO SIGNAL", 1, YELLOW);
+	if (nav->miles10 >= 0)
+		snprintf(text, sizeof text, "%ld.%ld NM", (long)nav->miles10 / 10, (long)nav->miles10 % 10);
+	else
+		strcpy(text, "---");
+	field(frame, PAGE_X, 54, "DISTANCE", text);
+	if (nav->miles10 >= 0 && speed > 5) {
+		long seconds = (long)nav->miles10 * 360 / speed;
+
+		if (seconds < 3600)
+			snprintf(text, sizeof text, "%ld:%02ld", seconds / 60, seconds % 60);
+		else
+			snprintf(text, sizeof text, "%ldH%02ld", seconds / 3600, seconds / 60 % 60);
+	} else
+		strcpy(text, "---");
+	field(frame, PAGE_X + 62, 54, "TIME", text);
+	snprintf(text, sizeof text, "%03lu", (unsigned long)nav->course * 360 >> 16);
+	field(frame, PAGE_X + 118, 54, "COURSE", text);
+	snprintf(text, sizeof text, "%03lu", (unsigned long)nav->bearing * 360 >> 16);
+	field(frame, PAGE_X, 86, "BEARING", text);
+	snprintf(text, sizeof text, "%03lu", (unsigned long)flight_track(f) * 360 >> 16);
+	field(frame, PAGE_X + 62, 86, "TRACK", text);
+	snprintf(text, sizeof text, "%ld", (long)flight_feet(f));
+	field(frame, PAGE_X + 118, 86, "ALT FT", text);
+}
+
+/* The map: the way we are going is up, and we are here. */
+#define OWN_X   189
+#define OWN_Y   78
+#define REACH   70                      /* pixels from there to the range chosen */
+
+typedef struct {
+	vec3 pos;
+	int16_t sin, cos;
+	int32_t scale;                  /* metres to a pixel, times 16 */
+} map_t;
+
+static void on_map(const map_t *m, fix8 x, fix8 y, int32_t *px, int32_t *py)
+{
+	int32_t dx = (x - m->pos.x) >> 8, dy = (y - m->pos.y) >> 8;
+
+	*px = OWN_X + (fx_mul14(dx, m->cos) - fx_mul14(dy, m->sin)) * 16 / m->scale;
+	*py = OWN_Y - (fx_mul14(dx, m->sin) + fx_mul14(dy, m->cos)) * 16 / m->scale;
+}
+
+static void draw_land(uint8_t *frame, const map_t *m, const scene_t *s)
+{
+	/* in cells with 16 more bits, for a step of one pixel to the right */
+	const int32_t step = m->scale * 4096 / s->map_cell;
+	const int32_t rx = fx_mul14(step, m->cos), ry = -fx_mul14(step, m->sin);
+	const int32_t size = s->map_size;
+	int32_t u0, v0;
+	int x, y;
+
+	u0 = m->pos.x / s->map_cell * 256 + size * 32768;
+	v0 = m->pos.y / s->map_cell * 256 + size * 32768;
+	u0 += (page.x0 - OWN_X) * rx - (OWN_Y - page.y0) * ry;
+	v0 += (page.x0 - OWN_X) * ry + (OWN_Y - page.y0) * rx;
+	for (y = page.y0; y < page.y1; y++, u0 += ry, v0 -= rx) {
+		uint8_t *d = frame + y * SCREEN_W + page.x0;
+		int32_t u = u0, v = v0;
+
+		for (x = page.x0; x < page.x1; x++, u += rx, v += ry) {
+			const int32_t i = u >> 16, j = v >> 16;
+
+			*d++ = i >= 0 && i < size && j >= 0 && j < size ? s->map[j * size + i] : BLACK;
+		}
+	}
+}
+
+static void label(uint8_t *frame, int32_t x, int32_t y, const char *ident, uint8_t color)
+{
+	char s[8];
+
+	snprintf(s, sizeof s, "%.4s", ident);
+	if (x + LCD_W * (int)strlen(s) <= page.x1 && x >= page.x0 && y >= page.y0 && y + 7 <= page.y1)
+		lcd_text(frame, (int)x, (int)y, s, 1, color);
+}
+
+static void draw_map(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f)
+{
+	const angle_t up = flight_track(f);
+	map_t m = { f->pos, fx_sin(up), fx_cos(up), gps_range[g->range] * 1852L * 16 / 10 / REACH };
+	char text[24];
+	int32_t x, y, x1, y1;
+	uint32_t i;
+	place_t p;
+	int n;
+
+	if (s->map)
+		draw_land(frame, &m, s);
+	for (i = 0; i < s->strips; i++) {
+		on_map(&m, s->strip[i].x0, s->strip[i].y0, &x, &y);
+		on_map(&m, s->strip[i].x1, s->strip[i].y1, &x1, &y1);
+		lcd_line(frame, &page, x, y, x1, y1, WHITE);
+	}
+	if (gps_place(s, g->target, &p)) {
+		on_map(&m, g->from.x, g->from.y, &x, &y);
+		on_map(&m, p.pos.x, p.pos.y, &x1, &y1);
+		lcd_line(frame, &page, x, y, x1, y1, MAGENTA);
+	}
+	for (n = gps_places(s); n-- > 0; ) {    /* the nearest, and the airports, on top */
+		const uint8_t color = n == g->target ? MAGENTA : 0;
+
+		if (!gps_place(s, n, &p) || (p.kind == NAV_NDB && g->range > 5))
+			continue;
+		on_map(&m, p.pos.x, p.pos.y, &x, &y);
+		if (x < page.x0 + 2 || x >= page.x1 - 2 || y < page.y0 + 2 || y >= page.y1 - 2)
+			continue;
+		if (p.kind)
+			box(frame, (int)x - 1, (int)y - 1, (int)x + 2, (int)y + 2, color ? color : p.kind == NAV_VOR ? GREEN : YELLOW);
+		else if (g->range > 2) {
+			box(frame, (int)x - 2, (int)y, (int)x + 3, (int)y + 1, color ? color : CYAN);
+			box(frame, (int)x, (int)y - 2, (int)x + 1, (int)y + 3, color ? color : CYAN);
+		}
+		label(frame, x + 4, p.kind ? y + 2 : y - 8, p.ident, color ? color : p.kind == NAV_VOR ? GREEN : p.kind ? YELLOW : CYAN);
+	}
+	/* us */
+	lcd_line(frame, &page, OWN_X, OWN_Y - 4, OWN_X, OWN_Y + 4, WHITE);
+	lcd_line(frame, &page, OWN_X - 4, OWN_Y, OWN_X + 4, OWN_Y, WHITE);
+	lcd_line(frame, &page, OWN_X - 2, OWN_Y + 4, OWN_X + 2, OWN_Y + 4, WHITE);
+	n = gps_range[g->range];
+	snprintf(text, sizeof text, n % 10 ? "%d.%dNM" : "%dNM", n / 10, n % 10);
+	box(frame, page.x0, page.y1 - 10, page.x0 + LCD_W * (int)strlen(text) + 4, page.y1, BLACK);
+	lcd_text(frame, page.x0 + 2, page.y1 - 8, text, 1, WHITE);
+	snprintf(text, sizeof text, "%03lu", (unsigned long)up * 360 >> 16);
+	box(frame, OWN_X - 11, page.y0, OWN_X + 11, page.y0 + 10, BLACK);
+	lcd_text(frame, OWN_X - 9, page.y0 + 2, text, 1, WHITE);
+}
+
+/* Marks the line chosen; returns the colour to write it in. */
+static uint8_t list_line(uint8_t *frame, int y, int chosen)
+{
+	if (chosen)
+		box(frame, page.x0 + 1, y - 2, page.x1 - 1, y + 9, CYAN);
+	return chosen ? BLACK : WHITE;
+}
+
+static void draw_nearest(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f)
+{
+	static const char *const kinds[] = { "APT", "NDB", "VOR" };
+	const int first = g->line >= LINES ? g->line - LINES + 1 : 0;
+	int i;
+
+	lcd_text(frame, PAGE_X, 7, "PLACE     BRG   NM   FREQ", 1, CYAN);
+	for (i = 0; i < LINES; i++) {
+		const int n = gps_nearest(s, &f->pos, first + i);
+		const int32_t y = LINE_Y(i);
+		int32_t miles;
+		char text[48];
+		uint8_t ink;
+		place_t p;
+
+		if (n < 0 || !gps_place(s, n, &p))
+			break;
+		ink = list_line(frame, (int)y, first + i == g->line);
+		miles = nav_miles10(nav_distance(&f->pos, &p.pos));
+		snprintf(text, sizeof text, "%-4.4s %s %03lu%4ld.%ld", p.ident, kinds[p.kind],
+		         (unsigned long)nav_bearing(&f->pos, &p.pos) * 360 >> 16, (long)miles / 10, (long)miles % 10);
+		lcd_text(frame, PAGE_X, (int)y, text, 1, ink);
+		if (p.kind == NAV_VOR)
+			snprintf(text, sizeof text, "%ld.%02ld", (long)p.frequency / 100, (long)p.frequency % 100);
+		else if (p.kind == NAV_NDB)
+			snprintf(text, sizeof text, "%ld", (long)p.frequency);
+		else
+			text[0] = 0;
+		lcd_text(frame, page.x1 - 2 - LCD_W * (int)strlen(text), (int)y, text, 1, ink);
+	}
+}
+
+static void draw_channels(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f)
+{
+	const airport_t *a = gps_airport(s, &f->pos);
+	const int first = g->line >= LINES ? g->line - LINES + 1 : 0;
+	char text[48];
+	line_t l;
+	int i;
+
+	if (!a) {
+		lcd_text(frame, PAGE_X, 7, "NO AIRPORT NEAR", 1, YELLOW);
+		return;
+	}
+	snprintf(text, sizeof text, "%.4s %.23s", a->ident, a->name);
+	lcd_text(frame, PAGE_X, 7, text, 1, CYAN);
+	for (i = 0; i < LINES && gps_line(s, a, first + i, &l); i++) {
+		const uint8_t ink = list_line(frame, LINE_Y(i), first + i == g->line);
+		const long khz = (long)l.frequency * (l.vloc ? 10 : 1);
+
+		snprintf(text, sizeof text, l.vloc ? "ILS %.4s" : "%.11s", l.name);
+		lcd_text(frame, PAGE_X, LINE_Y(i), text, 1, ink);
+		snprintf(text, sizeof text, "%ld.%03ld", khz / 1000, khz % 1000);
+		lcd_text(frame, page.x1 - 4 - LCD_W * 7, LINE_Y(i), text, 1, ink);
+	}
+}
+
+void gps_draw(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f, const nav_reading *nav)
+{
+	draw_case(frame);
+	lcd_fill(frame, &screen, EDGE);
+	lcd_fill(frame, &page, BLACK);
+	switch (g->page) {
+	case GPS_NAV:     draw_nav(frame, g, s, f, nav); break;
+	case GPS_MAP:     draw_map(frame, g, s, f); break;
+	case GPS_NEAREST: draw_nearest(frame, g, s, f); break;
+	case GPS_RADIO:   draw_channels(frame, g, s, f); break;
+	}
+	draw_radios(frame, g, s, f);
+	draw_foot(frame, g);
+}

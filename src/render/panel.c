@@ -1,7 +1,9 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "core/palette.h"
+#include "render/lcd.h"
 #include "render/panel.h"
 #include "render/render.h"
 
@@ -266,7 +268,52 @@ void panel_background(uint8_t *frame)
 		shown[i] = INT32_MIN;           /* nothing yet */
 }
 
-static void dials(uint8_t *frame, const flight_t *f)
+/* A line across the middle of a dial: turned to `along`, moved `aside` pixels to its right. */
+static void bar(uint8_t *mid, angle_t along, int aside, int long_, uint8_t color)
+{
+	int32_t x = fx_cos(along) * aside, y = fx_sin(along) * aside;
+
+	mid += ((y + 0x2000) >> 14) * SCREEN_W + ((x + 0x2000) >> 14);
+	hand(mid, along, 0, long_, color, 1);
+	hand(mid, (angle_t)(along + 0x8000), 0, long_, color, 1);
+}
+
+/* The compass card. With a course to follow it has needles too: the course with a bar that
+ * shows which side of us it is, and one for the glide slope. */
+static void heading(uint8_t *frame, const flight_t *f, const nav_reading *nav)
+{
+	static const char *const points[4] = { "N", "E", "S", "W" };
+	const int kind = nav->received ? nav->kind : 0;
+	const uint8_t color = kind == NAV_GPS ? COLOR(RAMP_MAGENTA, 15) : GREEN;
+	const int aside = nav->needle * 9 / NAV_FULL, up = nav->has_glide ? nav->glide * 9 / NAV_FULL : 10;
+	int32_t v = (uint8_t)((f->cam.heading + 128) >> 8), to;
+	uint8_t *mid;
+	int i;
+
+	to = (nav->course + 128) >> 8 & 255;
+	mid = turned(frame, HEADING, kind ? v | to << 8 | (aside + 16) << 16 | (up + 16) << 21 | kind << 26 : v);
+	if (!mid)
+		return;
+	for (i = 0; i < 12; i++)
+		hand(mid, (angle_t)(TURN(i * 30) - (v << 8)), 18, 20, INK, 0);
+	for (i = 0; i < 4; i++)
+		mark(mid, (angle_t)(TURN(i * 90) - (v << 8)), 13, points[i], i ? INK : YELLOW);
+	to = (to - v) * 256;
+	if (!kind) {
+		hand(mid, 0, 0, 6, YELLOW, 0);          /* the aircraft from above */
+		hand(mid, TURN(180), 0, 5, YELLOW, 0);
+		memset(mid - 5, YELLOW, 11);
+		memset(mid + 5 * SCREEN_W - 2, YELLOW, 5);
+	} else {
+		hand(mid, (angle_t)to, 14, 20, color, 1);
+		hand(mid, (angle_t)(to + 0x8000), 17, 20, color, 0);
+		if (nav->has_glide)
+			bar(mid - up * SCREEN_W, TURN(90), 0, 9, YELLOW);
+		bar(mid, (angle_t)to, aside, 9, color);
+	}
+}
+
+static void dials(uint8_t *frame, const flight_t *f, const nav_reading *nav)
 {
 	int32_t feet = flight_feet(f), tilt, ball, v;
 	uint8_t *mid;
@@ -296,36 +343,24 @@ static void dials(uint8_t *frame, const flight_t *f)
 			memset(mid + i * SCREEN_W + ball - 1, INK, 3);
 	}
 
-	v = (uint8_t)((f->cam.heading + 128) >> 8);
-	if ((mid = turned(frame, HEADING, v))) {
-		static const char *const points[4] = { "N", "E", "S", "W" };
-
-		for (i = 0; i < 12; i++)
-			hand(mid, (angle_t)(TURN(i * 30) - (v << 8)), 18, 20, INK, 0);
-		for (i = 0; i < 4; i++)
-			mark(mid, (angle_t)(TURN(i * 90) - (v << 8)), 13, points[i], i ? INK : YELLOW);
-		hand(mid, 0, 0, 6, YELLOW, 0);          /* the aircraft from above */
-		hand(mid, TURN(180), 0, 5, YELLOW, 0);
-		memset(mid - 5, YELLOW, 11);
-		memset(mid + 5 * SCREEN_W - 2, YELLOW, 5);
-	}
+	heading(frame, f, nav);
 
 	v = clamp(flight_climb(f), -2100, 2100) * 64 / 1125;    /* 80 degrees to 1000 */
 	if ((mid = turned(frame, CLIMB, v)))
 		hand(mid, (angle_t)(TURN(270) + v * 256), 0, 19, INK, 1);
 }
 
-void panel_update(uint8_t *frame, const flight_t *f, uint32_t fps10)
+void panel_update(uint8_t *frame, const flight_t *f, const nav_reading *nav, uint32_t fps10)
 {
 	int32_t v;
 
-	dials(frame, f);
+	dials(frame, f, nav);
 	if (moved(POWER, v = f->throttle * 100 / 16384))
 		number(frame, 30, v, 3, 0);
 	if (moved(FLAPS, v = f->flap_lever * 10))
 		number(frame, 98, v, 2, 0);
-	if (moved(TRIM, v = f->trim * 100 / 16384))
-		number(frame, 156, v, 4, 0);
+	if (moved(TRIM, v = clamp(f->trim * 1000 / 16384, -999, 1000)))         /* room for 5 */
+		number(frame, 156, v, 5, 1);
 	if (moved(NOTE, v = f->crashed ? 2 : f->stalled != 0)) {
 		text(frame, 196, TEXT_Y, v == 2 ? "CRASHED  RETURN" : v ? "STALL " : "      ", 2, RED, PAPER);
 		if (v != 2)
@@ -334,4 +369,25 @@ void panel_update(uint8_t *frame, const flight_t *f, uint32_t fps10)
 	}
 	if (!f->crashed && moved(FPS, (int32_t)fps10))
 		number(frame, 276, clamp((int32_t)fps10, 0, 9999), 5, 1);
+}
+
+void panel_radio(uint8_t *frame, const nav_reading *nav)
+{
+	static const char *const kinds[] = { "", "", "VOR ", "ILS ", "GPS " };
+	char line[48];
+	int n;
+
+	if (!nav->kind)
+		return;
+	n = snprintf(line, sizeof line, "%s%.4s", kinds[nav->kind], nav->name);
+	if (nav->frequency)
+		n += snprintf(line + n, sizeof line - (size_t)n, " %ld.%02ld", (long)nav->frequency / 100, (long)nav->frequency % 100);
+	if (!nav->received)
+		n += snprintf(line + n, sizeof line - (size_t)n, " NO SIGNAL");
+	else if (nav->kind != NAV_ILS)
+		n += snprintf(line + n, sizeof line - (size_t)n, " %s %03lu", nav->from ? "FROM" : "TO", (unsigned long)nav->course * 360 >> 16);
+	if (nav->miles10 >= 0)
+		snprintf(line + n, sizeof line - (size_t)n, "  %ld.%ld NM", (long)nav->miles10 / 10, (long)nav->miles10 % 10);
+	lcd_text(frame, 5, 5, line, 1, COLOR(RAMP_GREY, 0));
+	lcd_text(frame, 4, 4, line, 1, INK);
 }

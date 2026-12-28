@@ -14,6 +14,7 @@
 
 #define EYE_UP     FIX8(0.6)            /* over the centre of gravity */
 #define GEAR_H     Q16(1.25)            /* wheels under it */
+#define STEADY     0.009                /* pitching coefficient for a gain of 1 m/s2 */
 #define GRAVITY    Q16(9.80665)
 
 /* Lift */
@@ -30,23 +31,6 @@ static int32_t clamp(int32_t v, int32_t limit)
 static void approach(int32_t *v, int32_t to, int32_t step)
 {
 	*v += clamp(to - *v, step);
-}
-
-/* Angle of (x, y) from the x axis, Q14 radians. Within 0.001. */
-static int32_t angle_of(int32_t y, int32_t x)
-{
-	int32_t ax = labs(x), ay = labs(y), t, t2, a;
-
-	if (!ax && !ay)
-		return 0;
-	t = fx_ratio15((uint32_t)(ax < ay ? ax : ay), (uint32_t)(ax < ay ? ay : ax)) >> 1;
-	t2 = t * t >> 14;
-	a = t * (Q14(0.9953545) - (t2 * (Q14(0.288679) - (t2 * Q14(0.079331) >> 14)) >> 14)) >> 14;
-	if (ay > ax)
-		a = Q14(1.570796) - a;
-	if (x < 0)
-		a = Q14(3.141593) - a;
-	return y < 0 ? -a : a;
 }
 
 static int32_t lift(int32_t alpha, int32_t flaps)
@@ -139,7 +123,7 @@ static void wheels(flight_t *f, const controls_t *c, const ground_t *g, const ma
 static void air(flight_t *f, const matrix_t *m, int32_t accel[3], int32_t turn[3])
 {
 	int32_t body[3], speed, force, alpha, beta, cl, cd, cy, cm, croll, cyaw, sigma, power;
-	int32_t p, q, r, out, up, side, ca, sa, metres = f->pos.z >> 8;
+	int32_t p, q, r, out, up, side, ca, sa, metres = f->pos.z >> 8, before = f->airspeed;
 	int i;
 
 	for (i = 0; i < 3; i++)                 /* right, up, ahead; the air stands still */
@@ -150,6 +134,8 @@ static void air(flight_t *f, const matrix_t *m, int32_t accel[3], int32_t turn[3
 	/* air density over that at sea level */
 	sigma = Q14(1) - metres * 1573 / 1000 + metres / 8 * (metres / 8) / 257000;
 	f->airspeed = fx_mul14(speed, (int32_t)fx_isqrt((uint32_t)sigma << 14));
+
+	f->gaining += (clamp((f->airspeed - before) * (65536 / 64) * FLIGHT_HZ, Q16(5)) - f->gaining) / 16;
 
 	/* full power gives less the faster it goes */
 	power = Q16(2.301) - speed * 9 - (speed * speed >> 6) * 8 / 67;
@@ -164,8 +150,8 @@ static void air(flight_t *f, const matrix_t *m, int32_t accel[3], int32_t turn[3
 
 	/* acceleration for a coefficient of one: half rho v2 S / m */
 	force = fx_mul14((speed * speed >> 6) * 311 >> 5, sigma);
-	alpha = angle_of(-body[1], body[2]);
-	beta = angle_of(body[0], labs(body[2]));
+	alpha = fx_angle(-body[1], body[2]);
+	beta = fx_angle(body[0], labs(body[2]));
 	f->alpha = alpha;
 	f->stalled = alpha > Q14(0.21) && !f->on_ground;
 
@@ -187,6 +173,11 @@ static void air(flight_t *f, const matrix_t *m, int32_t accel[3], int32_t turn[3
 	     - TIMES(f->aileron, 0.004) + TIMES(f->rudder, 0.018);
 	cm = Q14(-0.015) - TIMES(cm, 0.89) - q * 17 + TIMES(f->elevator, 0.38) + TIMES(f->trim, 0.25)
 	   - TIMES(f->flaps, 0.03);
+	/* Left alone, a light aircraft climbs and sinks in slow waves for minutes. Without the
+	 * feel of a real stick that is hard to stop, so the nose rises a little as speed is
+	 * gained and drops as it is lost. At a steady speed this does nothing. */
+	if (!f->on_ground)
+		cm += TIMES(f->gaining >> 2, STEADY);
 	cy = TIMES(cy, -0.31) - TIMES(f->rudder, 0.05);
 
 	turn[0] += (fx_mul14(force, croll) * 283) >> 5;
@@ -222,7 +213,9 @@ static void move_controls(flight_t *f, const controls_t *c)
 	f->throttle = clamp(f->throttle + c->throttle * 110, Q14(1));
 	if (f->throttle < 0)
 		f->throttle = 0;
-	f->trim = clamp(f->trim + c->trim * 50, Q14(1));
+	/* a tap is a fine adjustment, and held down it speeds up */
+	f->trim_rate = c->trim ? f->trim_rate + (f->trim_rate < 50) : 7;
+	f->trim = clamp(f->trim + c->trim * f->trim_rate, Q14(1));
 	approach(&f->flaps, f->flap_lever * Q14(1) / 3, 70);
 }
 
@@ -310,3 +303,17 @@ void flight_start(flight_t *f, const camera_t *where, const scene_t *scene)
 int32_t flight_knots(const flight_t *f) { return f->airspeed * 311 / 10240; }
 int32_t flight_feet(const flight_t *f)  { return f->pos.z / 64 * 105 / 128; }
 int32_t flight_climb(const flight_t *f) { return (f->v[2] >> 8) * 197 / 256; }
+
+int32_t flight_ground_knots(const flight_t *f)
+{
+	int32_t x = f->v[0] >> 10, y = f->v[1] >> 10;           /* 1/64 m/s */
+
+	return (int32_t)fx_isqrt((uint32_t)(x * x + y * y)) * 311 / 10240;
+}
+
+angle_t flight_track(const flight_t *f)
+{
+	if (labs(f->v[0]) + labs(f->v[1]) < Q16(2))
+		return f->cam.heading;          /* too slow to tell */
+	return (angle_t)fx_mul14(fx_angle(f->v[0], f->v[1]), 10430);
+}

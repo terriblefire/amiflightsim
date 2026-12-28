@@ -8,6 +8,7 @@ enum {
 	RAMP_GREY, RAMP_WATER, RAMP_SAND, RAMP_GRASS, RAMP_FOREST, RAMP_MOOR, RAMP_TARMAC,
 	RAMP_WALL, RAMP_ROOF, RAMP_SKY, RAMP_PANEL, RAMP_CROP, RAMP_TOWN,
 	RAMP_SIGNAL,                    /* red to green, for the instruments */
+	RAMP_MAGENTA,                   /* GPS courses */
 	RAMPS
 };
 

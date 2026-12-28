@@ -9,10 +9,12 @@ CURVE_STEPS = 4
 class Airport:
     icao: str
     elevation_ft: float
+    name: str
     runways: list = field(default_factory=list)    # width, surface, ((name, lat, lon, displaced), (...))
     pavements: list = field(default_factory=list)  # surface, name, [ring, ...]: the first is the outside
     approach: dict = field(default_factory=dict)   # runway name: kind of approach lights
     papis: list = field(default_factory=list)      # lat, lon, kind, landing heading, glide angle
+    frequencies: list = field(default_factory=list)  # kHz, name
     tower: tuple = None                            # lat, lon, height of the eyes in it (feet)
 
 
@@ -45,6 +47,13 @@ def _ring(nodes):
 
 
 def read_airport(path, icao):
+    for airport in read_airports(path, lambda name: name == icao):
+        return airport
+    raise SystemExit(f"{icao} is not in {path}")
+
+
+def read_airports(path, wanted):
+    """All the airports (not heliports or seaplane bases) whose code is wanted, one by one."""
     airport, nodes, rings = None, [], None
     with gzip.open(path, "rt", encoding="latin-1") as lines:
         for line in lines:
@@ -54,9 +63,10 @@ def read_airport(path, icao):
             code = f[0]
             if code in ("1", "16", "17", "99"):
                 if airport:
-                    return airport
-                if len(f) > 4 and f[4] == icao:
-                    airport = Airport(icao, float(f[1]))
+                    yield airport
+                airport, nodes, rings = None, [], None
+                if code == "1" and len(f) > 4 and wanted(f[4]):
+                    airport = Airport(f[4], float(f[1]), " ".join(f[5:]))
                 continue
             if not airport:
                 continue
@@ -66,6 +76,10 @@ def read_airport(path, icao):
                 airport.approach.update({f[i]: int(f[i + 6]) for i in (8, 17)})
             elif code == "21" and int(f[3]) in (2, 3):
                 airport.papis.append((float(f[1]), float(f[2]), int(f[3]), float(f[4]), float(f[5])))
+            elif code in ("50", "51", "52", "53", "54", "55", "56"):
+                # given in 10 kHz with the rest cut off: channels are 25 kHz apart
+                khz = int(f[1]) * 10
+                airport.frequencies.append((khz + 5 if khz % 50 == 20 else khz, " ".join(f[2:])))
             elif code == "14":
                 airport.tower = float(f[1]), float(f[2]), float(f[3])
             elif code == "110":
@@ -80,5 +94,4 @@ def read_airport(path, icao):
                     rings.append(_ring(nodes))
                     nodes = []
     if airport:
-        return airport
-    raise SystemExit(f"{icao} is not in {path}")
+        yield airport

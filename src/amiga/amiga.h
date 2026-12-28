@@ -6,6 +6,7 @@
 #include <intuition/intuition.h>
 
 #include "core/flight.h"
+#include "core/gps.h"
 
 /* video_aga.c: shows 320x200 chunky frames. The open returns NULL or what went wrong. */
 const char *video_open(void);
@@ -19,6 +20,9 @@ extern struct Window *video_window;
 #define KEY_F      0x23                 /* flaps down a notch */
 #define KEY_R      0x13                 /* and up */
 void input_poll(void);                          /* read the window's messages */
+#define KEY_M      0x37                 /* the GPS on the screen, and off */
+int input_knob(knob *k);                        /* the GPS's next one turned; 0 = no more */
+int input_course(void);                         /* turning the course knob: -1, 0, 1 */
 int input_pressed(int rawkey);                  /* since last asked */
 void input_controls(controls_t *c);
 

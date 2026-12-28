@@ -47,14 +47,14 @@ static int sheet(const char *raw, const char *png)
 	return ok;
 }
 
-static int pictures(const char *dir, const views_t *views)
+static int pictures(const char *dir, const views_t *views, const scene_t *scene)
 {
 	int n, ok = 1;
 
 	for (n = 0; ok && n < views->count; n++) {
 		char path[1024];
 
-		testframe_draw(frame, views, n);
+		testframe_draw(frame, views, n, scene);
 		printf("view %2d: %lu tiles, %lu vertices, %lu faces (%lu clipped), %lu pixels\n", n,
 		       (unsigned long)r_stats.objects, (unsigned long)r_stats.vertices,
 		       (unsigned long)r_stats.faces, (unsigned long)r_stats.clipped,
@@ -82,7 +82,7 @@ int main(int argc, char **argv)
 		if (!scene)
 			fprintf(stderr, "amifs-host: %s\n", *error ? error : "no such world file");
 		else if (render_open(scene)) {
-			ok = png ? pictures(argv[2], views) : testframes_write(argv[2], frame, views, scene);
+			ok = png ? pictures(argv[2], views, scene) : testframes_write(argv[2], frame, views, scene);
 			render_close();
 		}
 		world_close();

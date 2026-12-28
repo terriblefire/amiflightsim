@@ -43,7 +43,7 @@ static const box_t boxes[] = {
 #define BOXES (sizeof boxes / sizeof boxes[0])
 
 static object_t objects[2];
-static scene_t scene = { 2, objects, { 0x7fffffff, 0, 0, 0 } };
+static scene_t scene = { .objects = 2, .object = objects, .range = { 0x7fffffff, 0, 0, 0 } };
 
 /* ---- building meshes ---------------------------------------------------- */
 

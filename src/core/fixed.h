@@ -48,6 +48,7 @@ extern const int16_t fx_sintab[1025];
 int16_t fx_sin(angle_t a);      /* Q14 */
 static inline int16_t fx_cos(angle_t a) { return fx_sin((angle_t)(a + 0x4000)); }
 
+int32_t fx_angle(int32_t y, int32_t x);         /* arctangent, Q14 radians, 0 along x */
 uint32_t fx_isqrt(uint32_t v);  /* floor of the square root */
 
 #endif

@@ -1,3 +1,5 @@
+#include <stdlib.h>
+
 #include "core/fixed.h"
 
 int16_t fx_sin(angle_t a)
@@ -29,4 +31,21 @@ uint32_t fx_isqrt(uint32_t v)
 		bit >>= 2;
 	}
 	return root;
+}
+
+/* Angle of (x, y) from the x axis, Q14 radians. Within 0.001. */
+int32_t fx_angle(int32_t y, int32_t x)
+{
+	int32_t ax = labs(x), ay = labs(y), t, t2, a;
+
+	if (!ax && !ay)
+		return 0;
+	t = fx_ratio15((uint32_t)(ax < ay ? ax : ay), (uint32_t)(ax < ay ? ay : ax)) >> 1;
+	t2 = t * t >> 14;
+	a = t * (16308 - (t2 * (4730 - (t2 * 1300 >> 14)) >> 14)) >> 14;
+	if (ay > ax)
+		a = 25736 - a;
+	if (x < 0)
+		a = 51472 - a;
+	return y < 0 ? -a : a;
 }

@@ -4,14 +4,18 @@
  *   long     range[LODS]
  *   objects  long x, y, z, radius, detail; for each level: scale, verts, faces, decals, indices
  *   then for each object and level: the vertices, faces (decals last) and indices
+ *   long     radio beacons, and then each: a station_t
+ *   long     airports, runways, radio channels, and then all of each: airport_t and so on
+ *   long     map cells across, metres to a cell, and then the map, a byte a cell
  */
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 #include "core/world.h"
 
 #define MAGIC   0x41465357L
-#define VERSION 2
+#define VERSION 4
 
 static scene_t scene;
 static camera_t start;
@@ -94,6 +98,64 @@ static int get_mesh(FILE *in, mesh_t *m)
 	return 1;
 }
 
+static int get_stations(FILE *in)
+{
+	const size_t longs = offsetof(station_t, ident) / 4;
+	int32_t n;
+	uint32_t i;
+
+	if (!get_longs(in, &n, 1) || n < 0)
+		return 0;
+	scene.station = get_array(in, sizeof *scene.station, (size_t)n);
+	if (!scene.station)
+		return 0;
+	scene.stations = (uint32_t)n;
+	for (i = 0; i < scene.stations; i++) {
+		swap32(&scene.station[i], longs);
+		if (scene.station[i].kind < NAV_NDB || scene.station[i].kind > NAV_ILS)
+			return 0;
+	}
+	(void)longs;
+	return 1;
+}
+
+static int within(int32_t first, int32_t n, uint32_t all)
+{
+	return first >= 0 && n >= 0 && (uint32_t)first <= all && (uint32_t)n <= all - (uint32_t)first;
+}
+
+static int get_map(FILE *in)
+{
+	int32_t n[3], size[2];
+	uint32_t i;
+
+	if (!get_longs(in, n, 3) || n[0] < 0 || n[1] < 0 || n[2] < 0)
+		return 0;
+	scene.airport = get_array(in, sizeof *scene.airport, (size_t)n[0]);
+	scene.strip = get_array(in, sizeof *scene.strip, (size_t)n[1]);
+	scene.channel = get_array(in, sizeof *scene.channel, (size_t)n[2]);
+	if (!scene.airport || !scene.strip || !scene.channel || !get_longs(in, size, 2)
+	    || size[0] < 1 || size[0] > 0x7fff || size[1] < 1)
+		return 0;
+	scene.airports = (uint32_t)n[0];
+	scene.strips = (uint32_t)n[1];
+	scene.channels = (uint32_t)n[2];
+	for (i = 0; i < scene.airports; i++) {
+		airport_t *a = &scene.airport[i];
+
+		swap32(&a->pos, (sizeof *a - offsetof(airport_t, pos)) / 4);
+		if (!within(a->strip, a->strips, scene.strips) || !within(a->channel, a->channels, scene.channels))
+			return 0;
+	}
+	swap32(scene.strip, scene.strips * 4);
+	for (i = 0; i < scene.channels; i++)
+		swap32(&scene.channel[i].khz, 1);
+	scene.map_size = size[0];
+	scene.map_cell = size[1];
+	scene.map = get_array(in, (size_t)size[0], (size_t)size[0]);
+	return scene.map != NULL;
+}
+
 const scene_t *world_open(const char *path, const char **error)
 {
 	FILE *in = *path ? fopen(path, "rb") : NULL;
@@ -152,6 +214,7 @@ const scene_t *world_open(const char *path, const char **error)
 	for (i = 0; ok && i < scene.objects; i++)
 		for (l = 0; ok && l < LODS; l++)
 			ok = get_mesh(in, &scene.object[i].lod[l]);
+	ok = ok && get_stations(in) && get_map(in);
 	fclose(in);
 	if (ok) {
 		*error = NULL;
@@ -173,8 +236,19 @@ void world_close(void)
 			free(scene.object[i].lod[l].index);
 		}
 	free(scene.object);
+	free(scene.station);
+	free(scene.airport);
+	free(scene.strip);
+	free(scene.channel);
+	free(scene.map);
 	scene.object = NULL;
-	scene.objects = 0;
+	scene.station = NULL;
+	scene.airport = NULL;
+	scene.strip = NULL;
+	scene.channel = NULL;
+	scene.map = NULL;
+	scene.objects = scene.stations = scene.airports = scene.strips = scene.channels = 0;
+	scene.map_size = 0;
 }
 
 void world_start(camera_t *cam)
