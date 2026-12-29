@@ -1,0 +1,61 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  amiga:
+    name: Amiga (68030 and 68060)
+    runs-on: ubuntu-latest
+    # GCC 6.5.0b with -fbbb, which the Makefile needs. By digest, so that the compiler only
+    # changes when we say so.
+    container: terriblefire78/amiga-gcc@sha256:0c915b92a1bd09cc85c3c76b1634ee92d70441e8a60d1b5b5082599e15b490ea
+    steps:
+      - uses: actions/checkout@v5
+      - name: Python for the sine table
+        run: apt-get update -q && apt-get install -y -q --no-install-recommends python3.11
+      - name: Build
+        run: make -j4 build/amifs.030 build/amifs.060 build/flights.030 build/flights.060 build/sendkeys
+      - uses: actions/upload-artifact@v6
+        with:
+          name: amifs
+          # without the scenery: NATS does not allow its data to be passed on
+          path: |
+            build/amifs.030
+            build/amifs.060
+            README.md
+            COPYING
+
+  tests:
+    name: Tests on the Mac, with the scenery
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      # not the NATS files: they are small, and must not be kept where others can get at them
+      - uses: actions/cache@v5
+        with:
+          path: |
+            cache/*.tif
+            cache/*.gz
+            cache/*.csv
+            cache/*.json
+          key: scenery-${{ hashFiles('tools/fetch.sh') }}
+      - name: Build
+        run: make -j4 build/amifs-host build/test_core build/flights-host
+      - name: Scenery
+        run: make world
+      - name: Test
+        run: make -j3 test

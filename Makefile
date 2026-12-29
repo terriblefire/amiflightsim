@@ -40,7 +40,7 @@ SINTAB  := build/gen/sintab.c
 # Not the address sanitizer: it hangs as it starts on macOS 27. The tests run under
 # Apple's guard allocator instead, which faults on any access past a heap block.
 # The system zlib by path: -lz can find a stray copy in /usr/local/lib first.
-LIBZ        := $(shell xcrun --show-sdk-path)/usr/lib/libz.tbd
+LIBZ         = $(shell xcrun --show-sdk-path)/usr/lib/libz.tbd
 SANITIZE    := -fsanitize=undefined,bounds
 HOST_CFLAGS := -std=gnu99 -O2 -g $(WARN) $(SANITIZE) -fno-sanitize-recover=undefined -Isrc -MMD -MP
 # -fbbb: all of this compiler's own optimizations (its default) but e, "eliminate dead
