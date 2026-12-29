@@ -37,8 +37,8 @@ jobs:
             COPYING
 
   tests:
-    name: Tests on the Mac, with the scenery
-    runs-on: macos-latest
+    name: Tests, with the scenery
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -58,4 +58,4 @@ jobs:
       - name: Scenery
         run: make world
       - name: Test
-        run: make -j3 test
+        run: make -j4 test

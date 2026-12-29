@@ -1,6 +1,7 @@
 # AmiFS: a flight simulator for accelerated Amigas.
 #
 #   make             build the Mac tools and both Amiga versions
+#                    (the Mac tools and "make test" also work on Linux)
 #   make world       the EGPK scenery pack, build/world/egpk.world, from the data in cache/
 #   make fetch       download that data (180 MB; only what is missing)
 #   make test        unit tests on the Mac (-j runs the parts of any test side by side)
@@ -37,11 +38,17 @@ AMIGA_C := $(wildcard src/amiga/*.c)
 AMIGA_S := $(wildcard src/amiga/*.s)
 SINTAB  := build/gen/sintab.c
 
+SANITIZE    := -fsanitize=undefined,bounds
+ifeq ($(shell uname),Darwin)
 # Not the address sanitizer: it hangs as it starts on macOS 27. The tests run under
 # Apple's guard allocator instead, which faults on any access past a heap block.
+GUARD       := DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib
 # The system zlib by path: -lz can find a stray copy in /usr/local/lib first.
 LIBZ         = $(shell xcrun --show-sdk-path)/usr/lib/libz.tbd
-SANITIZE    := -fsanitize=undefined,bounds
+else
+SANITIZE    += -fsanitize=address
+LIBZ        := -lz
+endif
 HOST_CFLAGS := -std=gnu99 -O2 -g $(WARN) $(SANITIZE) -fno-sanitize-recover=undefined -Isrc -MMD -MP
 # -fbbb: all of this compiler's own optimizations (its default) but e, "eliminate dead
 # assignments + redundant loads". In 6.5.0b 250215 that drops loads that are needed: next_liner()
@@ -83,7 +90,7 @@ build/amifs-host: $(HOST_CORE) $(HOST:src/%.c=build/host/%.o)
 	cc $(SANITIZE) -o $@ $^ $(LIBZ)
 
 build/test_core: $(HOST_CORE) build/host/test_core.o build/host/test_flight.o
-	cc $(SANITIZE) -o $@ $^
+	cc $(SANITIZE) -o $@ $^ -lm
 
 # ---- Amiga --------------------------------------------------------------------
 # Neither float routines nor 64-bit maths may come in from the libraries.
@@ -141,7 +148,7 @@ $(WORLD): tools/make_world.py tools/mesh.py tools/airfield.py tools/apt.py tools
 # each part fails if it has not finished in 60 seconds
 test: $(TESTS:%=test-%)
 $(TESTS:%=test-%): test-%: build/test_core $(WORLD)
-	DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib build/test_core $* 2>&1 | grep -v GuardMalloc; exit $${PIPESTATUS[0]}
+	$(GUARD) build/test_core $* 2>&1 | grep -v GuardMalloc; exit $${PIPESTATUS[0]}
 
 build/frames.host: build/amifs-host
 	build/amifs-host frames $@
