@@ -10,7 +10,7 @@
 #include <proto/intuition.h>
 
 #include "amiga/amiga.h"
-#include "amiga/c2p8.h"
+#include "amiga/c2p.h"
 #include "core/palette.h"
 #include "render/render.h"
 
@@ -18,7 +18,7 @@ struct Window *video_window;
 
 static struct Screen *screen;
 static struct ScreenBuffer *buffer[2];
-static void *c2p[2];
+static c2p_t *c2p[2];
 static int back;
 
 /* The panel hardly changes: what each buffer has of it, to convert only pieces that differ. */
@@ -65,7 +65,7 @@ const char *video_open(void)
 	buffer[1] = AllocScreenBuffer(screen, NULL, 0);
 	for (i = 0; i < 2; i++) {
 		if (buffer[i])
-			c2p[i] = c2p8_reloc(buffer[i]->sb_BitMap);
+			c2p[i] = c2p_open(buffer[i]->sb_BitMap);
 		if (!c2p[i])
 			return "not enough memory for the screen buffers";
 	}
@@ -104,8 +104,7 @@ void video_close(void)
 	WaitTOF();
 	WaitTOF();
 	for (i = 0; i < 2; i++) {
-		if (c2p[i])
-			c2p8_deinit(c2p[i]);
+		c2p_close(c2p[i]);
 		if (buffer[i])
 			FreeScreenBuffer(screen, buffer[i]);
 		c2p[i] = NULL;
@@ -118,10 +117,7 @@ void video_close(void)
 /* Pixels of the frame, from `at` on, to the buffer not on show. Both go by 32s. */
 static void convert(const UBYTE *frame, ULONG at, ULONG pixels)
 {
-	struct BitMap part;             /* the converter finds the other planes from the first */
-
-	part.Planes[0] = buffer[back]->sb_BitMap->Planes[0] + at / 8;
-	c2p8(c2p[back], &part, frame + at, pixels);
+	c2p[back](frame + at, buffer[back]->sb_BitMap->Planes[0] + at / 8, pixels);
 }
 
 static void convert_panel(const UBYTE *frame)

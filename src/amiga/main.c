@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "amiga/amiga.h"
+#include "amiga/c2p.h"
 #include "core/palette.h"
 #include "core/testframes.h"
 #include "core/testscene.h"
@@ -291,8 +292,8 @@ int main(int argc, char **argv)
 		;
 	else if (!frame || !scene || !render_open(scene, traffic_mover, TRAFFIC))
 		error = "not enough memory";
-	else if (test)
-		error = testframes_write(argv[2], frame, views, scene) ? NULL : "cannot write the test frames";
+	else if (test)          /* and then the last of the frames is tried on the converter */
+		error = testframes_write(argv[2], frame, views, scene) ? c2p_check(frame) : "cannot write the test frames";
 	else if (!timer_open())
 		error = "cannot open timer.device";
 	else if (!(error = video_open())) {

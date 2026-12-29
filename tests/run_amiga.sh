@@ -36,6 +36,7 @@ case $cpu in 68060) seen="680[46]0";; *) seen=$cpu;; esac
 grep -q "on a $seen" "$dir/amifs.log" || { echo "$cpu: ran on the wrong CPU, or not at all"; cat "$dir/amifs.log"; exit 1; }
 sed -n '3p' "$dir/amifs.log"
 bad=0
+if grep "^amifs:" "$dir/out.txt"; then bad=1; else echo "$cpu converter to bitplanes: right"; fi
 for set in frames world; do
 	if cmp "build/$set.host" "$dir/$set.raw"; then
 		echo "$cpu $set: all views match the Mac's"

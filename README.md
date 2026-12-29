@@ -107,8 +107,6 @@ To take off: hold A for full power, pull gently at 55 knots, and climb at about 
 
 `amifs BENCH` shows the test views five times and writes the timings to `amifs.log`.
 
-`src/amiga/c2p8.s` is NovaCoder's chunky to planar routine from AmiQuake.
-
 The scenery is made by `tools/make_world.py` from Copernicus elevation, ESA WorldCover land cover,
 NATS's UK beacons, frequencies, waypoints and procedures, FlightGear's airport layouts, and
 OpenStreetMap's buildings (few have a height there, so most heights are guesses). NATS does not allow its
