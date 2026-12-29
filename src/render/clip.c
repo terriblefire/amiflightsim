@@ -2,9 +2,9 @@
 
 /* half the window over the focal length, times z (points.s has these too) */
 #define EDGE_X(z)  (((z) * 5) >> 3)
-#define EDGE_Y(z)  (((z) * 17) >> 6)
+#define EDGE_Y(z)  (((z) * 3) >> 3)
 _Static_assert(SCREEN_W / 2 * 8 == 5 << FOCAL_BITS, "EDGE_X is for another window");
-_Static_assert(VIEW_H / 2 * 64 == 17 << FOCAL_BITS, "EDGE_Y is for another window");
+_Static_assert(VIEW_H / 2 * 8 == 3 << FOCAL_BITS, "EDGE_Y is for another window");
 
 /* how far inside a plane a point is; negative = outside */
 static int32_t distance(const cvec *v, int plane)

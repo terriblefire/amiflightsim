@@ -88,7 +88,7 @@ static void test_clip(void)
 			double slack = 4 + size / 8192.0;
 
 			CHECK(out[k].z >= NEAR_Z - slack && abs(out[k].x) <= out[k].z * 0.625 + slack
-			      && abs(out[k].y) <= out[k].z * 0.265625 + slack,
+			      && abs(out[k].y) <= out[k].z * (VIEW_H / 2) / 256.0 + slack,
 			      "corner outside the view: %d %d %d", out[k].x, out[k].y, out[k].z);
 		}
 	}

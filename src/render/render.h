@@ -5,8 +5,8 @@
 #include "core/scene.h"
 
 #define SCREEN_W    320
-#define SCREEN_H    200
-#define VIEW_H      136                 /* the 3D window; the panel has the rest */
+#define SCREEN_H    256
+#define VIEW_H      192                 /* the 3D window; the panel has the rest */
 #define FOCAL_BITS  8                   /* focal length 256 pixels: 64 degrees across */
 #define NEAR_Z      FIX8(1)
 

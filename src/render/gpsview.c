@@ -18,13 +18,17 @@
 #define YELLOW   COLOR(RAMP_SAND, 14)
 #define MAGENTA  COLOR(RAMP_MAGENTA, 15)
 
-/* the screen, 240 by 128, and its parts */
-static const rect_t screen = { 40, 4, 280, 132 };
-static const rect_t radios = { 40, 4, 98, 119 }, page = { 99, 4, 280, 119 }, foot = { 40, 120, 280, 132 };
+/* the screen, 240 across, and its parts; it is as tall as the view allows */
+#define PAGE_END (VIEW_H - 17)
+static const rect_t screen = { 40, 4, 280, VIEW_H - 4 };
+static const rect_t radios = { 40, 4, 98, PAGE_END }, page = { 99, 4, 280, PAGE_END }, foot = { 40, PAGE_END + 1, 280, VIEW_H - 4 };
+#define FOOT_Y (PAGE_END + 4)
 
 #define PAGE_X (99 + 4)
-#define LINES  9                        /* of a list, 10 pixels each, under a heading */
 #define LINE_Y(n) (4 + 14 + (n) * 11)
+#define LINES  ((PAGE_END - LINE_Y(0)) / 11)    /* of a list, under a heading */
+#define KEY_Y(n) (6 + (n) * ((VIEW_H - 22) / 6))        /* the seven down each side */
+#define FIELD_Y(n) (54 + (n) * ((PAGE_END - 54) / 2))   /* the two rows of numbers */
 
 static const char *const page_name[GPS_PAGES + 1] = { "NAV", "MAP", "NEAREST", "RADIO", "PROC", "WIND" };
 
@@ -46,20 +50,20 @@ static void draw_case(uint8_t *frame)
 {
 	box(frame, 0, 0, SCREEN_W, VIEW_H, CASE);
 	box(frame, screen.x0 - 2, screen.y0 - 2, screen.x1 + 2, screen.y1 + 2, EDGE);
-	legend(frame, 3, 6, "F1 F2", "MHZ");
-	legend(frame, 3, 25, "F3 F4", "KHZ");
-	legend(frame, 3, 44, "F5", "RADIO");
-	legend(frame, 3, 63, "F6", "SWAP");
-	legend(frame, 3, 82, "I", "GPS/V");
-	legend(frame, 3, 101, "C", "CRS");
-	legend(frame, 3, 120, "[ ]", "VOR");
-	legend(frame, 286, 6, "F7 F8", "PAGE");
-	legend(frame, 286, 25, "- =", "RANGE");
-	legend(frame, 286, 44, "RET", "ENTER");
-	legend(frame, 286, 63, "D", "GO TO");
-	legend(frame, 286, 82, "P", "PROC");
-	legend(frame, 286, 101, "O", "OBS");
-	legend(frame, 286, 120, "M", "CLOSE");
+	legend(frame, 3, KEY_Y(0), "F1 F2", "MHZ");
+	legend(frame, 3, KEY_Y(1), "F3 F4", "KHZ");
+	legend(frame, 3, KEY_Y(2), "F5", "RADIO");
+	legend(frame, 3, KEY_Y(3), "F6", "SWAP");
+	legend(frame, 3, KEY_Y(4), "I", "GPS/V");
+	legend(frame, 3, KEY_Y(5), "C", "CRS");
+	legend(frame, 3, KEY_Y(6), "[ ]", "VOR");
+	legend(frame, 286, KEY_Y(0), "F7 F8", "PAGE");
+	legend(frame, 286, KEY_Y(1), "- =", "RANGE");
+	legend(frame, 286, KEY_Y(2), "RET", "ENTER");
+	legend(frame, 286, KEY_Y(3), "D", "GO TO");
+	legend(frame, 286, KEY_Y(4), "P", "PROC");
+	legend(frame, 286, KEY_Y(5), "O", "OBS");
+	legend(frame, 286, KEY_Y(6), "M", "CLOSE");
 }
 
 static void frequency(uint8_t *frame, int y, int32_t khz, int tuned, uint8_t ink)
@@ -98,10 +102,10 @@ static void draw_foot(uint8_t *frame, const gps_t *g)
 	int i, x = 280 - GPS_PAGES * 7;
 
 	lcd_fill(frame, &foot, BLUE);
-	lcd_text(frame, 43, 123, g->use_gps ? "GPS" : "VLOC", 1, g->use_gps ? MAGENTA : GREEN);
-	lcd_text(frame, x - 6 - LCD_W * (int)strlen(page_name[g->page]), 123, page_name[g->page], 1, WHITE);
+	lcd_text(frame, 43, FOOT_Y, g->use_gps ? "GPS" : "VLOC", 1, g->use_gps ? MAGENTA : GREEN);
+	lcd_text(frame, x - 6 - LCD_W * (int)strlen(page_name[g->page]), FOOT_Y, page_name[g->page], 1, WHITE);
 	for (i = 0; i < GPS_PAGES; i++)
-		box(frame, x + i * 7, 123, x + i * 7 + 5, 130, i == g->page ? WHITE : CASE);
+		box(frame, x + i * 7, FOOT_Y, x + i * 7 + 5, FOOT_Y + 7, i == g->page ? WHITE : CASE);
 }
 
 static void field(uint8_t *frame, int x, int y, const char *name, const char *value)
@@ -186,19 +190,19 @@ static void draw_nav(uint8_t *frame, const gps_t *g, const scene_t *s, const fli
 	strcpy(text, "---");
 	if (far)
 		snprintf(text, sizeof text, "%ld.%ld", (long)nav->miles10 / 10, (long)nav->miles10 % 10);
-	field(frame, PAGE_X, 54, "DIS NM", text);
+	field(frame, PAGE_X, FIELD_Y(0), "DIS NM", text);
 	strcpy(text, "---");
 	if (nav->kind)
 		degrees(text, sizeof text, nav->course);
-	field(frame, PAGE_X + 62, 54, nav->kind == NAV_VOR || nav->kind == NAV_ILS ? "CRS" : "DTK", text);
+	field(frame, PAGE_X + 62, FIELD_Y(0), nav->kind == NAV_VOR || nav->kind == NAV_ILS ? "CRS" : "DTK", text);
 	strcpy(text, "---");
 	if (nav->kind)
 		degrees(text, sizeof text, nav->bearing);
-	field(frame, PAGE_X + 118, 54, "BRG", text);
+	field(frame, PAGE_X + 118, FIELD_Y(0), "BRG", text);
 	snprintf(text, sizeof text, "%ld", (long)speed);
-	field(frame, PAGE_X, 86, "GS KT", text);
+	field(frame, PAGE_X, FIELD_Y(1), "GS KT", text);
 	degrees(text, sizeof text, flight_track(f));
-	field(frame, PAGE_X + 62, 86, "TRK", text);
+	field(frame, PAGE_X + 62, FIELD_Y(1), "TRK", text);
 	strcpy(text, "---");
 	if (far && speed > 5) {
 		long seconds = (long)nav->miles10 * 360 / speed;
@@ -208,13 +212,13 @@ static void draw_nav(uint8_t *frame, const gps_t *g, const scene_t *s, const fli
 		else
 			snprintf(text, sizeof text, "%ldH%02ld", seconds / 3600, seconds / 60 % 60);
 	}
-	field(frame, PAGE_X + 118, 86, "ETE", text);
+	field(frame, PAGE_X + 118, FIELD_Y(1), "ETE", text);
 }
 
 /* The map: the way we are going is up, and we are here. */
 #define OWN_X   189
-#define OWN_Y   78
-#define REACH   70                      /* pixels from there to the range chosen */
+#define OWN_Y   (PAGE_END * 2 / 3)
+#define REACH   (OWN_Y - 8)                      /* pixels from there to the range chosen */
 
 typedef struct {
 	vec3 pos;

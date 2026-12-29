@@ -113,15 +113,15 @@ static int locate(cvec *t, const object_t *o, const vec3 *d)
 		*axis[i] = fx_mul14(d->x, view.m[i][0]) + fx_mul14(d->y, view.m[i][1])
 		         + fx_mul14(d->z, view.m[i][2]);
 	/* The view's edge planes slope, so the sphere's distance to them grows by the
-	 * slope's length: under 1 + 3/16, and under 1 + 1/16 for top and bottom. */
+	 * slope's length: under 1 + 3/16, and under 1 + 1/8 for top and bottom. */
 	p.x = labs(t->x) - r - r / 16 * 3;
-	p.y = labs(t->y) - r - r / 16;
+	p.y = labs(t->y) - r - r / 8;
 	p.z = t->z;
 	if (p.z + r < NEAR_Z)
 		return 0;
 	if (p.z < 0)
 		return p.x < 0 && p.y < 0;
-	return p.x <= fx_mul14(p.z, 10240) && p.y <= fx_mul14(p.z, 4352);
+	return p.x <= fx_mul14(p.z, 10240) && p.y <= fx_mul14(p.z, 6144);
 }
 
 /* The level of detail for a distance over the ground (roughly: an octagon), -1 = too far. */

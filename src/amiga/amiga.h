@@ -8,7 +8,7 @@
 #include "core/flight.h"
 #include "core/gps.h"
 
-/* video_aga.c: shows 320x200 chunky frames. The open returns NULL or what went wrong. */
+/* video_aga.c: shows chunky frames of SCREEN_W by SCREEN_H. The open returns NULL or what went wrong. */
 const char *video_open(void);
 void video_close(void);
 void video_show(const UBYTE *frame);

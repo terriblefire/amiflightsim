@@ -70,10 +70,10 @@ _transform_points:
 	bpl.s	.not_right
 	addq.w	#4,d6
 .not_right:
-	move.l	d0,d1			; z * 17 / 64 against y
-	lsl.l	#4,d1
+	move.l	d0,d1			; z * 3 / 8 against y
+	add.l	d1,d1
 	add.l	d0,d1
-	asr.l	#6,d1
+	asr.l	#3,d1
 	move.l	d1,d2
 	add.l	d5,d2
 	bpl.s	.not_below
