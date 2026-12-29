@@ -5,7 +5,7 @@
 
 #define COM_LOW   118000                /* kHz */
 #define COM_HIGH  136975
-#define COM_STEP  25
+#define COM_STEP  5                     /* the names of channels 8.33 kHz apart */
 #define VLOC_LOW  10800                 /* 10 kHz */
 #define VLOC_HIGH 11795
 #define VLOC_STEP 5
@@ -183,18 +183,43 @@ static void standby(gps_t *g, int vloc, int32_t frequency)
 	*(vloc ? &g->vloc_next : &g->com_next) = frequency;
 }
 
-int gps_next(int leg)
+int gps_next(const procedure_t *p, int leg)
 {
-	return leg < APP_TURN ? APP_TURN : leg < APP_HOLD ? leg + 1 : -1;
+	return leg < p->turn ? p->turn : leg + 1 < p->points ? leg + 1 : -1;
 }
 
-int gps_plan(const gps_t *g, int line)
+int gps_plan(const gps_t *g, const scene_t *s, int line)
 {
 	int leg = g->start;
 
 	while (line-- > 0 && leg >= 0)
-		leg = gps_next(leg);
+		leg = gps_next(&s->procedure[g->proc], leg);
 	return leg;
+}
+
+int gps_on_final(const gps_t *g, const scene_t *s)
+{
+	const int land = g->leg >= 0 ? (int)s->procedure[g->proc].land : -1;
+
+	return land > 0 && (g->leg == land || g->leg == land - 1);
+}
+
+uint32_t gps_group(const scene_t *s, int n)
+{
+	uint32_t i;
+
+	for (i = 0; i < s->procedures; i++) {
+		const procedure_t *p = &s->procedure[i];
+
+		if ((!i || strncmp(p->airport, p[-1].airport, 4) || (p->kind != p[-1].kind && p->kind > PROC_GPS)) && !n--)
+			break;
+	}
+	return i;
+}
+
+int32_t gps_feet(fix8 z)
+{
+	return (z / 64 * 105 / 128 + 5) / 10 * 10;
 }
 
 int gps_goal(const gps_t *g, const scene_t *s, place_t *out)
@@ -203,7 +228,7 @@ int gps_goal(const gps_t *g, const scene_t *s, place_t *out)
 
 	if (g->leg < 0 || g->proc < 0)
 		return gps_place(s, g->target, out);
-	w = &s->approach[g->proc].at[g->leg];
+	w = &s->procedure[g->proc].at[g->leg];
 	out->kind = GPS_FIX;
 	out->ident = w->name;
 	out->pos = w->pos;
@@ -211,16 +236,39 @@ int gps_goal(const gps_t *g, const scene_t *s, place_t *out)
 	return 1;
 }
 
-/* Fly to a point of the approach: straight from here, or along its leg. */
+/* Begin the leg to a point, from the one before if there is one: along the published course if it
+ * has that, and otherwise straight from there or from here. On the way to the final fix the ILS
+ * goes into use, whatever the radio was left on. */
+static void begin_leg(gps_t *g, const scene_t *s, int leg, const vec3 *before, const vec3 *pos)
+{
+	const procedure_t *p = &s->procedure[g->proc];
+	const waypoint_t *w = &p->at[leg];
+
+	if (p->frequency && leg == p->land - 1 && g->vloc != p->frequency) {
+		g->vloc_next = g->vloc;
+		g->vloc = p->frequency;
+	}
+	g->from = before && w->path != PATH_DIRECT ? *before : *pos;
+	if (w->path == PATH_COURSE) {
+		const int32_t metres = away(&g->from, &w->pos);
+
+		g->from.x = w->pos.x - fx_mul14(metres, fx_sin((angle_t)w->course)) * 256;
+		g->from.y = w->pos.y - fx_mul14(metres, fx_cos((angle_t)w->course)) * 256;
+	}
+	g->leg = leg;
+}
+
+/* Fly to a point of the procedure: straight from here, or along its leg. */
 static void fly_leg(gps_t *g, const scene_t *s, int leg, const vec3 *pos, int straight)
 {
-	const approach_t *a = &s->approach[g->proc];
+	const procedure_t *a = &s->procedure[g->proc];
 	int before = g->start;
 
-	while (before >= 0 && gps_next(before) != leg)
-		before = gps_next(before);
-	g->from = straight || before < 0 ? *pos : a->at[before].pos;
-	g->leg = leg;
+	while (before >= 0 && gps_next(a, before) != leg)
+		before = gps_next(a, before);
+	begin_leg(g, s, leg, before < 0 ? NULL : &a->at[before].pos, pos);
+	if (straight)
+		g->from = *pos;
 	g->target = -1;
 	g->use_gps = 1;
 	g->captured = 0;
@@ -229,7 +277,7 @@ static void fly_leg(gps_t *g, const scene_t *s, int leg, const vec3 *pos, int st
 static void open_proc(gps_t *g)
 {
 	g->page = GPS_PROC;
-	g->view = g->proc >= 0 ? PROC_PLAN : PROC_LIST;
+	g->view = g->proc >= 0 ? PROC_PLAN : PROC_KINDS;
 	g->line = 0;
 }
 
@@ -237,38 +285,58 @@ static int proc_lines(const gps_t *g, const scene_t *s)
 {
 	int n = 0;
 
+	if (g->view == PROC_KINDS) {
+		while (gps_group(s, n) < s->procedures)
+			n++;
+		return n;
+	}
 	if (g->view == PROC_LIST)
-		return (int)s->approaches;
+		return (int)(gps_group(s, g->group + 1) - gps_group(s, g->group));
 	if (g->view == PROC_START)
-		return APP_TURN + 1;
-	while (gps_plan(g, n) >= 0)
+		return (int)s->procedure[g->pick].joins;
+	while (gps_plan(g, s, n) >= 0)
 		n++;
 	return n + 1;                   /* and the one to choose another */
 }
 
 static void proc_enter(gps_t *g, const scene_t *s, const vec3 *pos)
 {
-	const approach_t *a;
+	const procedure_t *a;
 
-	if (g->view == PROC_LIST) {
-		if ((uint32_t)g->line >= s->approaches)
+	if (g->view == PROC_KINDS) {
+		if (!s->procedures)
 			return;
-		g->pick = g->line;
-		g->view = PROC_START;
-	} else if (g->view == PROC_START) {
-		g->proc = g->pick;
-		g->start = g->line;
-		g->view = PROC_PLAN;
-		a = &s->approach[g->proc];
-		if (g->vloc != a->frequency)
-			standby(g, 1, a->frequency);
-		fly_leg(g, s, g->start, pos, 1);
-	} else if (gps_plan(g, g->line) >= 0) {
-		fly_leg(g, s, gps_plan(g, g->line), pos, 0);
-		return;
-	} else
+		g->group = g->line;
 		g->view = PROC_LIST;
+		g->line = 0;
+		return;
+	}
+	if (g->view == PROC_PLAN) {
+		if (gps_plan(g, s, g->line) >= 0)
+			fly_leg(g, s, gps_plan(g, s, g->line), pos, 0);
+		else {
+			g->view = PROC_KINDS;
+			g->line = 0;
+		}
+		return;
+	}
+	if (g->view == PROC_LIST) {
+		g->pick = (int)gps_group(s, g->group) + g->line;
+		g->view = PROC_START;
+		g->line = 0;
+		if (s->procedure[g->pick].joins > 1)
+			return;
+	}
+	g->proc = g->pick;
+	g->start = g->line;
+	g->landing = s->procedure[g->proc].land > 0;
+	g->view = PROC_PLAN;
 	g->line = 0;
+	a = &s->procedure[g->proc];
+	if (a->frequency && g->vloc != a->frequency)
+		standby(g, 1, a->frequency);
+	/* to where it is joined from wherever we are; but a departure has a course from the runway */
+	fly_leg(g, s, g->start, pos, a->kind != PROC_DEPARTURE);
 }
 
 void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos)
@@ -283,7 +351,9 @@ void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos)
 		if (g->tune_vloc)
 			tune(&g->vloc_next, 100, VLOC_LOW, VLOC_HIGH, VLOC_STEP, k <= KNOB_MHZ_UP, k & 1);
 		else
-			tune(&g->com_next, 1000, COM_LOW, COM_HIGH, COM_STEP, k <= KNOB_MHZ_UP, k & 1);
+			do {
+				tune(&g->com_next, 1000, COM_LOW, COM_HIGH, COM_STEP, k <= KNOB_MHZ_UP, k & 1);
+			} while (g->com_next % 25 == 20);       /* no channel is called that */
 		break;
 	case KNOB_RADIO:
 		g->tune_vloc = !g->tune_vloc;
@@ -295,21 +365,29 @@ void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos)
 			swap(&g->com, &g->com_next);
 		break;
 	case KNOB_PAGE_DOWN: case KNOB_PAGE_UP:
-		g->page = (g->page + (k == KNOB_PAGE_UP ? 1 : GPS_PAGES - 1)) % GPS_PAGES;
+		if (g->page == GPS_WIND)        /* back to the map */
+			g->page = GPS_MAP;
+		else
+			g->page = (g->page + (k == KNOB_PAGE_UP ? 1 : GPS_PAGES - 1)) % GPS_PAGES;
 		g->line = 0;
 		if (g->page == GPS_PROC)
 			open_proc(g);
 		break;
+	case KNOB_WIND:
+		g->runways = g->page == GPS_WIND && !g->runways;
+		g->page = GPS_WIND;
+		g->line = LINE_SURFACE;
+		break;
 	case KNOB_PROC:
 		if (g->page == GPS_PROC && g->view == PROC_PLAN) {
-			g->view = PROC_LIST;
+			g->view = PROC_KINDS;
 			g->line = 0;
 		} else
 			open_proc(g);
 		break;
 	case KNOB_OBS:
-		if (g->leg == APP_FINAL || g->leg == APP_RUNWAY)
-			fly_leg(g, s, APP_AWAY, pos, 0);
+		if (gps_on_final(g, s))
+			fly_leg(g, s, (int)s->procedure[g->proc].land + 1, pos, 0);
 		break;
 	case KNOB_LESS: case KNOB_MORE:
 		n = k == KNOB_MORE ? 1 : -1;
@@ -321,6 +399,9 @@ void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos)
 				g->line += n;
 		} else if (g->page == GPS_RADIO) {
 			if (gps_line(s, gps_airport(s, pos), g->line + n, &l))
+				g->line += n;
+		} else if (g->page == GPS_WIND) {
+			if (g->line + n >= 0 && g->line + n < WIND_LINES)
 				g->line += n;
 		} else if (g->page == GPS_PROC) {
 			if (g->line + n >= 0 && g->line + n < proc_lines(g, s))
@@ -337,8 +418,8 @@ void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos)
 			standby(g, l.vloc, l.frequency);
 		break;
 	case KNOB_DIRECT:
-		if (g->page == GPS_PROC && g->view == PROC_PLAN && gps_plan(g, g->line) >= 0) {
-			fly_leg(g, s, gps_plan(g, g->line), pos, 1);
+		if (g->page == GPS_PROC && g->view == PROC_PLAN && gps_plan(g, s, g->line) >= 0) {
+			fly_leg(g, s, gps_plan(g, s, g->line), pos, 1);
 			break;
 		}
 		if (g->page != GPS_NEAREST) {   /* first choose where */
@@ -390,7 +471,7 @@ static void read_course(nav_reading *out, const gps_t *g, const scene_t *s, cons
 	dy = (pos->y - p.pos.y) >> 8;
 	right = fx_mul14(dx, fx_cos(out->course)) - fx_mul14(dy, fx_sin(out->course));
 	/* the needle's travel is 5 miles, 1 within 30 of the target, and 0.3 to a runway */
-	full = g->leg == APP_RUNWAY ? 556 : metres > 30 * 1852 ? 5 * 1852 : 1852;
+	full = g->leg >= 0 && g->leg == s->procedure[g->proc].land ? 556 : metres > 30 * 1852 ? 5 * 1852 : 1852;
 	right = right > full ? full : right < -full ? -full : right;
 	out->needle = (int)(-right * NAV_FULL / full);
 }
@@ -402,16 +483,103 @@ void gps_read(nav_reading *out, const gps_t *g, const scene_t *s, const vec3 *po
 	else
 		nav_read(out, s, g->vloc, g->course, pos, heading);
 	if (g->leg >= 0) {
-		/* 256ths of metres to feet, by tens */
-		out->feet = (s->approach[g->proc].at[g->leg].pos.z / 64 * 105 / 128 + 5) / 10 * 10;
-		out->missed = g->leg == APP_RUNWAY;
+		const procedure_t *a = &s->procedure[g->proc];
+		const waypoint_t *w = &a->at[g->leg];
+
+		out->missed = g->leg == a->land;
+		if (w->rule || out->missed)
+			out->feet = gps_feet(w->pos.z);
+		if (out->missed && a->kind == PROC_GPS) {       /* there is no beam: how high to be here */
+			const int32_t all = away(&w[-1].pos, &w->pos), left = away(pos, &w->pos);
+
+			out->feet = gps_feet(w->pos.z + fx_mul14(w[-1].pos.z - w->pos.z, left < all ? fx_ratio15((uint32_t)left, (uint32_t)all) / 2 : Q14_ONE));
+		}
+	}
+}
+
+/* A mile before the runway of the approach that is loaded, or else of the nearest airport's
+ * approach most into the wind; or anywhere within some miles of here. */
+static void place_burst(const gps_t *g, wind_t *w, const scene_t *s, const vec3 *pos)
+{
+	const procedure_t *a = NULL;
+	const vec3 *runway, *final;
+	int32_t metres, best = INT32_MIN;
+	uint32_t i;
+
+	w->where = *pos;
+	if (w->hidden) {
+		static uint32_t seed;
+
+		/* where we are and how long we took is chance enough */
+		seed = (seed + w->steps + (uint32_t)pos->x) * 0x9e3779b1u + 0x3c6ef35fu;
+		w->where.x += ((int32_t)(seed >> 8 & 0x3fff) - 0x2000) * 256;
+		w->where.y += ((int32_t)(seed >> 18) - 0x2000) * 256;
+		return;
+	}
+	for (i = 0; i < s->procedures; i++) {
+		const vec3 *at;
+		int ahead, right;
+
+		if (s->procedure[i].kind != PROC_ILS)
+			continue;
+		at = &s->procedure[i].at[APP_RUNWAY].pos;
+		wind_on(w, nav_bearing(&s->procedure[i].at[APP_FINAL].pos, at), &ahead, &right);
+		if (ahead - away(pos, at) / 100 > best) {
+			best = ahead - away(pos, at) / 100;
+			a = &s->procedure[i];
+		}
+	}
+	if (g->proc >= 0 && s->procedure[g->proc].land > 0)
+		a = &s->procedure[g->proc];
+	if (!a)
+		return;
+	runway = &a->at[a->land].pos;
+	final = &a->at[a->land - 1].pos;
+	metres = away(runway, final);
+	w->where.x = runway->x + (final->x - runway->x) / metres * 1852;
+	w->where.y = runway->y + (final->y - runway->y) / metres * 1852;
+}
+
+static int change(int v, int by, int most)
+{
+	v += by;
+	return v < 0 ? 0 : v > most ? most : v;
+}
+
+void gps_wind(const gps_t *g, wind_t *w, knob k, const scene_t *s, const vec3 *pos)
+{
+	const int by = k & 1 ? 1 : -1, layer = LINE_SURFACE - g->line;
+
+	if (k == KNOB_RADIO)
+		w->gusts = !w->gusts;
+	else if (g->runways)
+		return;
+	else if (k <= KNOB_MHZ_UP) {
+		if (layer >= 0)
+			wind_set(w, layer, (w->at[layer].from + 360 + by * 10) % 360, w->at[layer].knots);
+		else if (g->line == LINE_BURST) {
+			w->hidden = !w->hidden;
+			place_burst(g, w, s, pos);
+		}
+	} else if (k <= KNOB_KHZ_UP) {
+		if (layer >= 0)
+			wind_set(w, layer, w->at[layer].from, change(w->at[layer].knots, by, layer ? WIND_MOST_UP : WIND_MOST));
+		else if (g->line == LINE_GUSTS)
+			w->gusts = by > 0;
+		else if (g->line == LINE_SHEAR)
+			w->shear = change(w->shear, by * SHEAR_STEP, SHEAR_MOST);
+		else {
+			if (!w->burst)
+				place_burst(g, w, s, pos);
+			w->burst = change(w->burst, by * BURST_STEP, BURST_MOST);
+		}
 	}
 }
 
 /* On to the next leg when one is flown, early enough for a gentle turn onto it. */
 void gps_update(gps_t *g, const scene_t *s, const flight_t *f)
 {
-	const approach_t *a;
+	const procedure_t *a;
 	const vec3 *to;
 	angle_t course;
 	int32_t left, lead = 0;
@@ -419,9 +587,9 @@ void gps_update(gps_t *g, const scene_t *s, const flight_t *f)
 
 	if (g->leg < 0)
 		return;
-	a = &s->approach[g->proc];
+	a = &s->procedure[g->proc];
 	to = &a->at[g->leg].pos;
-	if ((g->leg == APP_FINAL || g->leg == APP_RUNWAY) && g->use_gps && !g->captured && g->vloc == a->frequency) {
+	if (a->kind == PROC_ILS && gps_on_final(g, s) && g->use_gps && !g->captured && g->vloc == a->frequency) {
 		nav_reading r;
 
 		nav_read(&r, s, g->vloc, 0, &f->pos, f->cam.heading);
@@ -430,12 +598,13 @@ void gps_update(gps_t *g, const scene_t *s, const flight_t *f)
 			g->captured = 1;        /* once: the pilot may change it back */
 		}
 	}
-	next = gps_next(g->leg);
-	if (next < 0 || g->leg == APP_RUNWAY)   /* going round is for the pilot to say */
+	next = gps_next(a, g->leg);
+	if (next < 0 || g->leg == a->land)   /* going round is for the pilot to say */
 		return;
 	course = nav_bearing(&g->from, to);
-	if (g->leg <= APP_TURN) {
-		int32_t turn = labs((int16_t)(nav_bearing(to, &a->at[next].pos) - course)) / 2;
+	if (!a->at[g->leg].over) {
+		const waypoint_t *w = &a->at[next];
+		int32_t turn = labs((int16_t)((w->path == PATH_COURSE ? (angle_t)w->course : nav_bearing(to, &w->pos)) - course)) / 2;
 
 		if (turn > (int32_t)DEG(55))
 			turn = DEG(55);
@@ -443,8 +612,6 @@ void gps_update(gps_t *g, const scene_t *s, const flight_t *f)
 		lead = flight_ground_knots(f) * 10 * fx_sin((angle_t)turn) / fx_cos((angle_t)turn);
 	}
 	left = fx_mul14((to->x - f->pos.x) >> 8, fx_sin(course)) + fx_mul14((to->y - f->pos.y) >> 8, fx_cos(course));
-	if (left <= lead && away(&f->pos, to) < 2 * 1852 + lead) {
-		g->from = *to;
-		g->leg = next;
-	}
+	if (left <= lead && away(&f->pos, to) < 2 * 1852 + lead)
+		begin_leg(g, s, next, to, &f->pos);
 }

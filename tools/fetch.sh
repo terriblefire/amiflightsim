@@ -21,9 +21,15 @@ done
 n=ESA_WorldCover_10m_2021_v200_N54W006_Map.tif
 get $n $cover/$n || bad=1
 get apt.dat.gz $fg/Airports/apt.dat.gz || bad=1
-get nav.dat.gz $fg/Navaids/nav.dat.gz || bad=1
-get fix.dat.gz $fg/Navaids/fix.dat.gz || bad=1
+# the UK's own data comes out every four weeks: when this one is gone, the pages "Digital datasets"
+# and "Dataset evaluation" of the site have the date of the next. NATS does not allow it to be passed on as it is.
+airac=20261224
+nats=https://nats-uk.ead-it.com/cms-nats/export/sites/default/en/Publications/digital-datasets
+get aip-$airac.zip $nats/ICAO_AIP/EG_AIP_DS_${airac}_XML.zip || bad=1
+get ifp-$airac.zip $nats/IFP/EG_IFP_DS_${airac}_XML.zip || bad=1
+# for tools/routes.py
 get runways.csv $oa/runways.csv || bad=1
-# the buildings of the airfield, from OpenStreetMap by way of the Overpass API
+# the buildings of the airfields, from OpenStreetMap by way of the Overpass API
+get EGPF.osm.json "https://overpass-api.de/api/interpreter?data=%5Bout%3Ajson%5D%5Btimeout%3A60%5D%5Bbbox%3A55.855%2C-4.465%2C55.888%2C-4.400%5D%3B%28way%5Bbuilding%5D%3Bnode%5Baeroway%5D%3B%29%3Bout%20tags%20geom%3B" || bad=1
 get EGPK.osm.json "https://overpass-api.de/api/interpreter?data=%5Bout%3Ajson%5D%5Btimeout%3A60%5D%5Bbbox%3A55.480%2C-4.630%2C55.525%2C-4.555%5D%3B%28way%5Bbuilding%5D%3Bnode%5Baeroway%5D%3B%29%3Bout%20tags%20geom%3B" || bad=1
 exit $bad

@@ -43,14 +43,17 @@ SINTAB  := build/gen/sintab.c
 LIBZ        := $(shell xcrun --show-sdk-path)/usr/lib/libz.tbd
 SANITIZE    := -fsanitize=undefined,bounds
 HOST_CFLAGS := -std=gnu99 -O2 -g $(WARN) $(SANITIZE) -fno-sanitize-recover=undefined -Isrc -MMD -MP
-AMI_CFLAGS   = -std=gnu99 -O2 -fomit-frame-pointer -m$(1) -msoft-float -noixemul $(WARN) \
+# -fbbb: all of this compiler's own optimizations (its default) but e, "eliminate dead
+# assignments + redundant loads". In 6.5.0b 250215 that drops loads that are needed: next_liner()
+# in traffic.c went on with a pointer in a1 after a call that had changed a1.
+AMI_CFLAGS   = -std=gnu99 -O2 -fbbb=abcfhilmnprsz0 -fomit-frame-pointer -m$(1) -msoft-float -noixemul $(WARN) \
                -Isrc -DBUILD_CPU=\"$(1)\" -MMD -MP
 
 HOST_CORE := $(CORE:src/%.c=build/host/%.o) build/host/sintab.o $(HOST_LOOPS)
 
-TESTS := maths matrix clip fill frames panel papi nav gps approach world flight
-.PHONY: all world fetch test $(TESTS:%=test-%) test-amiga test-030 test-060 test-input bench shot shot-030 shot-060 run clean
-all: build/amifs-host build/test_core build/amifs.030 build/amifs.060 world
+TESTS := maths matrix clip fill frames panel papi nav gps approach atc traffic world flight
+.PHONY: all world fetch test $(TESTS:%=test-%) test-amiga test-030 test-060 test-flights-030 test-flights-060 test-input bench shot shot-030 shot-060 run clean
+all: build/amifs-host build/test_core build/amifs.030 build/amifs.060 world build/sendkeys
 
 $(SINTAB): tools/gen_sintab.py
 	@mkdir -p $(dir $@)
@@ -68,6 +71,13 @@ build/host/%.o: src/%.c
 build/host/test_%.o: tests/test_%.c
 	@mkdir -p $(dir $@)
 	cc $(HOST_CFLAGS) -c -o $@ $<
+
+build/host/flights.o: tests/flights.c
+	@mkdir -p $(dir $@)
+	cc $(HOST_CFLAGS) -c -o $@ $<
+
+build/flights-host: $(HOST_CORE) build/host/flights.o
+	cc $(SANITIZE) -o $@ $^
 
 build/amifs-host: $(HOST_CORE) $(HOST:src/%.c=build/host/%.o)
 	cc $(SANITIZE) -o $@ $^ $(LIBZ)
@@ -100,6 +110,14 @@ build/amifs.$(2): $$(OBJS_$(2))
 	$$(CC68) -m$(1) -msoft-float -noixemul -s -Wl,-Map=$$@.map -o $$@ $$(OBJS_$(2))
 	@if grep -Eo '$$(BAD_SYMS)' $$@.map | sort -u | grep .; then \
 		echo "error: $$@ links the routines above"; rm -f $$@; exit 1; fi
+
+build/$(2)/flights.o: tests/flights.c
+	@mkdir -p $$(dir $$@)
+	$$(CC68) $$(call AMI_CFLAGS,$(1)) -c -o $$@ $$<
+
+# the very objects of the program, but for its screen, keys and clock
+build/flights.$(2): $$(filter-out $$(AMIGA_C:src/%.c=build/$(2)/%.o),$$(OBJS_$(2))) build/$(2)/flights.o
+	$$(CC68) -m$(1) -msoft-float -noixemul -Wl,-Map=$$@.map -o $$@ $$^
 endef
 $(eval $(call AMIGA_VERSION,68030,030))
 $(eval $(call AMIGA_VERSION,68060,060))
@@ -115,9 +133,9 @@ fetch: ; tools/fetch.sh
 	.venv/bin/pip install -q -r $<
 	touch $@
 
-$(WORLD): tools/make_world.py tools/mesh.py tools/airfield.py tools/apt.py tools/nav.py tools/approach.py tools/fetch.sh src/core/palette.h src/core/palette.c .venv/ready
+$(WORLD): tools/make_world.py tools/mesh.py tools/airfield.py tools/apt.py tools/nav.py tools/approach.py tools/aixm.py tools/procedures.py tools/routes.py data/EGPK-routes.json tools/fetch.sh src/core/palette.h src/core/palette.c .venv/ready
 	tools/fetch.sh
-	.venv/bin/python -W ignore tools/make_world.py EGPK --out $@
+	.venv/bin/python -W ignore tools/make_world.py EGPK --also EGPF --out $@
 
 # ---- tests --------------------------------------------------------------------
 # each part fails if it has not finished in 60 seconds
@@ -131,9 +149,12 @@ build/frames.host: build/amifs-host
 build/world.host: build/amifs-host $(WORLD)
 	build/amifs-host frames $@ $(WORLD)
 
-test-amiga: test-030 test-060
+test-amiga: test-030 test-060 test-flights-030 test-flights-060
 test-030 test-060: test-%: build/amifs.% build/amifs-host build/frames.host build/world.host
 	tests/run_amiga.sh 68$* build/amifs.$* frames
+
+test-flights-030 test-flights-060: test-flights-%: build/flights.% build/flights-host $(WORLD)
+	tests/run_flights.sh 68$* build/flights.$*
 
 build/sendkeys: tests/sendkeys.c
 	@mkdir -p $(dir $@)

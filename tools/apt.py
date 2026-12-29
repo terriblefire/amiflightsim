@@ -13,6 +13,7 @@ class Airport:
     runways: list = field(default_factory=list)    # width, surface, ((name, lat, lon, displaced), (...))
     pavements: list = field(default_factory=list)  # surface, name, [ring, ...]: the first is the outside
     approach: dict = field(default_factory=dict)   # runway name: kind of approach lights
+    shoulders: set = field(default_factory=set)    # runway names: those with paved ones
     papis: list = field(default_factory=list)      # lat, lon, kind, landing heading, glide angle
     frequencies: list = field(default_factory=list)  # kHz, name
     tower: tuple = None                            # lat, lon, height of the eyes in it (feet)
@@ -73,6 +74,8 @@ def read_airports(path, wanted):
             if code == "100":
                 ends = tuple((f[i], float(f[i + 1]), float(f[i + 2]), float(f[i + 3])) for i in (8, 17))
                 airport.runways.append((float(f[1]), int(f[2]), ends))
+                if f[3] != "0":
+                    airport.shoulders.update((f[8], f[17]))
                 airport.approach.update({f[i]: int(f[i + 6]) for i in (8, 17)})
             elif code == "21" and int(f[3]) in (2, 3):
                 airport.papis.append((float(f[1]), float(f[2]), int(f[3]), float(f[4]), float(f[5])))

@@ -7,15 +7,19 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
-from mesh import FACE_ONE_WAY, FACE_PAPI, LODS, RAMPS, Mesh, convex_parts, shade
+from mesh import FACE_FLASH, FACE_ONE_WAY, FACE_PAPI, FINE, LODS, RAMPS, Mesh, convex_parts, shade
 
 SMALLEST = 150          # m2 of building kept
 OUTSIDE = 300           # the same for those that are not the airport's
 SMALL = 600             # m2: smaller ones (and paving under half that) are for close by only
 CLUSTER = 1200          # metres: buildings this near share an object
 PIECE = 1000            # metres of runway to an object
+SHOULDER = 0.25         # of the runway's width, on each side: apt.dat only says that they are there
+LINE = 0.5              # metres: the lines at a holding point, and between them; real ones are thinner
+BEHIND = 12             # metres from there to who waits: near enough to see them
 
 WHITE, PAINT = RAMPS["GREY"] * 16 + 15, RAMPS["GREY"] * 16 + 14
+YELLOW = RAMPS["YELLOW"] * 16 + 15
 RED, GREEN = RAMPS["SIGNAL"] * 16, RAMPS["SIGNAL"] * 16 + 15
 
 
@@ -41,6 +45,105 @@ def guess_height(tags, area):
     if tags.get("aeroway") == "hangar" or tags["building"] in ("hangar", "industrial"):
         return min(6 + side / 12, 20)
     return min(4 + side / 25, 10)
+
+
+def shoulder_sides(width):
+    """How far right of the centre line each begins."""
+    return -width / 2 - width * SHOULDER, width / 2
+
+
+def compass(d):
+    return round(math.atan2(d[0], d[1]) / (2 * math.pi) * 65536) & 0xffff
+
+
+@dataclass
+class Hold:
+    at: np.ndarray          # the middle of the line
+    ahead: np.ndarray       # along the taxiway to the runway
+    width: float
+    stand: np.ndarray
+    heading: int
+    course: int             # of the runway, either way
+
+
+def read_holds(path, project, field):
+    """Where aircraft hold before a runway, from the same answer. Not those farther back, for
+    when the ILS must not be disturbed."""
+    strips = [(shapely.LineString([e[1] for e in ends]), width * (1 + 2 * SHOULDER * (ends[0][0] in field.shoulders)))
+              for width, ends in field.runways]
+    paved = shapely.union_all([p for _, p in field.pavements] + [s.buffer(w / 2, cap_style="flat") for s, w in strips])
+    holds = []
+    for e in json.loads(path.read_text(encoding="utf-8"))["elements"]:
+        tags = e.get("tags", {})
+        if e["type"] != "node" or tags.get("aeroway") != "holding_position" or tags.get("holding_position:type") == "ILS":
+            continue
+        p = shapely.Point(project(e["lon"], e["lat"]))
+        where = f"the holding point {tags.get('ref', '')} at {e['lat']:.5f}, {e['lon']:.5f}"
+        strip, _ = min(strips, key=lambda s: s[0].distance(p))
+        if paved.distance(p) > 1:
+            print(f"  {where} is left out: it is {paved.distance(p):.0f} m from the pavement we have")
+            continue
+        if next(a for a in shapely.get_parts(paved) if a.distance(p) <= 1).distance(strip) > 0:
+            raise SystemExit(f"no pavement from {where} to its runway")
+        across = []                     # the shortest way across is square to the taxiway
+        for k in range(60):
+            d = np.array([math.cos(k * math.pi / 60), math.sin(k * math.pi / 60)])
+            q = np.array(p.coords[0])
+            cut = paved.intersection(shapely.LineString([q - d * 200, q + d * 200]))
+            across.append(min(shapely.get_parts(cut), key=lambda c: c.distance(p)))
+        line = np.array(min(across, key=lambda c: c.length).coords)
+        at, d = (line[0] + line[-1]) / 2, (line[-1] - line[0]) / math.dist(line[0], line[-1])
+        ahead = np.array([-d[1], d[0]])
+        near = strip.interpolate(strip.project(p)).coords[0]
+        if ahead @ (near - at) < 0:
+            ahead = -ahead
+        stand = at - ahead * BEHIND
+        if not paved.contains(shapely.Point(stand).buffer(3)):
+            raise SystemExit(f"nowhere to stand behind {where}")
+        holds.append(Hold(at, ahead, math.dist(line[0], line[-1]), stand, compass(ahead),
+                          compass(np.subtract(strip.coords[-1], strip.coords[0]))))
+    return holds
+
+
+def hold_objects(field, pavement):
+    """Two whole lines on the side where one waits and two broken ones on the runway's, lights
+    in the ground along them that take turns, and a pair on each side that does too."""
+    ground = [shapely.Polygon(part) for part, _ in pavement]
+    for h in field.holds:
+        meshes = [Mesh(round(h.at[0]), round(h.at[1]), FINE) for _ in range(LODS)]
+        m, right = meshes[0], np.array([h.ahead[1], -h.ahead[0]])
+        half = h.width / 2
+
+        near = [g for g in ground if g.distance(shapely.Point(h.at)) < h.width]
+
+        def bar(s, d, wide):
+            """Cut where the pieces of pavement meet: then none of them is nearer than what lies on it, and
+            drawn over it."""
+            q = shapely.Polygon([h.at + h.ahead * u + right * v
+                                 for u, v in ((s, d), (s, d + wide), (s + LINE, d + wide), (s + LINE, d))])
+            for g in near:
+                cut = q.intersection(g)
+                if cut.area > LINE / 10:
+                    ring = shapely.orient_polygons(cut).exterior.coords[:-1]
+                    m.faces.append(([m.vert(x, y, float(field.z(x, y))) for x, y in ring], YELLOW, False))
+
+        def light(s, d, up, turn):
+            x, y = h.at + h.ahead * s + right * d
+            m.faces.append(([m.vert(float(x), float(y), float(field.z(x, y)) + up)], YELLOW | FACE_ONE_WAY | FACE_FLASH, ((h.heading + 0x8000) & 0xffff, turn)))
+
+        for s in (0, 2 * LINE):
+            bar(s, -half, h.width)
+        dashes = max(1, round(h.width / 3))
+        for s in (4 * LINE, 6 * LINE):
+            for k in range(dashes):
+                bar(s, (k + 0.25) * h.width / dashes - half, h.width / dashes / 2)
+        lamps = max(2, round(h.width / 2))
+        for k in range(lamps):
+            light(-2.5, (k + 0.5) * h.width / lamps - half, 0.25, k & 1)
+        for side in (-1, 1):
+            for k in range(2):
+                light(-2.5, side * (half + 1.5 + k), 1, k)
+        yield meshes, 2
 
 
 def read_buildings(path, project):
@@ -131,22 +234,28 @@ def building_objects(field, buildings, tower, eyes):
 
 # ---- taxiways and aprons -----------------------------------------------------------------
 
-def pavement_objects(field):
-    """No two pieces overlap, so that it does not matter which is drawn first. They do go a
+def pavement_parts(field):
+    """Convex ones, with their colours. No two pieces overlap, so that it does not matter which is drawn first. They do go a
     metre over the runways' edges, which hides any crack there."""
     taken = shapely.union_all([shapely.LineString([e[1] for e in ends]).buffer(width / 2 - 1, cap_style="flat")
                                for width, ends in field.runways])
-    groups = {}
+    parts = []
     for surface, shape in field.pavements:
         color = RAMPS["TARMAC"] * 16 + (12 if surface == 2 else 9)
         for area in shapely.get_parts(shape.difference(taken)):
             if area.geom_type != "Polygon":
                 continue
-            for part in convex_parts(area):
-                x, y = np.mean(part, axis=0)
-                small = shapely.Polygon(part).area < SMALL / 2
-                groups.setdefault((round(x / CLUSTER), round(y / CLUSTER), small), []).append((part, color))
+            parts += [(part, color) for part in convex_parts(area)]
         taken = taken.union(shape)
+    return parts
+
+
+def pavement_objects(field, pavement):
+    groups = {}
+    for part, color in pavement:
+        x, y = np.mean(part, axis=0)
+        small = shapely.Polygon(part).area < SMALL / 2
+        groups.setdefault((round(x / CLUSTER), round(y / CLUSTER), small), []).append((part, color))
     for (gx, gy, small), parts in sorted(groups.items()):
         meshes = [Mesh(gx * CLUSTER, gy * CLUSTER) for _ in range(LODS)]
         for part, color in parts:
@@ -171,8 +280,7 @@ class Strip:
         self.length = math.dist(start, other)
         self.along = (other - start) / self.length
         self.across = np.array([self.along[1], -self.along[0]])
-        turn = math.atan2(self.along[0], self.along[1]) / (2 * math.pi)
-        self.heading = round(turn * 65536) & 0xffff
+        self.heading = compass(self.along)
         self.back = (self.heading + 0x8000) & 0xffff
 
     def at(self, s, d, up=0.0):
@@ -264,7 +372,8 @@ def airport_objects(airport, field, names, buildings, tower, project):
     """A list of (meshes, detail); see object_t in scene.h."""
     eyes = airport.tower[2] * 0.3048 if airport.tower else 0
     # of equal depth, the first is drawn first: so what lies flat before what stands
-    out = list(pavement_objects(field))
+    pavement = pavement_parts(field)
+    out = list(pavement_objects(field, pavement)) + list(hold_objects(field, pavement))
     for width, ((a_name, a, a_shift), (b_name, b, b_shift)) in field.runways:
         out += runway_pieces(Strip(field, a, b), width, a_shift, b_shift)
         out += runway_end(Strip(field, a, b), width, a_shift, names[a_name], airport.approach[a_name])

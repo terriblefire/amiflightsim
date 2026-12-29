@@ -2,7 +2,7 @@
 """Run AmiFS in an emulator and fly it from the command line.
 
   drive.py start [--cpu 68060] [--window] [--at X,Y,FEET,HEADING]
-                             hidden, and on the runway, unless told otherwise; X and Y in
+                             hidden, and at the holding point, unless told otherwise; X and Y in
                              metres from the middle of the main runway
   drive.py keys STEP...      M  a tap; G:25  held for 25/50 s; +A  held down until -A; wait:50
   drive.py shot FILE.png     what is on the Amiga's screen

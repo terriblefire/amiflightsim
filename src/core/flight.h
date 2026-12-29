@@ -3,6 +3,7 @@
 #define CORE_FLIGHT_H
 
 #include "core/ground.h"
+#include "core/wind.h"
 
 #define FLIGHT_HZ 50                    /* steps a second, whatever the frame rate */
 
@@ -22,8 +23,14 @@ typedef struct {
 	uint32_t heading, pitch, roll;  /* angles, with 16 more bits */
 	int32_t elevator, aileron, rudder, throttle, trim, flaps;       /* where they are, Q14 */
 	int32_t trim_rate;              /* of the trim wheel, faster the longer it turns */
+	int32_t turning;                /* heading gained as the turn dial has it, 16.16 rad/s */
+	int32_t skid;                   /* how much of that is not from the bank, 16 times */
 	int32_t gaining;                /* airspeed gained, 16.16 m/s2, smoothed */
 	int flap_lever;                 /* 0..3 */
+	wind_t weather;                 /* calm after flight_start and flight_aloft */
+	int32_t wind[3];                /* the air's own way here, as v */
+	int32_t loss;                   /* height it costs: 1 is falling as fast as flying, Q14, over 4 s */
+	int shear;                      /* warning: more than full power can make good */
 	int on_ground, stalled, crashed;
 	int32_t airspeed;               /* indicated, 1/64 m/s */
 	int32_t slip;                   /* push of the air from the left, 16.16 m/s2 */

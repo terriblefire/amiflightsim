@@ -24,3 +24,17 @@ void camera_matrix(matrix_t *out, const camera_t *cam)
 		out->m[1][i] = ROT(up[i], cr, right[i], sr);
 	}
 }
+
+void turned_matrix(matrix_t *out, const matrix_t *view, const camera_t *at)
+{
+	matrix_t own;
+	int i, j;
+
+	camera_matrix(&own, at);        /* its right, up and forward in the world */
+	for (i = 0; i < 3; i++)
+		for (j = 0; j < 3; j++) {
+			const int16_t *v = view->m[i], *o = own.m[j == 0 ? 0 : 3 - j];  /* a mesh has ahead before up */
+
+			out->m[i][j] = (int16_t)((v[0] * o[0] + v[1] * o[1] + v[2] * o[2] + 8192) >> 14);
+		}
+}

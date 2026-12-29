@@ -5,7 +5,6 @@ and an airport (FlightGear's apt.dat, OurAirports, OpenStreetMap). See make_worl
 Everything is on a flat metre grid (transverse Mercator, centred on the main runway), x east
 and y north, cut into 8 km tiles. The file format is in src/core/world.c."""
 import argparse
-import csv
 import math
 import multiprocessing
 import struct
@@ -26,10 +25,12 @@ from scipy import ndimage
 from scipy.spatial import Delaunay
 
 sys.path.insert(0, str(Path(__file__).parent))
-from airfield import airport_objects, read_buildings  # noqa: E402
-from approach import read_approaches  # noqa: E402
+from airfield import SHOULDER, airport_objects, read_buildings, read_holds, shoulder_sides  # noqa: E402
+from approach import Ground, read_approaches  # noqa: E402
 from apt import read_airport  # noqa: E402
-from nav import read_airfields, read_stations  # noqa: E402
+from nav import read_airfields, read_runways, read_stations  # noqa: E402
+import procedures  # noqa: E402
+from routes import pack as pack_routes  # noqa: E402
 from mesh import FACE_SKIRT, LODS, RAMPS, Mesh, quarter, rgb, shade  # noqa: E402
 
 ROOT = Path(__file__).parent.parent
@@ -146,6 +147,38 @@ class Region:
 
 # ---- the airport ---------------------------------------------------------------------
 
+def read_field(cache, aip, icao, project):
+    """An airport with everything on it, checked against the survey."""
+    airport = read_airport(cache / "apt.dat.gz", icao)
+    surveyed = [(r, project(*r["lonlat"]), r["z"]) for r in read_runways(aip).values() if r["airport"] == icao]
+    buildings, tower = read_buildings(cache / f"{icao}.osm.json", project)
+    field = Field(airport, project, [(p, z) for _, p, z in surveyed], buildings)
+
+    print(f"{icao}:")
+    geod = pyproj.Geod(ellps="WGS84")
+    names, bad = {}, 0
+    for (_, two), (_, _, raw) in zip(field.runways, sorted(airport.runways, key=lambda r: -math.dist(r[2][0][1:3], r[2][1][1:3]))):
+        for (old, at, shift), (_, other, _) in zip(two, two[::-1]):
+            r, p, z = min(surveyed, key=lambda s: math.dist(s[1], at + (other - at) * shift / math.dist(at, other)))
+            off = math.dist(p, at + (other - at) * shift / math.dist(at, other))
+            dz = abs(float(field.z(*p)) - z)
+            names[old] = r["name"]
+            print(f"  runway {old} is now {names[old]}: {off:.1f} m between FlightGear's threshold and NATS's, "
+                  f"height {field.z(*p):.1f} m, surveyed {z:.1f} m")
+            bad += off > 25 or dz > 2
+        real = geod.inv(raw[0][2], raw[0][1], raw[1][2], raw[1][1])[2]
+        ours = math.dist(two[0][1], two[1][1])
+        listed = r["length"]
+        print(f"    length {ours:.1f} m here, {real:.1f} m on the globe, {listed:.0f} m by NATS")
+        bad += abs(ours - real) > 1 or abs(ours - listed) > 100
+    if bad:
+        raise SystemExit("the runways do not agree with the source data")
+    field.icao, field.names, field.surveys = icao, names, [p for _, p, _ in surveyed]
+    field.holds = read_holds(cache / f"{icao}.osm.json", project, field)
+    field.objects = airport_objects(airport, field, names, buildings, tower, project)
+    return field
+
+
 class Field:
     """The airport, laid on one sloping plane."""
 
@@ -154,11 +187,17 @@ class Field:
         for width, _surface, two in airport.runways:
             self.runways.append((width, [(name, np.array(project(lon, lat)), displaced)
                                          for name, lat, lon, displaced in two]))
+        self.shoulders = airport.shoulders
         self.runways.sort(key=lambda r: -np.hypot(*(r[1][0][1] - r[1][1][1])))
         self.pavements = []
         for surface, _name, rings in airport.pavements:
             flat = [[project(lon, lat) for lat, lon in ring] for ring in rings]
             shape = shapely.make_valid(shapely.Polygon(flat[0], flat[1:])).simplify(6)
+            for width, two in self.runways: # across the shoulder too, or a crack shows from afar
+                if two[0][0] in self.shoulders:
+                    line, wide = shapely.LineString([e[1] for e in two]), width * SHOULDER
+                    side = line.buffer(width / 2 + wide, cap_style="flat").difference(line.buffer(width / 2 - 1, cap_style="flat"))
+                    shape = shape.union(shape.buffer(wide + 1, join_style="mitre").intersection(side))
             self.pavements.append((surface, shape))
         outline = shapely.union_all([p for _, p in self.pavements]
                                     + [shapely.LineString([e[1] for e in r]).buffer(w / 2) for w, r in self.runways]
@@ -219,7 +258,8 @@ def tile_mesh(ix, iy, lod):
     cx, cy = x0 + TILE / 2, y0 + TILE / 2
     mesh = Mesh(cx, cy)
     box = shapely.box(x0, y0, x0 + TILE, y0 + TILE)
-    host = field.hull if lod < 3 and box.contains(field.hull) else None
+    field = next((f for f in fields if lod < 3 and box.contains(f.hull)), None)
+    host = field and field.hull
 
     # fixed points: the borders, then the airfield's edge, then the shores
     south, north = border(0, y0, x0, lod), border(0, y0 + TILE, x0, lod)
@@ -326,7 +366,7 @@ def tile_mesh(ix, iy, lod):
         first = len(ring)
         missing = sum((first + (k + 1) % n, first + k) not in edges for k in range(n))
         mesh.faces.append(([mesh.vert(*points[first + k]) for k in range(n)], RAMPS["GRASS"] * 16 + 11, True))
-        add_decals(mesh, lod)
+        add_decals(mesh, lod, field)
     for k in range(len(ring)):
         m = (k + 1) % len(ring)
         color = edges.get((k, m))
@@ -344,7 +384,7 @@ def tile_mesh(ix, iy, lod):
     return mesh
 
 
-def add_decals(mesh, lod):
+def add_decals(mesh, lod, field):
     def flat(corners, color):
         q = np.asarray(corners, float)
         if np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1]) < 0:
@@ -365,11 +405,19 @@ def add_decals(mesh, lod):
             flat([o, o + across * wide, o + across * wide + along * long, o + along * long], color)
 
         bar(0, -width / 2, length, width, tar + 6)
+        if lod < 2 and ends[0][0] in field.shoulders:
+            for side in shoulder_sides(width):
+                bar(0, side, length, width * SHOULDER, tar + 9)
 
 
 # ---- putting it together -----------------------------------------------------------------
 
-region = field = None
+region, fields = None, []
+
+
+def region_tiles(n):
+    half = n * TILE / 2
+    return [shapely.box(x * TILE - half, y * TILE - half, (x + 1) * TILE - half, (y + 1) * TILE - half) for y in range(n) for x in range(n)]
 
 
 def make_tile(at):
@@ -377,10 +425,10 @@ def make_tile(at):
 
 
 def pack_object(meshes, detail):
-    radius = max((math.hypot(*v) for m in meshes for v in m.verts), default=0) / 4 + 1
+    radius = max((math.hypot(*v) / m.per_metre for m in meshes for v in m.verts), default=0) + 1
     packed = [m.pack() for m in meshes]
     head = struct.pack(">5i", round(meshes[0].cx * 256), round(meshes[0].cy * 256), 0, math.ceil(radius * 256), detail)
-    outline = [[([(meshes[0].cx + mesh.verts[c][0] / 4, meshes[0].cy + mesh.verts[c][1] / 4) for c in corners], color)
+    outline = [[([(mesh.cx + mesh.verts[c][0] / mesh.per_metre, mesh.cy + mesh.verts[c][1] / mesh.per_metre) for c in corners], color)
                 for corners, color, _ in mesh.faces + mesh.decals if not color & FACE_SKIRT and len(corners) > 2]
                for mesh in meshes[:1]][0]
     return (head + b"".join(h for h, _ in packed), b"".join(b for _, b in packed),
@@ -399,9 +447,10 @@ def picture(path, polygons, x0, y0, metres, pixels):
 
 
 def main():
-    global region, field
+    global region
     args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    args.add_argument("icao")
+    args.add_argument("icao", help="in the middle, where the flight starts")
+    args.add_argument("--also", nargs="*", default=[], help="other airports to build; each must lie in one tile")
     args.add_argument("--cache", type=Path, default=ROOT / "cache")
     args.add_argument("--tiles", type=int, default=13, help="across; odd, so the airport is mid-tile")
     args.add_argument("--out", type=Path, required=True, help="the pack; pictures and credits go beside it")
@@ -410,55 +459,38 @@ def main():
         raise SystemExit("--tiles must be odd")
 
     airport = read_airport(args.cache / "apt.dat.gz", args.icao)
-    with open(args.cache / "runways.csv", encoding="utf-8") as f:
-        now = [r for r in csv.DictReader(f) if r["airport_ident"] == args.icao and r["closed"] == "0"]
     main_ends = max(airport.runways, key=lambda r: math.dist(r[2][0][1:3], r[2][1][1:3]))[2]
     lat, lon = (sum(e[i] for e in main_ends) / 2 for i in (1, 2))
     crs = pyproj.CRS(f"+proj=tmerc +lat_0={lat} +lon_0={lon} +k=1 +x_0=0 +y_0=0 +ellps=WGS84")
     project = pyproj.Transformer.from_crs("EPSG:4326", crs, always_xy=True).transform
-    surveyed = [(e, r, project(float(r[f"{e}_longitude_deg"]), float(r[f"{e}_latitude_deg"])),
-                 float(r[f"{e}_elevation_ft"]) * 0.3048) for r in now for e in ("le", "he")]
-    buildings, tower = read_buildings(args.cache / f"{args.icao}.osm.json", project)
-    field = Field(airport, project, [(p, z) for _, _, p, z in surveyed], buildings)
-
-    print(f"{args.icao}: centre {lat:.5f}, {lon:.5f}")
-    geod = pyproj.Geod(ellps="WGS84")
-    names, bad = {}, 0
-    for (_, two), (_, _, raw) in zip(field.runways, sorted(airport.runways, key=lambda r: -math.dist(r[2][0][1:3], r[2][1][1:3]))):
-        for (old, at, shift), (_, other, _) in zip(two, two[::-1]):
-            e, r, p, z = min(surveyed, key=lambda s: math.dist(s[2], at))
-            # OurAirports has some ends where the tarmac starts, some at a displaced threshold
-            threshold = at + (other - at) * shift / math.dist(at, other)
-            off, what = min((math.dist(p, at), "end"), (math.dist(p, threshold), f"threshold ({shift:.0f} m in)"))
-            dz = abs(float(field.z(*p)) - z)
-            names[old] = r[f"{e}_ident"]
-            print(f"  runway {old} is now {names[old]}: {off:.0f} m between FlightGear's {what} and OurAirports, "
-                  f"height {field.z(*p):.1f} m, surveyed {z:.1f} m")
-            bad += off > 25 or dz > 2
-        real = geod.inv(raw[0][2], raw[0][1], raw[1][2], raw[1][1])[2]
-        ours = math.dist(two[0][1], two[1][1])
-        listed = float(r["length_ft"]) * 0.3048
-        print(f"    length {ours:.1f} m here, {real:.1f} m on the globe, {listed:.0f} m in OurAirports")
-        bad += abs(ours - real) > 1 or abs(ours - listed) > 100
-    if bad:
-        raise SystemExit("the runways do not agree with the source data")
+    print(f"centre {lat:.5f}, {lon:.5f}")
+    aip, ifp = (max(args.cache.glob(f"{kind}-*.zip")) for kind in ("aip", "ifp"))        # the latest
+    fields.extend(read_field(args.cache, aip, icao, project) for icao in [args.icao, *args.also])
+    field = fields[0]
+    names = field.names
 
     region = Region(crs, args.tiles, args.cache)
-    at = np.array([p for _, _, p, _ in surveyed])
-    print("  ground at the runway ends in the elevation data:",
-          ", ".join(f"{v:.1f} m" for v in region.at(region.height, at[:, 0], at[:, 1])))
+    for f in fields:
+        at = np.array(f.surveys)
+        print(f"  ground at the runway ends of {f.icao} in the elevation data:",
+              ", ".join(f"{v:.1f} m" for v in region.at(region.height, at[:, 0], at[:, 1])))
+        if not any(box.contains(f.hull) for box in region_tiles(args.tiles)):
+            raise SystemExit(f"{f.icao} does not lie in one tile")
 
     todo = [(x, y) for y in range(args.tiles) for x in range(args.tiles)]
     with ProcessPoolExecutor(mp_context=multiprocessing.get_context("fork")) as pool:
         tiles = list(pool.map(make_tile, todo, chunksize=4))
 
-    extras = [pack_object(*o) for o in airport_objects(airport, field, names, buildings, tower, project)]
+    extras = [pack_object(*o) for f in fields for o in f.objects]
 
-    stations = read_stations(args.cache / "nav.dat.gz", args.icao, project, {**names, "lat": lat, "lon": lon}, BEACONS)
-    fields = read_airfields(args.cache / "apt.dat.gz", project, (lat, lon), BEACONS)
-    print("  radio:", ", ".join(f"{i} {r}".strip() for i, r, _, _ in stations))
     lonlat = pyproj.Transformer.from_crs(crs, "EPSG:4326", always_xy=True).transform
-    approaches = read_approaches(args.cache, project, lonlat, [s for _, _, _, s in stations])
+    ground = Ground(args.cache, lonlat)
+    stations = read_stations(aip, project, ground, BEACONS)
+    print("  radio:", ", ".join(f"{s['ident']} {s['runway']}".strip() + f" {s['frequency']} {s['miles']} NM" for _, _, _, s in stations))
+    places = read_airfields(args.cache / "apt.dat.gz", aip, project, (lat, lon), BEACONS)
+    order = [a[:4].rstrip(b"\0").decode() for a in places[0]]
+    flown = procedures.pack(read_approaches((aip, ifp), project, ground, [s for _, _, _, s in stations])
+                            + procedures.read_procedures(aip, ifp, project, order), order)
 
     width, ends = field.runways[0]
     first, other = sorted(ends, key=lambda e: names[e[0]])
@@ -467,7 +499,7 @@ def main():
     heading = round(math.atan2(d[0], d[1]) / (2 * math.pi) * 65536) & 0xffff
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "wb") as out:
-        out.write(struct.pack(">4s2i", b"AFSW", 5, len(tiles) + len(extras)))
+        out.write(struct.pack(">4s2i", b"AFSW", 8, len(tiles) + len(extras)))
         out.write(struct.pack(">4i", *(round(v * 256) for v in (*start, field.z(*start) + 2)), heading))
         out.write(struct.pack(f">{LODS}i", *(r * 256 for r in RANGE)))
         for head, _, _, _ in tiles + extras:
@@ -477,20 +509,28 @@ def main():
         out.write(struct.pack(">i", len(stations)))
         for _, _, record, _ in stations:
             out.write(record)
-        out.write(struct.pack(">3i", *(len(f) for f in fields)) + b"".join(b"".join(f) for f in fields))
+        out.write(struct.pack(">3i", *(len(p) for p in places)) + b"".join(b"".join(p) for p in places))
         cells = region.moving_map()
         out.write(struct.pack(">2i", len(cells), MAP_CELL) + cells.tobytes())
-        out.write(struct.pack(">i", len(approaches)) + b"".join(approaches))
+        out.write(flown)
+        out.write(struct.pack(">i", sum(len(f.holds) for f in fields)))
+        for f in fields:
+            for h in f.holds:
+                x, y = h.stand
+                out.write(struct.pack(">5i", *(round(v * 256) for v in (x, y, f.z(x, y))), h.heading, h.course))
+        out.write(pack_routes(ROOT / f"data/{args.icao}-routes.json", project))
     counts = np.array([t[2] for t in tiles])
     for l in range(LODS):
         print(f"  level {l}: {counts[:, l, 1].mean():.0f} faces a tile, at most {counts[:, l, 1].max()}; "
               f"{counts[:, l, 0].mean():.0f} vertices")
     most = [sum(t[2][l][1] for t in extras) for l in range(LODS)]
-    print(f"  airport: {len(extras)} objects more, with {most} faces and lights by level")
+    print(f"  airports: {len(extras)} objects more, with {most} faces and lights by level")
     print(f"  {args.out}: {args.out.stat().st_size / 1e6:.1f} MB, start {names[first[0]]}, heading {heading * 360 / 65536:.1f}")
     polygons = [p for t in tiles + extras for p in t[3]]
     picture(args.out.with_suffix(".map.png"), polygons, -region.half, -region.half, region.half * 2, 1300)
-    picture(args.out.with_suffix(".airport.png"), polygons, -2500, -2500, 5000, 1300)
+    for f in fields:
+        x, y = f.hull.centroid.coords[0]
+        picture(args.out.with_suffix(f".{f.icao.lower()}.png"), polygons, x - 2500, y - 2500, 5000, 1300)
     args.out.with_suffix(".credits.txt").write_text(CREDITS)
 
 
@@ -503,17 +543,23 @@ Read from https://registry.opendata.aws/copernicus-dem
 ESA WorldCover 2021 (CC BY 4.0): (c) ESA WorldCover project 2021 / Contains modified Copernicus
 Sentinel data (2021) processed by ESA WorldCover consortium. doi:10.5281/zenodo.7254221
 
-Airport layout, radio beacons and waypoints: FlightGear's apt.dat, nav.dat and fix.dat, (c) 2013
-Robin A. Peel and the FlightGear team, GPL v2 or later.
+Radio beacons, frequencies, runway names, thresholds and elevations, waypoints, and the departures,
+arrivals and GPS approaches: (c) NATS, from the UK AIP digital data sets, simplified and changed.
+The set with the procedures is published for evaluation. NATS does not endorse this scenery.
+https://nats-uk.ead-it.com
 
-The instrument approaches were worked out from those and the elevation. They are not the published
+Airport layout, and the airports that are not in those: FlightGear's apt.dat, (c) 2013 Robin A.
+Peel and the FlightGear team, GPL v2 or later.
+
+The ILS approaches were worked out from the beacons and the elevation. They are not the published
 ones.
 
-Buildings: (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright. They are
+Buildings and holding points: (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright. They are
 available under the Open Database License (ODbL) 1.0, and so is their simplified form in this pack.
 Few have a height there: most heights are guesses from the size of the building.
 
-Runway names and elevations: OurAirports (public domain), https://ourairports.com/data/
+The routes of other aircraft: flight recordings by adsb.lol and its contributors, https://adsb.lol.
+They are available under the Open Database License (ODbL) 1.0, and so are the routes in this pack.
 
 The data has been simplified and changed. It is not for real navigation.
 """

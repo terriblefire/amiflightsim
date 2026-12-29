@@ -21,10 +21,12 @@ typedef struct {
 } render_stats;
 
 extern render_stats r_stats;
+extern uint32_t r_time;                 /* milliseconds, for the lights that flash */
 
 /* transform.c */
 typedef struct { int16_t m[3][3]; } matrix_t;   /* Q14 rows: right, up, forward */
 void camera_matrix(matrix_t *out, const camera_t *cam);
+void turned_matrix(matrix_t *out, const matrix_t *view, const camera_t *at);    /* for the points of a mover */
 
 /* clip.c: distances to the view planes, and clipping to them */
 #define CLIP_PLANES 5
@@ -40,10 +42,11 @@ int fill_poly(uint8_t *frame, const spt *p, int n, uint8_t color);
 void draw_sky(uint8_t *frame, const matrix_t *m);
 
 /* lights.c: faces with one corner. at = the light's place in the world */
-void draw_light(uint8_t *frame, const spt *p, int32_t z, const face_t *f, const vec3 *at, const vec3 *eye);
+void draw_light(uint8_t *frame, const spt *p, int32_t z, const face_t *f, const vec3 *at, const vec3 *eye, const matrix_t *view);
 
-/* render.c. render_open sizes its buffers from the scene; 0 = out of memory. */
-int render_open(const scene_t *scene);
+/* render.c. render_open sizes its buffers from the scene and the movers, which must have
+ * their meshes by then; 0 = out of memory. */
+int render_open(const scene_t *scene, const mover_t *mover, uint32_t movers);
 void render_close(void);
 void render_prepare(const camera_t *cam);       /* transform, cull and sort */
 void render_draw(uint8_t *frame);               /* fill the 3D window */

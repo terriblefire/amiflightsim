@@ -26,7 +26,7 @@ static const rect_t radios = { 40, 4, 98, 119 }, page = { 99, 4, 280, 119 }, foo
 #define LINES  9                        /* of a list, 10 pixels each, under a heading */
 #define LINE_Y(n) (4 + 14 + (n) * 11)
 
-static const char *const page_name[GPS_PAGES] = { "NAV", "MAP", "NEAREST", "RADIO", "PROC" };
+static const char *const page_name[GPS_PAGES + 1] = { "NAV", "MAP", "NEAREST", "RADIO", "PROC", "WIND" };
 
 static void box(uint8_t *frame, int x0, int y0, int x1, int y1, uint8_t color)
 {
@@ -110,68 +110,105 @@ static void field(uint8_t *frame, int x, int y, const char *name, const char *va
 	lcd_text(frame, x, y + 9, value, 2, WHITE);
 }
 
+static void degrees(char *text, size_t size, angle_t a)
+{
+	snprintf(text, size, "%03lu", (unsigned long)a * 360 >> 16);
+}
+
+/* The height at a point: "4000 FT", with + for no lower and - for no higher, or a flight level.
+ * "" if none is given. */
+static const char *height(char *text, size_t size, const waypoint_t *w)
+{
+	const long feet = (long)gps_feet(w->pos.z);
+
+	if (!w->rule)
+		text[0] = 0;
+	else if (feet > 6000)
+		snprintf(text, size, "FL%03ld%s", (feet + 50) / 100, w->rule == ALT_ABOVE ? "+" : w->rule == ALT_BELOW ? "-" : "");
+	else
+		snprintf(text, size, "%ld%s FT", feet, w->rule == ALT_ABOVE ? "+" : w->rule == ALT_BELOW ? "-" : "");
+	return text;
+}
+
+/* "EGPK ILS 12", "EGPK TRN2L RWY 12" */
+static void title(char *text, size_t size, const procedure_t *p)
+{
+	snprintf(text, size, p->kind == PROC_DEPARTURE ? "%.4s %s RWY %.4s" : "%.4s %s", p->airport, p->name, p->runway);
+}
+
+/* What is under way, the course bar, and the six numbers: how far, the track wanted and the
+ * bearing; the speed, the track made good and the time. Our own two are there without a goal too. */
 static void draw_nav(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f, const nav_reading *nav)
 {
 	const uint8_t color = nav->kind == NAV_GPS ? MAGENTA : GREEN;
 	const int32_t speed = flight_ground_knots(f);
+	const int far = nav->kind && nav->miles10 >= 0;
 	char text[40];
 	place_t p;
 	int i;
 
 	if (!nav->kind) {
-		lcd_text(frame, PAGE_X, 30, g->use_gps ? "NO DESTINATION" : "NOTHING ON THIS FREQUENCY", 1, YELLOW);
-		if (g->use_gps)
-			lcd_text(frame, PAGE_X, 42, "PRESS D TO CHOOSE ONE", 1, WHITE);
-		return;
+		lcd_text(frame, PAGE_X, 8, g->use_gps ? "NO DESTINATION: PRESS D" : "NOTHING ON THIS FREQUENCY", 1, YELLOW);
+	} else {
+		if (nav->kind == NAV_GPS && g->leg < 0 && gps_place(s, g->target, &p) && !p.kind)
+			snprintf(text, sizeof text, "TO %.22s", s->airport[g->target].name);
+		else
+			snprintf(text, sizeof text, "%s%.7s", nav->kind == NAV_ILS ? "ILS RUNWAY " : nav->kind == NAV_VOR ? "VOR " : "TO ", nav->name);
+		lcd_text(frame, PAGE_X, 8, text, 1, color);
 	}
-	if (nav->kind == NAV_GPS && g->leg < 0 && gps_place(s, g->target, &p) && !p.kind)
-		snprintf(text, sizeof text, "TO %.22s", s->airport[g->target].name);
-	else
-		snprintf(text, sizeof text, "%s%.7s", nav->kind == NAV_ILS ? "ILS RUNWAY " : nav->kind == NAV_VOR ? "VOR " : "TO ", nav->name);
-	lcd_text(frame, PAGE_X, 8, text, 1, color);
 	/* the course bar, as on the dial */
 	for (i = -2; i <= 2; i++)
 		box(frame, 188 + i * 32, 30, 191 + i * 32, 33, WHITE);
 	box(frame, 189, 22, 190, 41, WHITE);
-	if (nav->received)
+	if (nav->kind && nav->received)
 		box(frame, 188 + nav->needle / 2, 21, 191 + nav->needle / 2, 42, color);
-	else
+	else if (nav->kind)
 		lcd_text(frame, 160, 44, "NO SIGNAL", 1, YELLOW);
-	if (g->leg >= 0) {              /* what the approach wants, below the heading */
-		const approach_t *a = &s->approach[g->proc];
+	if (nav->kind && g->leg >= 0) { /* what the procedure wants, below the heading */
+		const procedure_t *a = &s->procedure[g->proc];
 
-		if (g->leg <= APP_RUNWAY && g->vloc != a->frequency)
-			snprintf(text, sizeof text, "F6 SWAPS IN ILS %ld.%02ld", (long)a->frequency / 100, (long)a->frequency % 100);
+		const waypoint_t *w = &a->at[g->leg];
+		char high[24], knots[16] = "";
+
+		if (w->knots)
+			snprintf(knots, sizeof knots, " %ld KT", (long)w->knots);
+		if (a->frequency && gps_on_final(g, s) && g->vloc != a->frequency)
+			snprintf(text, sizeof text, "TUNE ILS %ld.%02ld", (long)a->frequency / 100, (long)a->frequency % 100);
+		else if (nav->missed && a->kind == PROC_GPS && nav->kind == NAV_GPS)
+			snprintf(text, sizeof text, "SLOPE %ld FT  GO ROUND: O", (long)nav->feet);
 		else if (nav->missed)
 			strcpy(text, "GO ROUND: O");
 		else
-			snprintf(text, sizeof text, "%s AT %ld FT", a->at[g->leg].name, (long)nav->feet);
+			snprintf(text, sizeof text, "%s%s%s%s", w->name, w->rule == ALT_AT ? " AT " : w->rule ? " " : "", height(high, sizeof high, w), knots);
 		if (nav->received)
 			lcd_text(frame, PAGE_X, 44, text, 1, YELLOW);
 	}
-	if (nav->miles10 >= 0)
-		snprintf(text, sizeof text, "%ld.%ld NM", (long)nav->miles10 / 10, (long)nav->miles10 % 10);
-	else
-		strcpy(text, "---");
-	field(frame, PAGE_X, 54, "DISTANCE", text);
-	if (nav->miles10 >= 0 && speed > 5) {
+	strcpy(text, "---");
+	if (far)
+		snprintf(text, sizeof text, "%ld.%ld", (long)nav->miles10 / 10, (long)nav->miles10 % 10);
+	field(frame, PAGE_X, 54, "DIS NM", text);
+	strcpy(text, "---");
+	if (nav->kind)
+		degrees(text, sizeof text, nav->course);
+	field(frame, PAGE_X + 62, 54, nav->kind == NAV_VOR || nav->kind == NAV_ILS ? "CRS" : "DTK", text);
+	strcpy(text, "---");
+	if (nav->kind)
+		degrees(text, sizeof text, nav->bearing);
+	field(frame, PAGE_X + 118, 54, "BRG", text);
+	snprintf(text, sizeof text, "%ld", (long)speed);
+	field(frame, PAGE_X, 86, "GS KT", text);
+	degrees(text, sizeof text, flight_track(f));
+	field(frame, PAGE_X + 62, 86, "TRK", text);
+	strcpy(text, "---");
+	if (far && speed > 5) {
 		long seconds = (long)nav->miles10 * 360 / speed;
 
 		if (seconds < 3600)
 			snprintf(text, sizeof text, "%ld:%02ld", seconds / 60, seconds % 60);
 		else
 			snprintf(text, sizeof text, "%ldH%02ld", seconds / 3600, seconds / 60 % 60);
-	} else
-		strcpy(text, "---");
-	field(frame, PAGE_X + 62, 54, "TIME", text);
-	snprintf(text, sizeof text, "%03lu", (unsigned long)nav->course * 360 >> 16);
-	field(frame, PAGE_X + 118, 54, "COURSE", text);
-	snprintf(text, sizeof text, "%03lu", (unsigned long)nav->bearing * 360 >> 16);
-	field(frame, PAGE_X, 86, "BEARING", text);
-	snprintf(text, sizeof text, "%03lu", (unsigned long)flight_track(f) * 360 >> 16);
-	field(frame, PAGE_X + 62, 86, "TRACK", text);
-	snprintf(text, sizeof text, "%ld", (long)flight_feet(f));
-	field(frame, PAGE_X + 118, 86, "ALT FT", text);
+	}
+	field(frame, PAGE_X + 118, 86, "ETE", text);
 }
 
 /* The map: the way we are going is up, and we are here. */
@@ -245,11 +282,13 @@ static void draw_map(uint8_t *frame, const gps_t *g, const scene_t *s, const fli
 		on_map(&m, s->strip[i].x1, s->strip[i].y1, &x1, &y1);
 		lcd_line(frame, &page, x, y, x1, y1, WHITE);
 	}
-	if (g->proc >= 0) {             /* the approach, and how to go round */
-		const waypoint_t *at = s->approach[g->proc].at;
+	if (g->proc >= 0) {             /* the procedure, and how to go round */
+		const procedure_t *a = &s->procedure[g->proc];
+		const waypoint_t *at = a->at;
+		const int land = a->land < 0 ? (int)a->points : (int)a->land;
 
-		for (n = g->start; n >= 0; n = gps_next(n)) {
-			const uint8_t color = n == g->leg ? MAGENTA : n > APP_RUNWAY ? KEY_NOTE : WHITE;
+		for (n = g->start; n >= 0; n = gps_next(a, n)) {
+			const uint8_t color = n == g->leg ? MAGENTA : n > land ? KEY_NOTE : WHITE;
 
 			on_map(&m, at[n].pos.x, at[n].pos.y, &x, &y);
 			if (n != g->start)
@@ -259,7 +298,7 @@ static void draw_map(uint8_t *frame, const gps_t *g, const scene_t *s, const fli
 			if (x < page.x0 + 2 || x >= page.x1 - 2 || y < page.y0 + 2 || y >= page.y1 - 2)
 				continue;
 			box(frame, (int)x - 1, (int)y - 1, (int)x + 2, (int)y + 2, color);
-			if (n != APP_RUNWAY && n != APP_HOLD)
+			if (n != land && (land == a->points || n != a->points - 1))
 				label(frame, x + 4, y - 3, at[n].name, color);
 		}
 	}
@@ -283,7 +322,7 @@ static void draw_map(uint8_t *frame, const gps_t *g, const scene_t *s, const fli
 			box(frame, (int)x - 2, (int)y, (int)x + 3, (int)y + 1, color ? color : CYAN);
 			box(frame, (int)x, (int)y - 2, (int)x + 1, (int)y + 3, color ? color : CYAN);
 		}
-		label(frame, x + 4, p.kind ? y + 2 : y - 8, text, color ? color : p.kind == NAV_VOR ? GREEN : p.kind ? YELLOW : CYAN);
+		label(frame, x + 4, p.kind || y - 8 < page.y0 ? y + 2 : y - 8, text, color ? color : p.kind == NAV_VOR ? GREEN : p.kind ? YELLOW : CYAN);
 	}
 	/* us */
 	lcd_line(frame, &page, OWN_X, OWN_Y - 4, OWN_X, OWN_Y + 4, WHITE);
@@ -366,53 +405,130 @@ static void draw_channels(uint8_t *frame, const gps_t *g, const scene_t *s, cons
 static void draw_procedures(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f)
 {
 	static const char *const from[8] = { "NORTH", "NORTH EAST", "EAST", "SOUTH EAST", "SOUTH", "SOUTH WEST", "WEST", "NORTH WEST" };
-	const approach_t *a = g->view == PROC_LIST ? NULL : &s->approach[g->view == PROC_START ? g->pick : g->proc];
-	char text[48];
+	static const char *const kinds[] = { "APPROACHES", "APPROACHES", "DEPARTURES", "ARRIVALS" };
+	const int first = g->line >= LINES ? g->line - LINES + 1 : 0;
+	const procedure_t *p;
+	char text[48], high[24], knots[16];
 	int i;
 
-	if (!a) {
-		const int first = g->line >= LINES ? g->line - LINES + 1 : 0;
-
-		lcd_text(frame, PAGE_X, 7, s->approaches ? "CHOOSE AN APPROACH" : "NO APPROACHES HERE", 1, CYAN);
-		for (i = 0; i < LINES && (uint32_t)(first + i) < s->approaches; i++) {
-			a = &s->approach[first + i];
-			snprintf(text, sizeof text, "%.4s  ILS %-4.4s  %ld.%02ld", a->airport, a->runway,
-			         (long)a->frequency / 100, (long)a->frequency % 100);
+	if (g->view == PROC_KINDS) {
+		lcd_text(frame, PAGE_X, 7, s->procedures ? "CHOOSE WHERE AND WHAT" : "NO PROCEDURES HERE", 1, CYAN);
+		for (i = 0; i < LINES && gps_group(s, first + i) < s->procedures; i++) {
+			p = &s->procedure[gps_group(s, first + i)];
+			snprintf(text, sizeof text, "%.4s %s", p->airport, kinds[p->kind]);
 			lcd_text(frame, PAGE_X, LINE_Y(i), text, 1, list_line(frame, LINE_Y(i), first + i == g->line));
 		}
 		return;
 	}
-	snprintf(text, sizeof text, "%.4s ILS %.4s%s", a->airport, a->runway, g->view == PROC_START ? "  JOIN AT" : "");
-	lcd_text(frame, PAGE_X, 7, text, 1, CYAN);
-	lcd_text(frame, PAGE_X, LINE_Y(LINES) - 5, "GENERATED, NOT A REAL CHART", 1, YELLOW);
-	if (g->view == PROC_START) {
-		for (i = 0; i <= APP_TURN; i++) {
-			const angle_t way = nav_bearing(&a->at[APP_TURN].pos, &a->at[i].pos);
+	if (g->view == PROC_LIST) {
+		const uint32_t begin = gps_group(s, g->group), end = gps_group(s, g->group + 1);
 
-			if (i == APP_TURN)
-				snprintf(text, sizeof text, "%-6s STRAIGHT IN", a->at[i].name);
+		p = &s->procedure[begin];
+		snprintf(text, sizeof text, "%.4s %s", p->airport, kinds[p->kind]);
+		lcd_text(frame, PAGE_X, 7, text, 1, CYAN);
+		for (i = 0; i < LINES && begin + (uint32_t)(first + i) < end; i++) {
+			p = &s->procedure[begin + (uint32_t)(first + i)];
+			if (p->kind == PROC_ILS)
+				snprintf(text, sizeof text, "%-9s %ld.%02ld", p->name, (long)p->frequency / 100, (long)p->frequency % 100);
+			else if (p->kind == PROC_DEPARTURE)
+				snprintf(text, sizeof text, "%-9s RWY %.4s", p->name, p->runway);
 			else
-				snprintf(text, sizeof text, "%-6s FROM %s", a->at[i].name, from[(angle_t)(way + 0x1000) >> 13]);
+				snprintf(text, sizeof text, "%-9s FROM %s", p->name, p->at[0].name);
+			if (p->kind == PROC_GPS)
+				text[strlen(p->name)] = 0;
+			lcd_text(frame, PAGE_X, LINE_Y(i), text, 1, list_line(frame, LINE_Y(i), first + i == g->line));
+		}
+		return;
+	}
+	p = &s->procedure[g->view == PROC_START ? g->pick : g->proc];
+	title(text, sizeof text, p);
+	lcd_text(frame, PAGE_X, 7, text, 1, CYAN);
+	if (g->view == PROC_START)
+		lcd_text(frame, page.x1 - 4 - LCD_W * 7, 7, "JOIN AT", 1, CYAN);
+	lcd_text(frame, PAGE_X, LINE_Y(LINES) - 5, p->kind == PROC_ILS ? "GENERATED, NOT A REAL CHART" : "NATS DATA, NOT FOR FLYING", 1, YELLOW);
+	if (g->view == PROC_START) {
+		for (i = 0; i < p->joins; i++) {
+			const angle_t way = nav_bearing(&p->at[p->turn].pos, &p->at[i].pos);
+			const angle_t on = nav_bearing(&p->at[p->turn].pos, &p->at[p->turn + 1].pos);
+
+			if (i == p->turn || labs((int16_t)(way + 0x8000 - on)) < (int32_t)DEG(20))
+				snprintf(text, sizeof text, "%-6s STRAIGHT IN", p->at[i].name);
+			else
+				snprintf(text, sizeof text, "%-6s FROM %s", p->at[i].name, from[(angle_t)(way + 0x1000) >> 13]);
 			lcd_text(frame, PAGE_X, LINE_Y(i), text, 1, list_line(frame, LINE_Y(i), i == g->line));
 		}
 		return;
 	}
-	for (i = 0; gps_plan(g, i) >= 0; i++) {
-		const int leg = gps_plan(g, i);
-		const waypoint_t *w = &a->at[leg];
+	for (i = 0; i < LINES && gps_plan(g, s, first + i) >= 0; i++) {
+		const int leg = gps_plan(g, s, first + i), y = LINE_Y(i);
+		const waypoint_t *w = &p->at[leg];
 		vec3 level = f->pos;
 		int32_t miles;
-		uint8_t ink = list_line(frame, LINE_Y(i), i == g->line);
+		uint8_t ink = list_line(frame, y, first + i == g->line);
 
 		level.z = w->pos.z;
 		miles = nav_miles10(nav_distance(&level, &w->pos));
-		if (i != g->line)
-			ink = leg == g->leg ? MAGENTA : leg > APP_RUNWAY ? KEY : ink;
-		snprintf(text, sizeof text, "%c%-6s%3ld.%ld NM %5ld FT", leg == g->leg ? '>' : ' ', w->name,
-		         (long)miles / 10, (long)miles % 10, (long)(w->pos.z / 64 * 105 / 128 + 5) / 10 * 10);
-		lcd_text(frame, PAGE_X, LINE_Y(i), text, 1, ink);
+		if (first + i != g->line)
+			ink = leg == g->leg ? MAGENTA : p->land > 0 && leg > p->land ? KEY : ink;
+		knots[0] = 0;
+		if (w->knots)
+			snprintf(knots, sizeof knots, "%ldKT", (long)w->knots);
+		snprintf(text, sizeof text, "%c%-6s%3ld.%ldNM %8s %s", leg == g->leg ? '>' : ' ', w->name,
+		         (long)miles / 10, (long)miles % 10, height(high, sizeof high, w), knots);
+		lcd_text(frame, PAGE_X, y, text, 1, ink);
 	}
-	lcd_text(frame, PAGE_X, LINE_Y(i), " CHOOSE ANOTHER", 1, list_line(frame, LINE_Y(i), i == g->line));
+	if (i < LINES)
+		lcd_text(frame, PAGE_X, LINE_Y(i), " CHOOSE ANOTHER", 1, list_line(frame, LINE_Y(i), first + i == g->line));
+}
+
+static void draw_runways(uint8_t *frame, const scene_t *s, const flight_t *f)
+{
+	const airport_t *a = gps_airport(s, &f->pos);
+	char text[48];
+	int i;
+
+	snprintf(text, sizeof text, "%.4s  WIND %03d AT %d KT", a ? a->ident : "", f->weather.at[0].from, f->weather.at[0].knots);
+	lcd_text(frame, PAGE_X, 7, text, 1, CYAN);
+	for (i = 0; a && i < a->strips * 2 && i < LINES; i++) {
+		const strip_t *r = &s->strip[a->strip + i / 2];
+		const vec3 from = { r->x0, r->y0, 0 }, to = { r->x1, r->y1, 0 };
+		const angle_t heading = i & 1 ? nav_bearing(&to, &from) : nav_bearing(&from, &to);
+		int ahead, right;
+
+		wind_on(&f->weather, heading, &ahead, &right);
+		snprintf(text, sizeof text, "%03lu  %s%3d  CROSS%3d %s", (unsigned long)heading * 360 >> 16,
+		         ahead < 0 ? "TAIL" : "HEAD", abs(ahead), abs(right), right < 0 ? "LEFT" : right ? "RIGHT" : "");
+		lcd_text(frame, PAGE_X, LINE_Y(i), text, 1, ahead < 0 ? KEY_NOTE : WHITE);
+	}
+}
+
+static void draw_wind(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f)
+{
+	const wind_t *w = &f->weather;
+	char text[48];
+	int i;
+
+	if (g->runways) {
+		draw_runways(frame, s, f);
+		return;
+	}
+	lcd_text(frame, PAGE_X, 7, "WIND       FROM     KNOTS", 1, CYAN);
+	lcd_text(frame, PAGE_X, LINE_Y(LINES) - 5, "F1F2 TURN  F3F4 SET  W RWYS", 1, YELLOW);
+	for (i = 0; i < WIND_LINES; i++) {
+		const int layer = LINE_SURFACE - i;
+
+		if (layer > 0)
+			snprintf(text, sizeof text, "%5d FT   %03d    %5d", wind_feet[layer], w->at[layer].from, w->at[layer].knots);
+		else if (!layer)
+			snprintf(text, sizeof text, "SURFACE    %03d    %5d", w->at[0].from, w->at[0].knots);
+		else if (i == LINE_GUSTS)
+			snprintf(text, sizeof text, "GUSTS                 %s", w->gusts ? "ON" : "OFF");
+		else if (i == LINE_SHEAR)
+			snprintf(text, sizeof text, w->shear ? "SHEAR AT         %5d FT" : "SHEAR AT              OFF", w->shear);
+		else
+			snprintf(text, sizeof text, w->burst ? "BURST %-12s%4d KT" : "BURST %-12s    OFF", w->hidden ? "SOMEWHERE" : "ON FINAL", w->burst);
+		lcd_text(frame, PAGE_X, LINE_Y(i), text, 1, list_line(frame, LINE_Y(i), i == g->line));
+	}
 }
 
 void gps_draw(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f, const nav_reading *nav)
@@ -426,6 +542,7 @@ void gps_draw(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *
 	case GPS_NEAREST: draw_nearest(frame, g, s, f); break;
 	case GPS_RADIO:   draw_channels(frame, g, s, f); break;
 	case GPS_PROC:    draw_procedures(frame, g, s, f); break;
+	case GPS_WIND:    draw_wind(frame, g, s, f); break;
 	}
 	draw_radios(frame, g, s, f);
 	draw_foot(frame, g);

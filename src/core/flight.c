@@ -62,7 +62,7 @@ static void wheels(flight_t *f, const controls_t *c, const ground_t *g, const ma
 	static const struct { int32_t ahead, right; } wheel[3] = {
 		{ Q14(1.2), 0 }, { Q14(-0.4), Q14(-1.3) }, { Q14(-0.4), Q14(1.3) }
 	};
-	int32_t height = ((f->pos.z - ground_height(g, f->pos.x, f->pos.y)) << 8) + f->pos_low[2];
+	int32_t height = ((f->pos.z - ground_height(g, f->pos.x, f->pos.y)) * 256) + f->pos_low[2];
 	int16_t sh = fx_sin((angle_t)(f->heading >> 16)), ch = fx_cos((angle_t)(f->heading >> 16));
 	int32_t ahead = fx_mul14(f->v[0], sh) + fx_mul14(f->v[1], ch);
 	int32_t aside = fx_mul14(f->v[0], ch) - fx_mul14(f->v[1], sh);
@@ -112,6 +112,10 @@ static void wheels(flight_t *f, const controls_t *c, const ground_t *g, const ma
 	slip = clamp(slip * 8, grip);
 	side -= slip;
 	turn[2] -= TIMES(slip, 0.469);          /* 1.2 m ahead, over the yaw inertia */
+	if (labs(ahead) < Q16(1)) {     /* standing, they hold against the wind altogether */
+		side -= clamp(fx_mul14(accel[0], ch) - fx_mul14(accel[1], sh), TIMES(load, 0.4));
+		turn[2] -= clamp(turn[2], TIMES(load, 0.2));
+	}
 	grip = TIMES(load - nose, 0.6);
 	slip = clamp((aside - TIMES(f->r, 0.4)) * 8, grip);
 	side -= slip;
@@ -126,9 +130,9 @@ static void air(flight_t *f, const matrix_t *m, int32_t accel[3], int32_t turn[3
 	int32_t p, q, r, out, up, side, ca, sa, metres = f->pos.z >> 8, before = f->airspeed;
 	int i;
 
-	for (i = 0; i < 3; i++)                 /* right, up, ahead; the air stands still */
-		body[i] = fx_mul14(f->v[0], m->m[i][0]) + fx_mul14(f->v[1], m->m[i][1])
-		        + fx_mul14(f->v[2], m->m[i][2]);
+	for (i = 0; i < 3; i++)                 /* right, up, ahead, through the air */
+		body[i] = fx_mul14(f->v[0] - f->wind[0], m->m[i][0]) + fx_mul14(f->v[1] - f->wind[1], m->m[i][1])
+		        + fx_mul14(f->v[2] - f->wind[2], m->m[i][2]);
 	speed = (int32_t)fx_isqrt((uint32_t)((body[0] >> 10) * (body[0] >> 10)
 	        + (body[1] >> 10) * (body[1] >> 10) + (body[2] >> 10) * (body[2] >> 10)));     /* 1/64 m/s */
 	/* air density over that at sea level */
@@ -219,6 +223,37 @@ static void move_controls(flight_t *f, const controls_t *c)
 	approach(&f->flaps, f->flap_lever * Q14(1) / 3, 70);
 }
 
+/* The wind here, and what airliners call the F-factor: the wind changing to come from behind,
+ * over gravity, and the air sinking, over the airspeed. */
+static void feel_wind(flight_t *f, const ground_t *g)
+{
+	int32_t was[2], change, loss;
+
+	was[0] = f->wind[0];
+	was[1] = f->wind[1];
+	wind_step(&f->weather, &f->pos, g ? ground_height(g, f->pos.x, f->pos.y) : 0, f->wind);
+	change = fx_mul14(f->wind[0] - was[0], fx_sin(f->cam.heading)) + fx_mul14(f->wind[1] - was[1], fx_cos(f->cam.heading));
+	if (f->on_ground || f->airspeed < 20 * 64) {
+		f->loss = f->shear = 0;
+		return;
+	}
+	loss = clamp(change, Q16(1)) * FLIGHT_HZ / 39 - (f->wind[2] >> 4) * 4 / (f->airspeed >> 4) * 16;
+	f->loss += (clamp(loss, Q14(1)) - f->loss) / 200;
+	f->shear = f->loss > (f->shear ? Q14(0.05) : Q14(0.1));
+}
+
+/* The turn dial. The nose swings to and fro for some seconds after every roll, which is damped away:
+ * what the bank gives at this speed comes at once, and the rest of the true rate with a lag. */
+static void feel_turn(flight_t *f, int32_t rate, int16_t sr, int16_t cr)
+{
+	int32_t banked = 0;
+
+	if (!f->on_ground && f->airspeed > 20 * 64)     /* g times the tangent, over the speed */
+		banked = sr * 16384 / (cr > Q14(0.26) ? cr : Q14(0.26)) * 2511 / f->airspeed;
+	f->skid += ((rate - banked) * 16 - f->skid) / (4 * FLIGHT_HZ);
+	f->turning = banked + f->skid / 16;
+}
+
 void flight_step(flight_t *f, const controls_t *c, const ground_t *g)
 {
 	int32_t accel[3] = { 0, 0, -GRAVITY }, turn[3] = { 0, 0, 0 };
@@ -232,6 +267,7 @@ void flight_step(flight_t *f, const controls_t *c, const ground_t *g)
 		return;
 	move_controls(f, c);
 	camera_matrix(&m, &f->cam);
+	feel_wind(f, g);
 	air(f, &m, accel, turn);
 	if (g)
 		wheels(f, c, g, &m, accel, turn);
@@ -261,6 +297,7 @@ void flight_step(flight_t *f, const controls_t *c, const ground_t *g)
 		cp = Q14(0.05);
 	lean = (fx_mul14(f->q, sr) + fx_mul14(f->r, cr)) * 1024 / (cp >> 4);
 	lean = clamp(lean, Q16(15));
+	feel_turn(f, lean, sr, cr);
 	f->heading += (uint32_t)(lean * 1669 >> 3);
 	f->pitch += (uint32_t)((fx_mul14(f->q, cr) - fx_mul14(f->r, sr)) * 1669 >> 3);
 	f->roll += (uint32_t)(clamp(f->p + fx_mul14(lean, fx_sin(f->cam.pitch)), Q16(15)) * 1669 >> 3);

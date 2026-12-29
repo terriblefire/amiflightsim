@@ -66,6 +66,7 @@ int input_knob(knob *k)
 		{ 0x54, KNOB_RADIO }, { 0x55, KNOB_SWAP }, { 0x56, KNOB_PAGE_DOWN }, { 0x57, KNOB_PAGE_UP },
 		{ 0x0b, KNOB_LESS }, { 0x0c, KNOB_MORE }, { KEY_RETURN, KNOB_ENTER }, { 0x22, KNOB_DIRECT },
 		{ 0x17, KNOB_SOURCE }, { 0x33, KNOB_COURSE }, { 0x19, KNOB_PROC }, { 0x18, KNOB_OBS },
+		{ 0x11, KNOB_WIND },
 	};
 	size_t i;
 

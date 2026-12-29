@@ -12,6 +12,7 @@
 #include "core/testscene.h"
 #include "core/world.h"
 #include "host/png.h"
+#include "core/traffic.h"
 #include "render/render.h"
 
 #define ACROSS 6
@@ -71,6 +72,7 @@ int main(int argc, char **argv)
 	int png = argc >= 3 && !strcmp(argv[1], "png");
 	int ok = 0;
 
+	traffic_open(&(traffic_t){ 0 });
 	palette_init();
 	if (argc == 4 && !strcmp(argv[1], "sheet"))
 		ok = sheet(argv[2], argv[3]);
@@ -81,7 +83,7 @@ int main(int argc, char **argv)
 
 		if (!scene)
 			fprintf(stderr, "amifs-host: %s\n", *error ? error : "no such world file");
-		else if (render_open(scene)) {
+		else if (render_open(scene, traffic_mover, TRAFFIC)) {
 			ok = png ? pictures(argv[2], views, scene) : testframes_write(argv[2], frame, views, scene);
 			render_close();
 		}

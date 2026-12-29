@@ -334,8 +334,8 @@ static void dials(uint8_t *frame, const flight_t *f, const nav_reading *nav)
 		hand(mid, (angle_t)(v * 256), 0, 19, INK, 1);           /* hundreds */
 	}
 
-	/* wings on the mark = 3 degrees a second; the ball rolls away from the push */
-	tilt = clamp((f->r + f->p / 4) / 241, -28, 28);
+	/* wings on the mark = 3 degrees a second, to the nearest step; the ball rolls away from the push */
+	tilt = clamp((f->turning + (f->turning < 0 ? -120 : 120)) / 241, -28, 28);
 	ball = clamp(-f->slip / 8192, -7, 7);
 	if ((mid = turned(frame, SLIP, tilt * 256 + ball))) {
 		wings(mid, (angle_t)(tilt * 256), INK);
@@ -361,14 +361,15 @@ void panel_update(uint8_t *frame, const flight_t *f, const nav_reading *nav, uin
 		number(frame, 98, v, 2, 0);
 	if (moved(TRIM, v = clamp(f->trim * 1000 / 16384, -999, 1000)))         /* room for 5 */
 		number(frame, 156, v, 5, 1);
-	if (moved(NOTE, v = f->crashed ? 2 : f->stalled != 0)) {
-		text(frame, 196, TEXT_Y, v == 2 ? "CRASHED  RETURN" : v ? "STALL " : "      ", 2, RED, PAPER);
+	if (moved(NOTE, v = f->crashed ? 2 : f->stalled ? 1 : f->shear ? 3 : 0)) {
+		/* letters leave gaps: what takes turns here must stay 8 pixels, or 16 and so on, apart */
+		text(frame, 200, TEXT_Y, v == 2 ? "CRASHED  RETURN" : v == 1 ? "STALL " : v ? "SHEAR " : "      ", 2, RED, PAPER);
 		if (v != 2)
-			text(frame, 244, TEXT_Y, "FPS  ", 2, LABEL, PAPER);
+			text(frame, 248, TEXT_Y, "FPS  ", 2, LABEL, PAPER);
 		shown[FPS] = INT32_MIN;
 	}
 	if (!f->crashed && moved(FPS, (int32_t)fps10))
-		number(frame, 276, clamp((int32_t)fps10, 0, 9999), 5, 1);
+		number(frame, 280, clamp((int32_t)fps10, 0, 9999), 5, 1);
 }
 
 void panel_radio(uint8_t *frame, const nav_reading *nav)

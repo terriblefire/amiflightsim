@@ -52,9 +52,14 @@ int32_t nav_miles10(int32_t metres)
 	return (metres * 5 + 463) / 926;
 }
 
+int nav_receives(const vec3 *pos, const vec3 *beacon, int32_t range)
+{
+	return receives(pos, beacon, nav_distance(pos, beacon), range);
+}
+
 static int heard(const station_t *b, const vec3 *pos)
 {
-	if (!receives(pos, &b->pos, nav_distance(pos, &b->pos), b->range))
+	if (!nav_receives(pos, &b->pos, b->range))
 		return 0;
 	/* an ILS has a beam */
 	return b->kind != NAV_ILS || labs((int16_t)(nav_bearing(pos, &b->pos) - (angle_t)b->course)) <= (int32_t)DEG(35);

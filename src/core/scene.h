@@ -26,9 +26,11 @@ typedef struct {
 
 /* A face with a single corner is a light. One way: it is only seen from in front, `decal`
  * being the heading it shines to. PAPI: four in a row that show white or red by how high
- * they are seen from, about the glide slope whose tangent (Q14) is `rise`. */
+ * they are seen from, about the glide slope whose tangent (Q14) is `rise`. Flashing: those
+ * with `rise` 0 and 1 take turns. */
 #define FACE_ONE_WAY 0x200
 #define FACE_PAPI    0x400
+#define FACE_FLASH   0x800
 
 typedef struct {
 	int32_t scale;                  /* vertices are in units of 2^-scale metres */
@@ -78,20 +80,57 @@ typedef struct {
 typedef struct { fix8 x0, y0, x1, y1; } strip_t;                /* a runway */
 typedef struct { int32_t khz; char name[12]; } channel_t;       /* to talk to */
 
-/* An instrument approach to a runway with an ILS: the points it goes through. You join at one
- * of the first three; the runway is where you must see it or go round, by the last two. */
+/* The points of an approach to a runway with an ILS: you join at one of the first three; the
+ * runway is where you must see it or go round, by the last two. */
 enum { APP_LEFT, APP_RIGHT, APP_TURN, APP_FINAL, APP_RUNWAY, APP_AWAY, APP_HOLD, APP_POINTS };
 
 typedef struct {
 	char name[8];
-	vec3 pos;                       /* z = height to be at */
+	vec3 pos;                       /* z = height for the rule */
+	int32_t rule, knots;            /* ALT_...; the most allowed, 0 = any */
+	int32_t path, course;           /* PATH_... to it, and the angle for PATH_COURSE */
+	int32_t over;                   /* turn after it, not before */
 } waypoint_t;
+
+enum { ALT_NONE, ALT_AT, ALT_ABOVE, ALT_BELOW };
+enum { PATH_TRACK, PATH_DIRECT, PATH_COURSE };  /* from the last point, from here, along its course */
+
+/* A way to an airport, down to a runway or out. It begins at one of the first `joins` points; from
+ * those before number `turn` it goes on there, and from there through all the rest. */
+enum { PROC_ILS, PROC_GPS, PROC_DEPARTURE, PROC_ARRIVAL };
 
 typedef struct {
 	char airport[4], runway[4];
+	char name[12];
+	int32_t kind;
 	int32_t frequency;              /* of its ILS, 10 kHz */
-	waypoint_t at[APP_POINTS];
-} approach_t;
+	int32_t joins, turn;
+	int32_t land;                   /* the point that is the runway, -1 = none; after it, going round */
+	int32_t first, points;
+	const waypoint_t *at;           /* its own; the file does not have this */
+} procedure_t;
+
+/* What flies where: how many of each kind came to an airport, and the routes they took to and
+ * from its runways, out of flight recordings. */
+typedef struct {
+	char airport[4], name[12];
+	int32_t look, flights;          /* look: as in aircraft.h */
+} fleet_t;
+
+typedef struct {
+	char airport[4], runway[4];
+	int32_t leaving, flights;       /* flights: that it stands for */
+	int32_t way, ways;              /* in the order they are flown */
+} route_t;
+
+typedef struct { vec3 pos; int32_t knots; } way_t;
+
+/* Where aircraft wait before a runway: standing just behind the line. */
+typedef struct {
+	vec3 pos;
+	int32_t heading;                /* along the taxiway to the runway */
+	int32_t course;                 /* of that runway, either way */
+} hold_t;
 
 typedef struct {
 	uint32_t objects;
@@ -102,8 +141,16 @@ typedef struct {
 	airport_t *airport;
 	strip_t *strip;
 	channel_t *channel;
-	uint32_t approaches;
-	approach_t *approach;
+	uint32_t procedures, waypoints; /* the procedures by airport, and then by kind */
+	procedure_t *procedure;
+	waypoint_t *waypoint;
+	int32_t hours;                  /* in which the fleets came */
+	uint32_t fleets, routes, ways;
+	fleet_t *fleet;
+	route_t *route;
+	way_t *way;
+	uint32_t holds;
+	hold_t *hold;
 	/* a square picture of the land in palette colours, its middle at 0, 0, south first */
 	int32_t map_size, map_cell;     /* cells across, metres across a cell */
 	uint8_t *map;
@@ -116,5 +163,12 @@ typedef struct {
 	angle_t pitch;                  /* nose up */
 	angle_t roll;                   /* right wing down */
 } camera_t;
+
+/* An object that moves and turns: another aircraft. */
+typedef struct {
+	int shown;
+	camera_t at;
+	object_t object;                /* its origin does not count */
+} mover_t;
 
 #endif

@@ -1,9 +1,11 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "core/aircraft.h"
 #include "core/testframes.h"
 #include "core/testscene.h"
 #include "core/world.h"
+#include "render/atcview.h"
 #include "render/gpsview.h"
 #include "render/panel.h"
 #include "render/render.h"
@@ -37,6 +39,7 @@ void testframe_draw(uint8_t *frame, const views_t *views, int n, const scene_t *
 	testframe_flight(&f, &nav, views, n, scene);
 	if (scene->map && n >= views->count - TEST_GPS) {       /* the GPS, on each of its pages */
 		gps_t g;
+		int i;
 
 		n -= views->count - TEST_GPS;
 		gps_open(&g, scene, &f.pos);
@@ -44,19 +47,52 @@ void testframe_draw(uint8_t *frame, const views_t *views, int n, const scene_t *
 		g.range = n;
 		g.line = n;
 		g.target = n;
-		if (n >= GPS_PAGES) {
-			g.proc = 0;
-			g.leg = n % APP_POINTS;
-			g.view = PROC_PLAN;
+		if (n >= TEST_GPS - 2) {
+			g.page = GPS_WIND;
+			g.runways = n & 1;
+			g.line = LINE_SHEAR;
+			wind_set(&f.weather, 0, 250, 17);
+			f.weather.shear = 400;
+		} else if (n >= GPS_PAGES) {
+			g.proc = (int)((uint32_t)n * 5 % scene->procedures);
+			g.leg = n % scene->procedure[g.proc].points;
+			g.view = n & 1 ? PROC_PLAN : PROC_LIST;
+			g.group = n % 3;
 		}
 		g.use_gps = n < GPS_PAGES;
 		g.from.x = g.from.y = g.from.z = 0;
 		gps_read(&nav, &g, scene, &f.pos, f.cam.heading);
 		gps_draw(frame, &g, scene, &f, &nav);
+		{
+			atc_t radio;            /* somebody on the air, and what can be said */
+
+			atc_open(&radio, &f);
+			for (i = 0; i < 3; i++)
+				atc_update(&radio, NULL, &g, scene, &f, 800);
+			atc_say(&radio, NULL, &g, scene, &f, n % 3);
+			for (i = 0; i < 3; i++)
+				atc_update(&radio, NULL, &g, scene, &f, 800);
+			atc_draw(frame, &radio, &g, &f, n & 1);
+		}
 		panel_background(frame);
 		panel_update(frame, &f, &nav, (uint32_t)n);
 		return;
 	}
+	{                                               /* another aircraft, near and from all sides */
+		int i;
+
+		for (i = 0; i < TRAFFIC; i++) {
+			camera_t c = f.cam;
+			const int32_t ahead = 40 + n * 7 + i * 60;
+
+			c.pos.x += fx_sin(c.heading) * ahead / 64;
+			c.pos.y += fx_cos(c.heading) * ahead / 64;
+			c.heading = (angle_t)(n * 5000 + i * 9000);
+			c.roll = (angle_t)(n * 1500);
+			traffic_pose(i, i % LOOKS, n % 6 == i ? &c : NULL);
+		}
+	}
+	r_time = (uint32_t)n * 400;
 	render_prepare(&f.cam);
 	render_draw(frame);
 	panel_background(frame);

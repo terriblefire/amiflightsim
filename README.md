@@ -5,12 +5,12 @@ to be built from real-world scenery and navigation data. GPL v2 or later, see `C
 
 So far: the flat-shaded renderer, 104 km square of real scenery round EGPK (Glasgow
 Prestwick), and a light aircraft of the Cessna 172 class to fly over it, with the six basic
-instruments. The airport has its buildings, runway markings and lights, and working PAPIs. There is no wind or engine sound yet.
+instruments. The airport has its buildings, runway markings and lights, and working PAPIs. There is no engine sound yet.
 
     make -j8             build/amifs.030 and build/amifs.060, and the Mac tools
     make fetch           download the scenery's source data to cache/ (make does it if need be)
     make -j8 test        unit tests
-    make -j2 test-amiga  Amiga frames in FS-UAE against the Mac's, byte for byte
+    make -j2 test-amiga  Amiga frames in FS-UAE against the Mac's, byte for byte, and flights at random
     make test-input      keys, played into the emulated Amiga
     make bench           relative timings of the 68030 build
     make run CPU=68030   fly it in FS-UAE
@@ -31,12 +31,37 @@ It needs `m68k-amigaos-gcc`, `vasmm68k_mot`, Python 3.11, and `~/git/aimatic` fo
 | M | the GPS and radios, on and off |
 | P | the GPS with its approaches |
 | O | on an approach: go round |
+| Space | what to say on the talking radio; then the number of it |
+| W | set the wind, and again for what it means on the runways |
 | [ / ] | turn the course of a VOR |
 | C | course straight to the VOR |
 | I | needles show the GPS or the navigation radio |
 | F6 | swap the standby frequency into use |
-| Return | back to the runway |
+| Return | back to the holding point |
 | Esc | quit |
+
+You start at the holding point of the runway in use, behind its yellow lines and flashing lights,
+without a clearance: ask the tower for one before you cross them.
+
+Air traffic control talks to you by text, on the frequency you have tuned: the tower, approach, and
+the recorded information. Other aircraft use the nearest airfield with a tower: two light ones fly
+circuits, and a jet comes and goes if there is an ILS and enough runway. The tower puts all of you in
+one order to land, tells you whom to follow and when to turn in, and holds you until the runway is
+free. The aircraft and their call signs are made up.
+
+To change frequency when told to: read it back, F6, then Space and CHECK IN, which says who and where
+you are and what you are doing. The first words at the foot of the view say what to press. With the
+tower on the ILS that call is enough to be cleared to land, or told whom you follow.
+To change your plan in the air choose CONTACT WITH REQUEST, wait for PASS YOUR MESSAGE, then press
+Space again for what can be asked: with the tower, to leave the circuit, make the next landing a full
+stop or a touch and go, get vectors for the ILS, or orbit where you are; with approach, to land by eye,
+divert to where the GPS leads, or orbit. On the ground it cancels a departure. If another aircraft is
+within a mile and 500 feet they may tell you to wait, and call you back.
+
+Approach hands you to the next airport when you leave and come nearer to it, or when you ask with
+REQUEST HANDOVER: to where the GPS leads, or else the nearest ahead that can hear you.
+
+Prestwick and Glasgow are built in full. Other airports are only on the GPS so far.
 
 The GPS works like the well-known panel units with a talking and a navigation radio. It covers the
 view while it is up, and the aircraft keeps flying. Its other keys are written beside the screen:
@@ -45,18 +70,33 @@ view while it is up, and the aircraft keeps flying. Its other keys are written b
 |---|---|
 | F1 F2 / F3 F4 | tune the standby frequency: MHz / kHz |
 | F5 | tune the other radio |
-| F7 F8 | page: course, map, nearest places, frequencies of the nearest airport, approaches |
+| F7 F8 | page: course, map, nearest places, frequencies of the nearest airport, procedures |
 | - = | map range, or the line in a list |
 | Return | the line's frequency to standby |
 | D | choose a place, and again to go straight there; on a loaded approach, straight to its point |
 
-To fly an approach press P, choose it and where to join it, with Return each time. Its ILS goes to
-standby: F6 puts it into use. The GPS then leads from point to point and says what height to be at.
-On the way in the needles go over to the ILS by themselves. If you do not see the runway, O leads round
-to the hold. Return on a point of the loaded approach flies the leg to it.
+The course page has DIS, DTK (the track you want), BRG, GS, TRK (the track you make good, with the
+wind's drift in it) and ETE. Turn until TRK is the same as DTK and you stay on the line.
 
-The approaches are generated from the ILSs, waypoints and elevation data. They are not the
-published ones: there are none of those in free data.
+To fly a departure, an arrival or an approach press P and choose the airport and kind, then which, and
+for an approach where to join it, with Return each time. An ILS goes to standby: F6 puts it into use,
+or it goes into use by itself on the way to the final fix. The GPS then leads from point to point and says what height to be at.
+On the way in the needles go over to the ILS by themselves. If you do not see the runway, O leads round
+to the hold. Return on a point of the loaded procedure flies the leg to it.
+
+A height with + is the lowest allowed there, with - the highest; FL070 is 7000 feet. KT is the most
+speed. A GPS approach has no beam: on its last leg SLOPE says how high you should be at the moment.
+Coming in, load an approach that begins where the arrival ended.
+
+The departures, arrivals and GPS approaches are the ones published by NATS, without the climb straight
+ahead that begins a departure. The ILS approaches are generated from the beacons, waypoints and
+elevation data: the published ones are only on charts.
+
+The wind is set at the surface and at four heights above it: - and = choose the line, F1 F2 turn it
+and F3 F4 set the speed. Heights not set by hand follow the surface, stronger and from further right.
+Between them it blends, unless SHEAR gives a height over the ground where the surface wind ends at
+once. BURST is a microburst of that much outflow: a mile before the runway, or somewhere near.
+SHEAR lights on the panel when the wind takes more from the aircraft than full power gives.
 
 What the needles show is also at the top of the view. On the heading dial an arrow is the course and
 a bar shows where it is: fly towards the bar. Green is the radio, magenta the GPS. The yellow bar is
@@ -70,11 +110,12 @@ To take off: hold A for full power, pull gently at 55 knots, and climb at about 
 `src/amiga/c2p8.s` is NovaCoder's chunky to planar routine from AmiQuake.
 
 The scenery is made by `tools/make_world.py` from Copernicus elevation, ESA WorldCover land cover,
-FlightGear's airport layouts, OurAirports, and OpenStreetMap's buildings (few have a height there,
-so most heights are guesses). The pack's credits file has their terms, and has to go with it.
+NATS's UK beacons, frequencies, waypoints and procedures, FlightGear's airport layouts, and
+OpenStreetMap's buildings (few have a height there, so most heights are guesses). NATS does not allow its
+data sets to be passed on as they are, so `tools/fetch.sh` downloads them. Ask NATS before giving a scenery pack to others. The pack's credits file has their terms, and has to go with it.
 
 ## Flying it from a script
 
 `tools/drive.py` (run it with `.venv/bin/python`) starts AmiFS in an emulator, hidden or with
-`--window`, on the runway or in the air. It presses keys, takes pictures of the Amiga's screen and
+`--window`, at the holding point or in the air. It presses keys, takes pictures of the Amiga's screen and
 reads height, speed and needles. Without arguments it says how.

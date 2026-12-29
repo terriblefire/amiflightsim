@@ -1,15 +1,14 @@
 """Instrument approaches, worked out from the ILSs, the named waypoints and the height of the
 ground. There are published ones for all these runways, but none in free data: these are not them."""
-import gzip
 import math
-import struct
 from functools import lru_cache
 
 import numpy as np
 import rasterio
 
-from apt import read_airport
+from aixm import first, lat_lon, read_features
 from nav import FOOT, ILS, MILE, direction
+import procedures
 
 LEG = 5 * MILE                  # from joining to the turn, and on to the final approach fix
 SIDE = 2.5 * MILE               # ground this near a leg counts
@@ -33,6 +32,14 @@ class Ground:
         with rasterio.open(path) as f:
             return f.read(1)
 
+    def height(self, lon, lat):
+        """Of the ground here; 0 where there is no data."""
+        try:
+            t = self.tile(math.floor(lat), math.floor(lon))
+        except SystemExit:
+            return 0.0
+        return float(t[int((math.ceil(lat) - lat) * t.shape[0]), int((lon - math.floor(lon)) * t.shape[1])])
+
     def highest(self, a, b, side=SIDE):
         a, b = np.array(a[:2]), np.array(b[:2])
         d = direction(a, b)
@@ -54,24 +61,17 @@ def _hundreds(metres, up):
     return (math.ceil if up else math.floor)(round(metres / FOOT / 100, 3)) * 100 * FOOT
 
 
-def read_approaches(cache, project, lonlat, stations):
-    """One for each ILS, packed: the points are in the order of the enum in src/core/scene.h."""
-    ground = Ground(cache, lonlat)
+def read_approaches(sources, project, ground, stations):
+    """One for each ILS: the points are in the order of the enum in src/core/scene.h. sources: data
+    sets with named points."""
     ils = [s for s in stations if s["kind"] == ILS and s["slope"]]
     beacons = [s for s in stations if s["kind"] != ILS]
-    with gzip.open(cache / "fix.dat.gz", "rt", encoding="latin-1") as lines:
-        rows = [f for f in map(str.split, lines) if len(f) == 3 and f[0][-1].isdigit() and f[2] != "99"]
-    lat, lon = (np.array([float(f[i]) for f in rows]) for i in (0, 1))
-    clat, clon = (sum(v) / len(ils) for v in zip(*(lonlat(*s["at"][:2])[::-1] for s in ils)))
-    near = np.flatnonzero((abs(lat - clat) < 1.5) & (abs(lon - clon) < 2.5))
-    fixes = [(rows[i][2], np.array(project(lon[i], lat[i]))) for i in near]
+    fixes = [(first(f, "designator"), np.array(project(*at[::-1]))) for path in sources
+             for f in read_features(path)["DesignatedPoint"].values()
+             if (at := lat_lon(f, "location")) and first(f, "designator", default="")[-1:].isalnum()]
     out = []
     for s in ils:
-        ends = next(r[2] for r in read_airport(cache / "apt.dat.gz", s["airport"]).runways
-                    if s["old"] in (r[2][0][0], r[2][1][0]))
-        end, other = sorted(ends, key=lambda e: e[0] != s["old"])
-        a, b = (np.array(project(e[2], e[1])) for e in (end, other))
-        threshold = a + direction(a, b) * end[3]
+        threshold = np.array(s["threshold"][:2])
         c = math.radians(s["course"])
         inward, right = np.array([math.sin(c), math.cos(c)]), np.array([math.cos(c), -math.sin(c)])
         localizer = np.array(s["at"][:2])
@@ -100,7 +100,7 @@ def read_approaches(cache, project, lonlat, stations):
         turn = on_line(float(np.dot(threshold - final, inward)) + LEG)
         sides = [turn - right * LEG, turn + right * LEG]
         join = [_hundreds(max(JOIN, level, ground.highest(p, turn) + CLEAR), True) for p in sides]
-        out_to = threshold + inward * (math.dist(a, b) + 3 * MILE)
+        out_to = threshold + inward * (s["length"] + 3 * MILE)
         hold = min(beacons, key=lambda h: math.dist(h["at"][:2], threshold))
         away = _hundreds(max(JOIN, ground.highest(threshold, out_to) + CLEAR,
                              ground.highest(out_to, hold["at"]) + CLEAR), True)
@@ -116,6 +116,8 @@ def read_approaches(cache, project, lonlat, stations):
               + f" ft; final fix {np.dot(threshold - final, inward) / MILE:.1f} miles out, slope clears by {margin / FOOT:.0f} ft")
         if margin < 100 * FOOT:
             raise SystemExit("the glide slope is too near the ground")
-        out.append(struct.pack(">4s4si", s["airport"].encode(), r.encode(), s["frequency"]) + b"".join(
-            struct.pack(">8s3i", n.encode()[:7], *(round(v * 256) for v in (*p, z))) for n, p, z in points))
+        out.append(procedures.procedure(
+            s["airport"], r, "ILS " + r, procedures.ILS, frequency=s["frequency"], joins=3, turn=2, land=4,
+            # only the turn is flown round before its point
+            points=[procedures.waypoint(n, p, z, procedures.AT, over=i > 2) for i, (n, p, z) in enumerate(points)]))
     return out

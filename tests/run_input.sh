@@ -29,11 +29,12 @@ fly mouse 'h == 0 && s == 0 && /on the ground/' "mouse:20,-10 wait:5 mouse:20,-1
 # trimmed nose up it leaves the runway by itself
 fly trim-up 's > 50 && z > 60 && /flying/' "down:20 down:24 wait:50 up:24 wait:1400 up:20" & d=$!
 # the GPS over the real scenery. 37: M, 54: F5, 51: F2, 53: F4, 55: F6, 1b: ]
-# talk on 121.125 + 1.025 MHz, then the standby VOR into use and its course turned
+# talk on 121.130 + 1.005 MHz, then the standby VOR into use and its course turned
 tap() { for k; do printf 'down:%s up:%s wait:10 ' "$k" "$k"; done; }
-cp_world=1 fly radio '/com 122150 vloc 11750 needles 2 TRN course [1-9]/' "$(tap 37 54 51 53 55 54 55)down:1b wait:100 up:1b wait:10 $(tap 37)" & e=$!
-# 19: P, 0c: =, 44: Return: load the third approach, joining from the left, and its ILS
-cp_world=1 fly approach '/vloc 11010 needles 4 IL23/' "$(tap 19 0c 0c 44 44 55 37)" & f=$!
+cp_world=1 fly radio '/com 122135 vloc 11750 needles 2 TRN course [1-9]/' "$(tap 37 54 51 53 55 54 55)down:1b wait:100 up:1b wait:10 $(tap 37)" & e=$!
+# 19: P, 0c: =, 44: Return: the fourth group is Glasgow's approaches: load the second,
+# joining from the left, and its ILS
+cp_world=1 fly approach '/vloc 11010 needles 4 IL23/' "$(tap 19 0c 0c 0c 44 0c 44 44 55 37)" & f=$!
 bad=0
 for p in $a $b $c $d $e $f; do wait "$p" || bad=1; done
 [ $bad = 0 ] && echo "keys: passed (and the mouse does nothing)"

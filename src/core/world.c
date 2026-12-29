@@ -7,16 +7,19 @@
  *   long     radio beacons, and then each: a station_t
  *   long     airports, runways, radio channels, and then all of each: airport_t and so on
  *   long     map cells across, metres to a cell, and then the map, a byte a cell
- *   long     approaches, and then each: an approach_t
+ *   long     procedures, points, and then all of each: procedure_t without its last, waypoint_t
+ *   long     holding points, and then each: a hold_t
+ *   long     hours, fleets, routes, points, and then all of each: fleet_t and so on
  */
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "core/aircraft.h"
 #include "core/world.h"
 
 #define MAGIC   0x41465357L
-#define VERSION 5
+#define VERSION 8
 
 static scene_t scene;
 static camera_t start;
@@ -157,27 +160,93 @@ static int get_map(FILE *in)
 	return scene.map != NULL;
 }
 
-static int get_approaches(FILE *in)
+static int get_procedures(FILE *in)
+{
+	const size_t head = offsetof(procedure_t, at), text = offsetof(procedure_t, kind);
+	int32_t n[2];
+	uint32_t i;
+
+	if (!get_longs(in, n, 2) || n[0] < 0 || n[1] < 0)
+		return 0;
+	scene.procedure = calloc((size_t)n[0] + 1, sizeof *scene.procedure);
+	if (!scene.procedure)
+		return 0;
+	for (i = 0; i < (uint32_t)n[0]; i++) {
+		procedure_t *p = &scene.procedure[i];
+
+		if (fread(p, text, 1, in) != 1 || !get_longs(in, &p->kind, (head - text) / 4))
+			return 0;
+		p->name[11] = 0;
+		if (p->kind < PROC_ILS || p->kind > PROC_ARRIVAL || p->points < 1 || !within(p->first, p->points, (uint32_t)n[1])
+		    || p->turn < 0 || p->turn >= p->points || p->joins < 1 || p->joins > p->turn + 1
+		    || p->land >= p->points - 1 || (p->land >= 0 ? p->land <= p->turn : p->kind <= PROC_GPS)
+		    || (p->kind == PROC_ILS && p->points != APP_POINTS))
+			return 0;
+	}
+	scene.waypoint = get_array(in, sizeof *scene.waypoint, (size_t)n[1]);
+	if (!scene.waypoint)
+		return 0;
+	scene.procedures = (uint32_t)n[0];
+	scene.waypoints = (uint32_t)n[1];
+	for (i = 0; i < scene.waypoints; i++) {
+		swap32(&scene.waypoint[i].pos, (sizeof(waypoint_t) - offsetof(waypoint_t, pos)) / 4);
+		scene.waypoint[i].name[7] = 0;
+	}
+	for (i = 0; i < scene.procedures; i++)
+		scene.procedure[i].at = &scene.waypoint[scene.procedure[i].first];
+	return 1;
+}
+
+static int get_holds(FILE *in)
 {
 	int32_t n;
-	uint32_t i;
-	int k;
 
 	if (!get_longs(in, &n, 1) || n < 0)
 		return 0;
-	scene.approach = get_array(in, sizeof *scene.approach, (size_t)n);
-	if (!scene.approach)
+	scene.hold = get_array(in, sizeof *scene.hold, (size_t)n);
+	if (!scene.hold)
 		return 0;
-	scene.approaches = (uint32_t)n;
-	for (i = 0; i < scene.approaches; i++) {
-		approach_t *a = &scene.approach[i];
+	scene.holds = (uint32_t)n;
+	swap32(scene.hold, scene.holds * (sizeof *scene.hold / 4));
+	return 1;
+}
 
-		swap32(&a->frequency, 1);
-		for (k = 0; k < APP_POINTS; k++) {
-			swap32(&a->at[k].pos, 3);
-			a->at[k].name[7] = 0;
-		}
+static int get_routes(FILE *in)
+{
+	int32_t n[4];
+	uint32_t i;
+
+	if (!get_longs(in, n, 4) || n[0] < 1 || n[1] < 0 || n[2] < 0 || n[3] < 0)
+		return 0;
+	scene.fleet = get_array(in, sizeof *scene.fleet, (size_t)n[1]);
+	scene.route = get_array(in, sizeof *scene.route, (size_t)n[2]);
+	scene.way = get_array(in, sizeof *scene.way, (size_t)n[3]);
+	if (!scene.fleet || !scene.route || !scene.way)
+		return 0;
+	scene.hours = n[0];
+	scene.fleets = (uint32_t)n[1];
+	scene.routes = (uint32_t)n[2];
+	scene.ways = (uint32_t)n[3];
+	for (i = 0; i < scene.fleets; i++) {
+		fleet_t *f = &scene.fleet[i];
+
+		swap32(&f->look, 2);
+		f->name[11] = 0;
+		if (f->look < 0 || f->look >= LOOKS || f->flights < 1 || f->flights > 0xffff)
+			return 0;
 	}
+	for (i = 0; i < scene.routes; i++) {
+		route_t *t = &scene.route[i];
+
+		swap32(&t->leaving, 4);
+		t->runway[3] = 0;
+		if (t->flights < 1 || t->flights > 0xffff || t->ways < 2 || !within(t->way, t->ways, scene.ways))
+			return 0;
+	}
+	swap32(scene.way, scene.ways * 4);
+	for (i = 0; i < scene.ways; i++)
+		if (scene.way[i].knots < 50 || scene.way[i].knots > 1000)
+			return 0;
 	return 1;
 }
 
@@ -239,7 +308,7 @@ const scene_t *world_open(const char *path, const char **error)
 	for (i = 0; ok && i < scene.objects; i++)
 		for (l = 0; ok && l < LODS; l++)
 			ok = get_mesh(in, &scene.object[i].lod[l]);
-	ok = ok && get_stations(in) && get_map(in) && get_approaches(in);
+	ok = ok && get_stations(in) && get_map(in) && get_procedures(in) && get_holds(in) && get_routes(in);
 	fclose(in);
 	if (ok) {
 		*error = NULL;
@@ -266,15 +335,27 @@ void world_close(void)
 	free(scene.strip);
 	free(scene.channel);
 	free(scene.map);
-	free(scene.approach);
+	free(scene.procedure);
+	free(scene.waypoint);
+	free(scene.fleet);
+	free(scene.route);
+	free(scene.way);
+	free(scene.hold);
 	scene.object = NULL;
 	scene.station = NULL;
 	scene.airport = NULL;
 	scene.strip = NULL;
 	scene.channel = NULL;
 	scene.map = NULL;
-	scene.approach = NULL;
-	scene.approaches = 0;
+	scene.procedure = NULL;
+	scene.waypoint = NULL;
+	scene.fleet = NULL;
+	scene.route = NULL;
+	scene.way = NULL;
+	scene.hold = NULL;
+	scene.holds = 0;
+	scene.fleets = scene.routes = scene.ways = 0;
+	scene.procedures = scene.waypoints = 0;
 	scene.objects = scene.stations = scene.airports = scene.strips = scene.channels = 0;
 	scene.map_size = 0;
 }

@@ -26,6 +26,7 @@ typedef struct {
 int32_t nav_distance(const vec3 *a, const vec3 *b);     /* metres, along the slope */
 angle_t nav_bearing(const vec3 *from, const vec3 *to);
 int32_t nav_miles10(int32_t metres);
+int nav_receives(const vec3 *pos, const vec3 *beacon, int32_t range);  /* near enough, and over the horizon */
 
 /* The beacon heard on a VHF frequency (10 kHz), NULL if none. The ILSs of both ends of a
  * runway may share one: it is then the one being flown towards. */

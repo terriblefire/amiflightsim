@@ -7,9 +7,9 @@ import numpy as np
 import shapely
 
 ROOT = Path(__file__).parent.parent
-SCALE = 2                       # vertices in quarter metres
+SCALE, FINE = 2, 5             # vertices in quarter metres, and in 32nds for thin lines
 LODS = 4
-FACE_SKIRT, FACE_ONE_WAY, FACE_PAPI = 0x100, 0x200, 0x400       # scene.h
+FACE_SKIRT, FACE_ONE_WAY, FACE_PAPI, FACE_FLASH = 0x100, 0x200, 0x400, 0x800       # scene.h
 
 
 def read_palette():
@@ -36,13 +36,13 @@ def quarter(v):
 
 
 class Mesh:
-    def __init__(self, cx, cy):
-        self.cx, self.cy = cx, cy
+    def __init__(self, cx, cy, scale=SCALE):
+        self.cx, self.cy, self.scale, self.per_metre = cx, cy, scale, 1 << scale
         self.verts, self.lookup = [], {}
         self.faces, self.decals = [], []        # (corners, colour, has decals); for a light, (heading, rise) last
 
     def vert(self, x, y, z):
-        v = (round((x - self.cx) * 4), round((y - self.cy) * 4), round(z * 4))
+        v = tuple(round(c * self.per_metre) for c in (x - self.cx, y - self.cy, z))
         if v not in self.lookup:
             self.lookup[v] = len(self.verts)
             self.verts.append(v)
@@ -57,7 +57,7 @@ class Mesh:
                 more = (len(self.faces), len(self.decals), 0) if host else (0, 0, 0)
             records.append(struct.pack(">IHHIHH", len(index), len(corners), color, *more))
             index += corners
-        head = struct.pack(">5i", SCALE, len(self.verts), len(self.faces), len(self.decals), len(index))
+        head = struct.pack(">5i", self.scale, len(self.verts), len(self.faces), len(self.decals), len(index))
         body = (np.array(self.verts, ">i2").tobytes() + b"".join(records) + np.array(index, ">u2").tobytes())
         return head, body
 

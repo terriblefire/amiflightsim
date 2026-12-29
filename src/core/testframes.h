@@ -14,7 +14,7 @@ typedef struct {
 extern const views_t test_views, world_views;   /* of the test scene, of a scenery pack */
 
 /* A flight off the runway with set moves of the controls, a state for every second. */
-#define TEST_GPS 10                      /* the last so many views of a scenery pack */
+#define TEST_GPS 12                      /* the last so many views of a scenery pack */
 
 #define TRACE_SECONDS 120
 #define TRACE_VALUES  10

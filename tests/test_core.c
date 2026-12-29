@@ -9,6 +9,7 @@
 #include "core/palette.h"
 #include "core/testframes.h"
 #include "core/testscene.h"
+#include "core/atc.h"
 #include "core/gps.h"
 #include "core/world.h"
 #include "render/panel.h"
@@ -150,7 +151,8 @@ static void check_frames(const scene_t *scene, const views_t *views)
 	static uint8_t mem[2][GUARD + SCREEN_W * SCREEN_H + GUARD];
 	int n, i;
 
-	CHECK(scene && render_open(scene), "no memory for the scene");
+	traffic_open(&(traffic_t){ 0 });        /* it makes room for the aircraft */
+	CHECK(scene && render_open(scene, traffic_mover, TRAFFIC), "no memory for the scene");
 	for (n = 0; n < views->count; n++) {
 		int unwritten = 0, spilled = 0;
 
@@ -191,7 +193,7 @@ static void test_papi(void)
 	o.lod[0].vert = &v;
 	o.lod[0].face = &f;
 	o.lod[0].index = &index;
-	CHECK(render_open(&s), "no memory");
+	CHECK(render_open(&s, NULL, 0), "no memory");
 	for (n = 0; n < 6; n++) {
 		camera_t cam = { { 0, -FIX8(2000), FIX8(105) }, 0, 0, 0 };
 		int reds = 0, whites = 0;
@@ -213,6 +215,30 @@ static void test_papi(void)
 			      from[n].hundredths, reds, whites);
 		else
 			CHECK(!reds && !whites, "PAPI seen from behind");
+	}
+	/* the row leans as the ground does when we bank, and only then */
+	for (n = -2; n <= 2; n++) {
+		camera_t cam = { { 0, -FIX8(600), FIX8(60) }, 0, 0, DEG(n * 20) };
+		int x0 = SCREEN_W, x1 = 0, y0 = 0, y1 = 0;
+		double lean;
+
+		render_prepare(&cam);
+		render_draw(frame);
+		for (i = 0; i < SCREEN_W * VIEW_H; i++)
+			if (frame[i] == COLOR(RAMP_GREY, 15)) {
+				const int x = i % SCREEN_W, y = i / SCREEN_W;
+
+				if (x < x0) {
+					x0 = x;
+					y0 = y;
+				}
+				if (x > x1) {
+					x1 = x;
+					y1 = y;
+				}
+			}
+		lean = atan2(y0 - y1, x1 - x0 - 1) * 180 / M_PI;
+		CHECK(x1 > x0 && fabs(lean - n * 20) < 9, "banked %d degrees, the PAPI leans %.0f", n * 20, lean);
 	}
 	render_close();
 }
@@ -401,7 +427,7 @@ static double within(double v, double limit)
 
 static void by_needles(pilot_t *p, flight_t *f, const nav_reading *r)
 {
-	const controls_t none = { 0 };
+	static const controls_t none = { 0 };
 	const double needle = r->needle / 128.0, knots = f->airspeed / 64.0 * 1.944;
 	double want, e;
 
@@ -411,7 +437,8 @@ static void by_needles(pilot_t *p, flight_t *f, const nav_reading *r)
 		want = 30 * needle + p->turn;
 	} else
 		want = within(120 * needle, 45);
-	want -= (int16_t)(f->cam.heading - r->course) / 182.04;
+	/* the GPS shows the track, which allows for the wind */
+	want -= (int16_t)(flight_track(f) - r->course) / 182.04;
 	e = (within(1.2 * want, 25) - (int16_t)f->cam.roll / 182.04) * 0.03 - f->p / 65536.0 * 0.3;
 	f->aileron = (int32_t)(within(e, 1) * 16384);
 	/* pitch for the slope, or for the height the GPS gives */
@@ -477,7 +504,7 @@ static void test_nav(void)
 	static const char *const ils[2] = { "IPP", "IKK" };
 	/* from the middle of the runway: worked out from the latitudes and longitudes */
 	static const struct { const char *name; int kind; double miles, bearing; } known[] = {
-		{ "TRN", NAV_VOR, 13.4, 208.8 }, { "GOW", NAV_VOR, 22.3, 13.0 }, { "PW", NAV_NDB, 3.6, 305.2 },
+		{ "TRN", NAV_VOR, 13.4, 208.8 }, { "GOW", NAV_VOR, 22.3, 13.0 }, { "PIK", NAV_NDB, 0.6, 109.0 },
 	};
 	nav_reading r;
 	vec3 high = { 0, 0, FIX8(1000) }, low = { 0, 0, FIX8(12) };
@@ -549,7 +576,7 @@ static void test_gps(void)
 	if (!s)
 		return;
 	gps_open(&g, s, &pos);
-	CHECK(g.vloc == 11030 && g.com == 118150 && g.com_next == 121125 && g.tune_vloc,
+	CHECK(g.vloc == 11030 && g.com == 118155 && g.com_next == 121130 && g.tune_vloc,
 	      "starts with com %ld and %ld, vloc %ld", (long)g.com, (long)g.com_next, (long)g.vloc);
 
 	/* tuning by hand reaches any frequency, and changes only the standby one */
@@ -573,11 +600,14 @@ static void test_gps(void)
 	gps_read(&r, &g, s, &pos, 0);
 	CHECK(abs(r.needle) <= 1 && !r.from, "course knob: needle %d", r.needle);
 	turn(&g, KNOB_RADIO, 1, s, &pos);
+	g.com_next = 118015;
+	turn(&g, KNOB_KHZ_UP, 1, s, &pos);
+	CHECK(g.com_next == 118025, "there is no channel %ld", (long)g.com_next);
 	g.com_next = 118000;
 	turn(&g, KNOB_KHZ_DOWN, 1, s, &pos);
-	CHECK(g.com_next == 118975, "com went to %ld", (long)g.com_next);
+	CHECK(g.com_next == 118990, "com went to %ld", (long)g.com_next);
 	turn(&g, KNOB_MHZ_DOWN, 1, s, &pos);
-	CHECK(g.com_next == 136975, "com went round to %ld", (long)g.com_next);
+	CHECK(g.com_next == 136990, "com went round to %ld", (long)g.com_next);
 
 	/* the nearest places, in order, each once */
 	for (n = 0; (i = gps_nearest(s, &pos, n)) >= 0; n++) {
@@ -596,7 +626,7 @@ static void test_gps(void)
 	CHECK(a && !strncmp(a->ident, "EGPK", 4), "the airport is not Prestwick");
 	for (n = 0; gps_line(s, a, n, &l); n++)
 		ilss += l.vloc;
-	CHECK(n == 5 && ilss == 2, "%d frequencies, %d ILS", n, ilss);
+	CHECK(n == 8 && ilss == 2, "%d frequencies, %d ILS", n, ilss);
 	g.page = GPS_RADIO;
 	g.line = 0;
 	turn(&g, KNOB_MORE, 50, s, &pos);
@@ -620,13 +650,38 @@ static void test_gps(void)
 	world_close();
 }
 
-/* Load an approach with the GPS's keys and fly all of it as the GPS says: from a few miles
- * before the point where it is joined to 60 m over the runway, and then round to the hold. */
-static void fly_approach(const scene_t *s, int n, int start)
+/* Load procedure n with the GPS's keys. */
+static void load(gps_t *g, const scene_t *s, int n, int start, const vec3 *pos)
 {
-	const approach_t *a = &s->approach[n];
-	const waypoint_t *at = a->at;
-	const station_t *b = NULL;
+	const procedure_t *a = &s->procedure[n];
+	int group = 0;
+
+	while (gps_group(s, group + 1) <= (uint32_t)n)
+		group++;
+	gps_open(g, s, pos);
+	g->vloc = 11750;
+	turn(g, KNOB_PROC, 1, s, pos);
+	CHECK(g->view == PROC_KINDS, "it begins with view %d", g->view);
+	turn(g, KNOB_MORE, group, s, pos);
+	turn(g, KNOB_ENTER, 1, s, pos);
+	turn(g, KNOB_MORE, n - (int)gps_group(s, group), s, pos);
+	turn(g, KNOB_ENTER, 1, s, pos);
+	if (a->joins > 1) {
+		turn(g, KNOB_MORE, start, s, pos);
+		turn(g, KNOB_ENTER, 1, s, pos);
+	}
+	CHECK(g->proc == n && g->leg == start && g->use_gps && g->landing == (a->land > 0) && (!a->frequency || g->vloc_next == a->frequency),
+	      "%s not loaded: %d, leg %d", a->name, g->proc, g->leg);
+}
+
+/* Fly all of an approach as the GPS says: from a few miles before the point where it is joined
+ * to 60 m over the runway, and then round to the hold. */
+static void fly_approach(const scene_t *s, int n, int start, const wind_t *weather)
+{
+	const procedure_t *a = &s->procedure[n];
+	const waypoint_t *at = a->at, *runway = &at[a->land], *last = &at[a->points - 1];
+	const int ils = a->kind == PROC_ILS;
+	station_t beam = { 0 };         /* or what would be one */
 	nav_reading r;
 	pilot_t p = { 0 };
 	flight_t f;
@@ -636,27 +691,24 @@ static void fly_approach(const scene_t *s, int n, int start)
 	int step, legs = 0, was, low = 0;
 	double off, lost = 0, least = 1e9;
 	/* come from outside, a little to one side */
-	angle_t in = nav_bearing(&pos, start == APP_TURN ? &at[APP_FINAL].pos : &at[APP_TURN].pos);
+	angle_t in = nav_bearing(&pos, &at[start == a->turn ? a->turn + 1 : a->turn].pos);
 
-	for (i = 0; i < s->stations; i++)
+	for (i = 0; ils && i < s->stations; i++)
 		if (s->station[i].kind == NAV_ILS && !strncmp(s->station[i].airport, a->airport, 4) && !strncmp(s->station[i].runway, a->runway, 4))
-			b = &s->station[i];
-	CHECK(b && b->frequency == a->frequency, "no ILS for %.4s %.4s", a->airport, a->runway);
-	if (!b)
-		return;
+			beam = s->station[i];
+	CHECK(!ils || beam.frequency == a->frequency, "no ILS for %.4s %.4s", a->airport, a->runway);
+	if (!ils) {
+		beam.pos = beam.glide_pos = runway->pos;
+		beam.course = nav_bearing(&runway[-1].pos, &runway->pos);
+	}
 	pos.x -= 3000 / 64 * fx_sin((angle_t)(in + DEG(20)));
 	pos.y -= 3000 / 64 * fx_cos((angle_t)(in + DEG(20)));
 	flight_aloft(&f, &pos, in);
-	gps_open(&g, s, &pos);
-	g.vloc = 11750;
-	turn(&g, KNOB_PROC, 1, s, &pos);
-	turn(&g, KNOB_MORE, n, s, &pos);
-	turn(&g, KNOB_ENTER, 1, s, &pos);
-	turn(&g, KNOB_MORE, start, s, &pos);
-	turn(&g, KNOB_ENTER, 1, s, &pos);
-	CHECK(g.proc == n && g.leg == start && g.use_gps && g.vloc_next == a->frequency, "not loaded: %d, leg %d", g.proc, g.leg);
-	turn(&g, KNOB_SWAP, 1, s, &pos);
-	for (was = g.leg, step = 0; step < 1500 * FLIGHT_HZ && f.pos.z - b->glide_pos.z > FIX8(60) && !f.crashed; step++) {
+	f.weather = *weather;
+	load(&g, s, n, start, &pos);
+	if (ils && weather->gusts)      /* or it does that itself */
+		turn(&g, KNOB_SWAP, 1, s, &pos);
+	for (was = g.leg, step = 0; step < 1800 * FLIGHT_HZ && f.pos.z - beam.glide_pos.z > FIX8(60) && !f.crashed; step++) {
 		ground_t ground;
 
 		gps_update(&g, s, &f);
@@ -666,32 +718,101 @@ static void fly_approach(const scene_t *s, int n, int start)
 		by_needles(&p, &f, &r);
 		if (r.kind == NAV_GPS && legs)
 			lost = fmax(lost, abs(r.needle));
-		if (g.leg <= APP_FINAL && step % FLIGHT_HZ == 0) {
-			ground_find(s, f.pos.x, f.pos.y, &ground);
-			least = fmin(least, (f.pos.z - ground_height(&ground, f.pos.x, f.pos.y)) / 256.0 * 3.28);
+		if (g.leg < a->land && step % FLIGHT_HZ == 0) {
+			if (ground_find(s, f.pos.x, f.pos.y, &ground))
+				least = fmin(least, (f.pos.z - ground_height(&ground, f.pos.x, f.pos.y)) / 256.0 * 3.28);
 		}
 	}
-	off = off_line(b, &f.pos);
-	low = (f.pos.z - b->glide_pos.z) / 256;
-	CHECK(low <= 60 && g.leg == APP_RUNWAY && !g.use_gps && legs == (start == APP_TURN ? 2 : 3) && fabs(off) < 25 && r.missed,
-	      "%.4s %.4s from %s: %d m up, leg %d, %d legs, %.0f m off", a->airport, a->runway, at[start].name, low, g.leg, legs, off);
-	CHECK(lost < NAV_FULL, "%.4s %.4s from %s: the needle went to the end", a->airport, a->runway, at[start].name);
-	CHECK(least > 450, "%.4s %.4s from %s: %.0f feet over the ground", a->airport, a->runway, at[start].name, least);
+	off = off_line(&beam, &f.pos);
+	low = (f.pos.z - beam.glide_pos.z) / 256;
+	CHECK(low <= 60 && g.leg == a->land && g.use_gps == !ils && legs == a->land - (start < a->turn ? a->turn - 1 : a->turn)
+	      && fabs(off) < (ils ? 25 : 60) && r.missed && gps_on_final(&g, s),
+	      "%.4s %s from %s: %d m up, leg %d, %d legs, %.0f m off", a->airport, a->name, at[start].name, low, g.leg, legs, off);
+	CHECK(lost < NAV_FULL, "%.4s %s from %s: the needle went to the end", a->airport, a->name, at[start].name);
+	CHECK(least > 450, "%.4s %s from %s: %.0f feet over the ground", a->airport, a->name, at[start].name, least);
+	if (!ils) {                     /* on the slope at the runway, or far too low or high before it */
+		const double to_go = hypot(f.pos.x - runway->pos.x, f.pos.y - runway->pos.y) / 256 * 3.28;
+
+		CHECK(to_go < 5000, "%.4s %s: at 60 m %.0f feet before the runway", a->airport, a->name, to_go);
+	}
 	turn(&g, KNOB_OBS, 1, s, &f.pos);
-	CHECK(g.leg == APP_AWAY && g.use_gps, "going round: leg %d", g.leg);
-	for (i = 0; i < 1200 * FLIGHT_HZ && !f.crashed; i++) {
+	CHECK(g.leg == a->land + 1 && g.use_gps, "going round: leg %d", g.leg);
+	for (i = 0; i < 2400 * FLIGHT_HZ && !f.crashed; i++) {
 		vec3 level = f.pos;
 
 		gps_update(&g, s, &f);
 		gps_read(&r, &g, s, &f.pos, f.cam.heading);
 		by_needles(&p, &f, &r);
-		level.z = at[APP_HOLD].pos.z;
-		if (g.leg == APP_HOLD && nav_distance(&level, &at[APP_HOLD].pos) < 500)
+		level.z = last->pos.z;
+		if (g.leg == a->points - 1 && r.from)   /* went past: D again */
+			g.from = f.pos;
+		if (g.leg == a->points - 1 && nav_distance(&level, &last->pos) < 500)
 			break;
 	}
-	printf("  %.4s %.4s from %-5s: %4d s, %3.0f m off the centre line at %d m, needle up to %3.0f, %5.0f ft clear; round to %s in %d s at %d ft\n",
-	       a->airport, a->runway, at[start].name, step / FLIGHT_HZ, off, low, lost, least, at[APP_HOLD].name, (int)i / FLIGHT_HZ, (int)flight_feet(&f));
-	CHECK(i < 1200 * FLIGHT_HZ && !f.crashed && abs((int)flight_feet(&f) - (int)r.feet) < 200, "did not get to the hold: leg %d, %d feet", g.leg, (int)flight_feet(&f));
+	printf("  %.4s %-6s from %-5s, wind %03d/%02d: %4d s, %3.0f m off the centre line at %d m, needle up to %3.0f, %5.0f ft clear; round to %s in %d s at %d ft\n",
+	       a->airport, a->name, at[start].name, weather->at[0].from, weather->at[0].knots, step / FLIGHT_HZ, off, low, lost, least, last->name, (int)i / FLIGHT_HZ, (int)flight_feet(&f));
+	CHECK(i < 2400 * FLIGHT_HZ && !f.crashed && (!ils || abs((int)flight_feet(&f) - (int)r.feet) < 200), "did not get to the hold: leg %d, %d feet", g.leg, (int)flight_feet(&f));
+}
+
+/* Fly a departure from over its runway, or an arrival from its beginning, near every point. No
+ * higher than a light aircraft gets. */
+static void fly_route(const scene_t *s, int n)
+{
+	const procedure_t *a = &s->procedure[n];
+	nav_reading r;
+	pilot_t p = { 0 };
+	flight_t f;
+	gps_t g;
+	vec3 pos = a->at[0].pos;
+	angle_t in = nav_bearing(&pos, &a->at[1].pos);
+	double worst = 0, near = 1e9;
+	int was, step;
+
+	if (a->kind == PROC_DEPARTURE) {
+		runway_t from;
+		uint32_t i;
+		int k;
+
+		for (i = 0; strncmp(s->airport[i].ident, a->airport, 4); i++)
+			;
+		for (k = 0; k < s->airport[i].strips * 2; k++) {
+			get_runway(&from, s, &s->airport[i], &s->strip[s->airport[i].strip + k / 2], k & 1);
+			if (!strncmp(from.name, a->runway, 4))
+				break;
+		}
+		CHECK(k < s->airport[i].strips * 2, "%s leaves from no runway", a->name);
+		pos = from.at;
+		in = from.course;
+	} else {
+		pos.x -= 3000 / 64 * fx_sin(in);
+		pos.y -= 3000 / 64 * fx_cos(in);
+	}
+	pos.z = FIX8(300);
+	flight_aloft(&f, &pos, in);
+	load(&g, s, n, 0, &pos);
+	for (was = 0, step = 0; step < 9000 * FLIGHT_HZ && !f.crashed; step++) {
+		vec3 level = f.pos;
+		double d;
+
+		gps_update(&g, s, &f);
+		if (g.leg != was) {     /* turned early, but not far from it */
+			worst = fmax(worst, near);
+			near = 1e9;
+			was = g.leg;
+		}
+		gps_read(&r, &g, s, &f.pos, f.cam.heading);
+		if (r.feet > 5000)
+			r.feet = 5000;
+		by_needles(&p, &f, &r);
+		level.z = a->at[was].pos.z;
+		d = nav_distance(&level, &a->at[was].pos);
+		near = fmin(near, d);
+		if (was == a->points - 1 && (r.from || d < 100))
+			break;
+	}
+	worst = fmax(worst, near);
+	printf("  %.4s %-8s %.4s: %4d s, %2d points, at most %4.0f m from one\n", a->airport, a->name, a->runway, step / FLIGHT_HZ, (int)a->points, worst);
+	CHECK(step < 9000 * FLIGHT_HZ && !f.crashed && worst < 1000, "%s: leg %d, %.0f m from a point", a->name, was, worst);
 }
 
 static void test_approach(void)
@@ -701,30 +822,915 @@ static void test_approach(void)
 	vec3 pos = { 0, 0, FIX8(1000) };
 	gps_t g;
 	uint32_t i;
-	int start;
+	int start, k, kinds[4] = { 0 };
 
-	CHECK(s && s->approaches >= 2, "no approaches: %s", error);
+	CHECK(s && s->procedures >= 2, "no procedures: %s", error);
 	if (!s)
 		return;
-	for (i = 0; i < s->approaches; i++)
-		for (start = 0; start <= APP_TURN; start++)
-			fly_approach(s, (int)i, start);
+	for (i = 0; i < s->procedures; i++) {
+		const procedure_t *a = &s->procedure[i];
+
+		if (!strncmp(a->airport, "EGPK", 4))
+			kinds[a->kind]++;
+		if (a->land < 0) {
+			fly_route(s, (int)i);
+			continue;
+		}
+		for (start = 0; start < a->joins; start++)
+			for (k = 0; k < 3; k++) {
+				/* calm, a steady wind across the runway, and gusts from ahead and one side */
+				wind_t w = { 0 };
+
+				wind_set(&w, 0, (atoi(a->runway) * 10 + (k == 1 ? 90 : 320)) % 360, k == 1 ? 15 : k * 8);
+				w.gusts = k == 2;
+				fly_approach(s, (int)i, start, &w);
+			}
+	}
+	CHECK(kinds[PROC_ILS] == 2 && kinds[PROC_GPS] == 3 && kinds[PROC_DEPARTURE] == 7 && kinds[PROC_ARRIVAL] == 7, "Prestwick has %d, %d, %d, %d",
+	      kinds[0], kinds[1], kinds[2], kinds[3]);
+	/* the ILS is in use on final even if a new frequency to talk on has taken F6 since */
+	for (i = 0; i < s->procedures; i++)
+		if (!strncmp(s->procedure[i].airport, "EGPF", 4) && !strcmp(s->procedure[i].name, "ILS 05")) {
+			const waypoint_t *at = s->procedure[i].at;
+			nav_reading r;
+			flight_t f;
+
+			load(&g, s, (int)i, APP_LEFT, &pos);
+			g.vloc = 11030;                 /* still Prestwick's */
+			g.com_next = 118805;
+			g.tune_vloc = 0;
+			turn(&g, KNOB_SWAP, 1, s, &pos);
+			for (k = APP_LEFT; k <= APP_FINAL; k++) {
+				flight_aloft(&f, &at[k].pos, nav_bearing(&at[k == APP_LEFT ? k : k - 1].pos, &at[k == APP_LEFT ? APP_TURN : k].pos));
+				gps_update(&g, s, &f);
+				k = k == APP_LEFT ? APP_RIGHT : k;
+			}
+			gps_update(&g, s, &f);
+			gps_read(&r, &g, s, &f.pos, f.cam.heading);
+			CHECK(g.vloc == 11010 && g.vloc_next == 11030 && r.kind == NAV_ILS && r.received && r.has_glide && !strcmp(r.name, "05"),
+			      "at the final fix: vloc %ld, leg %d, kind %d, received %d", (long)g.vloc, g.leg, r.kind, r.received);
+		}
 	/* a loaded one: choosing a leg, going straight to one, leaving it for another place */
 	gps_open(&g, s, &pos);
 	turn(&g, KNOB_OBS, 1, s, &pos);
 	CHECK(g.leg < 0, "went round without an approach");
-	turn(&g, KNOB_PROC, 1, s, &pos);
-	turn(&g, KNOB_ENTER, 2, s, &pos);
+	load(&g, s, 0, 0, &pos);
 	turn(&g, KNOB_MORE, 2, s, &pos);
 	turn(&g, KNOB_ENTER, 1, s, &pos);
-	CHECK(g.leg == APP_FINAL && g.from.x == s->approach[0].at[APP_TURN].pos.x, "leg %d chosen", g.leg);
+	CHECK(g.leg == APP_FINAL && g.from.x == s->procedure[0].at[APP_TURN].pos.x, "leg %d chosen", g.leg);
 	turn(&g, KNOB_DIRECT, 1, s, &pos);
 	CHECK(g.leg == APP_FINAL && g.from.x == pos.x && g.page == GPS_PROC, "leg %d straight", g.leg);
 	turn(&g, KNOB_MORE, 50, s, &pos);
 	turn(&g, KNOB_ENTER, 1, s, &pos);
-	CHECK(g.view == PROC_LIST && g.leg == APP_FINAL, "the last line is not to choose another");
+	CHECK(g.view == PROC_KINDS && g.leg == APP_FINAL, "the last line is not to choose another");
 	turn(&g, KNOB_DIRECT, 2, s, &pos);
 	CHECK(g.leg < 0 && g.target >= 0, "still on the approach");
+	world_close();
+}
+
+/* Metres, a foot of height counting as much as three on the level. */
+static double from_other(const vec3 *p, const vec3 *q)
+{
+	const double x = (p->x - q->x) / 256.0, y = (p->y - q->y) / 256.0, z = (p->z - q->z) / 256.0 * 3;
+
+	return sqrt(x * x + y * y + z * z);
+}
+
+static double nearest_other(const traffic_t *t, const vec3 *p)
+{
+	double least = 1e9;
+	vec3 q;
+	int i;
+
+	for (i = 0; i < TRAFFIC; i++)
+		if (traffic_position(t, i, &q))
+			least = fmin(least, from_other(p, &q));
+	return least;
+}
+
+/* Hours of the others by themselves: they land, take off, and keep apart. */
+static void watch_traffic(const scene_t *s, const char *where, int from, int knots, int change, int least)
+{
+	static const char *const names[] = { "gone", "route", "join", "down", "orbit", "base", "final", "landed", "vacate", "taxi", "hold",
+		"line", "off", "up", "cross", "out" };
+	traffic_t t;
+	flight_t f;
+	vec3 p, q, over = { 0, 0, 0 };
+	int i, k, m, landings[TRAFFIC] = { 0 }, rounds = 0, legs[TRAFFIC], since[TRAFFIC] = { 0 }, longest = 0, stuck = 0, both = 0, light = 0, heavy = 0;
+	double apart = 1e9, low = 1e9;
+	char pair[32] = "";
+
+	for (i = 0; i < (int)s->airports; i++)
+		if (!strncmp(s->airport[i].ident, where, 4))
+			over = s->airport[i].pos;
+	over.x += FIX8(9000);
+	over.y -= FIX8(9000);
+	over.z += FIX8(3000);
+	flight_aloft(&f, &over, 0);
+	wind_set(&f.weather, 0, from, knots);
+	traffic_open(&t);
+	traffic_update(&t, s, &f, 20);
+	CHECK(t.airport && !strncmp(t.airport->ident, where, 4), "traffic at %.4s", t.airport ? t.airport->ident : "none");
+	for (k = 0; k < TRAFFIC; k++)
+		legs[k] = t.plane[k].leg;
+	for (i = 0; i < 3 * 3600 * 10; i++) {
+		int on = 0;
+
+		if (change && i == 3600 * 10)
+			wind_set(&f.weather, 0, from + 180, knots);
+		traffic_update(&t, s, &f, 100);
+		for (k = 0; k < TRAFFIC; k++) {
+			const plane_t *a = &t.plane[k];
+			ground_t g;
+
+			if (a->leg != legs[k]) {
+				landings[k] += a->leg == FLY_LANDED;
+				rounds += legs[k] == FLY_FINAL && a->leg == FLY_UPWIND;
+				legs[k] = a->leg;
+				since[k] = i;
+			}
+			if (i - since[k] > longest && a->leg != FLY_GONE) {
+				longest = i - since[k];
+				stuck = k * 100 + a->leg;
+			}
+			on += a->leg == FLY_LANDED || a->leg == FLY_LINE_UP || a->leg == FLY_TAKE_OFF;
+			if (!traffic_position(&t, k, &p))
+				continue;
+			if (a->leg == FLY_DOWNWIND || a->leg == FLY_CROSSWIND || a->leg == FLY_BASE || a->leg == FLY_JOIN || a->leg == FLY_ROUTE
+			    || a->leg == FLY_OUT)
+				if (ground_find(s, p.x, p.y, &g))
+					low = fmin(low, (p.z - ground_height(&g, p.x, p.y)) / 256.0);
+			for (m = 0; m < k; m++)
+				if (traffic_position(&t, m, &q) && a->height > a->floor + 2560 && t.plane[m].height > t.plane[m].floor + 2560)
+					if (from_other(&p, &q) < apart) {
+						apart = from_other(&p, &q);
+						snprintf(pair, sizeof pair, "%s and %s", names[a->leg], names[t.plane[m].leg]);
+					}
+		}
+		both += on > 1;
+	}
+	for (k = 0; k < TRAFFIC; k++)
+		*(k < t.lights ? &light : &heavy) += landings[k];
+	printf("  %s 3 hours, wind %03d/%02d%s: runway %s, landings %d light %d airliners, %d went round, nearest %.0f m (%s), lowest %.0f m, longest %d s (%s)\n",
+	       where, from, knots, change ? " turning round" : "", t.runway.name, light, heavy, rounds, apart, pair, low, longest / 10, names[stuck % 100]);
+	CHECK((!t.lights || light > 20) && heavy >= least, "too few landings");
+	CHECK(!both, "two on the runway for %d s", both / 10);
+	CHECK(apart > 300, "two %.0f m apart", apart);
+	CHECK(rounds < 5, "%d went round", rounds);
+	CHECK(low > 80, "%.0f m over the ground", low);
+	CHECK(longest < 15 * 600, "number %d on leg %s for %d s", stuck / 100, names[stuck % 100], longest / 10);
+}
+
+/* We fly slowly down a long final where it is busy: nobody comes near, and all still land. */
+static void hold_them_up(const scene_t *s, const char *where, int from, int miles)
+{
+	traffic_t t;
+	flight_t f;
+	vec3 at = { 0, 0, 0 };
+	double apart = 1e9, m;
+	int i, k, circles = 0, landings = 0, was[TRAFFIC] = { 0 }, both = 0, rounds = 0;
+
+	for (i = 0; i < (int)s->airports; i++)
+		if (!strncmp(s->airport[i].ident, where, 4))
+			at = s->airport[i].pos;
+	at.z += FIX8(3000);
+	flight_aloft(&f, &at, 0);
+	wind_set(&f.weather, 0, from, 10);
+	traffic_open(&t);
+	for (i = 0; i < 600 * 10; i++)
+		traffic_update(&t, s, &f, 100);
+	/* nobody appears beside another: they would have seen us come */
+	for (k = 1, m = miles * 1852; k && i < 1200 * 10; i++) {
+		const double c = t.runway.course / 65536.0 * 2 * M_PI;
+
+		at.x = t.runway.at.x - (fix8)(m * 256 * sin(c));
+		at.y = t.runway.at.y - (fix8)(m * 256 * cos(c));
+		at.z = t.runway.at.z + (fix8)(fmin(m * 0.0524, 760) * 256);
+		k = nearest_other(&t, &at) < 7000;
+		if (k)
+			traffic_update(&t, s, &f, 100);
+	}
+	CHECK(!k, "no room to begin");
+	/* 75 knots are 38.6 m/s */
+	for (m = miles * 1852; m > -5000; m -= 3.86, i++) {
+		const double c = t.runway.course / 65536.0 * 2 * M_PI;
+		int on = 0;
+
+		if (m > 0) {
+			at.x = t.runway.at.x - (fix8)(m * 256 * sin(c));
+			at.y = t.runway.at.y - (fix8)(m * 256 * cos(c));
+			at.z = t.runway.at.z + (fix8)(fmin(m * 0.0524, 760) * 256);
+		} else
+			at.x = at.y = 0;        /* landed and gone */
+		flight_aloft(&f, &at, t.runway.course);
+		wind_set(&f.weather, 0, from, 10);
+		t.coming = m > 0;
+		t.ours = t.runway;
+		traffic_update(&t, s, &f, 100);
+		for (k = 0; k < TRAFFIC; k++) {
+			vec3 q;
+
+			if (m > 0 && t.plane[k].height > t.plane[k].floor + FIX8(8) && traffic_position(&t, k, &q))
+				apart = fmin(apart, from_other(&at, &q));
+		}
+		rounds += m > 0 && m < 3.86 && traffic_on_runway(&t) >= 0;
+		for (k = 0; k < TRAFFIC; k++) {
+			circles += was[k] != FLY_ORBIT && t.plane[k].leg == FLY_ORBIT;
+			landings += was[k] != FLY_LANDED && t.plane[k].leg == FLY_LANDED;
+			on += t.plane[k].leg == FLY_LANDED || t.plane[k].leg == FLY_TAKE_OFF;
+			was[k] = t.plane[k].leg;
+		}
+		both += on > 1;
+	}
+	printf("  %s, wind %03d, we come in from %d miles at 75 knots: nearest %.0f m, %d circled, %d landed\n", where, from, miles, apart,
+	       circles, landings);
+	CHECK(apart > 1000, "%.0f m from another aircraft", apart);
+	CHECK(!both, "two on the runway");
+	CHECK(!rounds, "another is on the runway when we get there");
+}
+
+/* Ask for vectors and do as told, from anywhere: onto the ILS, over to the tower and down. */
+static void fly_vectors(const scene_t *s, traffic_t *t, int miles, int from, int feet, const wind_t *w)
+{
+	const angle_t b = (angle_t)(from * 65536 / 360);
+	vec3 pos = { miles * 1852 / 64 * fx_sin(b), miles * 1852 / 64 * fx_cos(b), feet * 78 };
+	const char *item[ATC_ITEMS];
+	pilot_t p = { 0 };
+	flight_t f;
+	gps_t g;
+	atc_t a;
+	nav_reading r;
+	ground_t ground;
+	double least = 1e9, off = 0, apart = 1e9;
+	int32_t held = 0;
+	int i, n, orders = 0, was = 0, handed = 0, low = 0, nags = 0, low_calls = 0;
+	char last[ATC_TEXT] = "";
+
+	if (ground_find(s, pos.x, pos.y, &ground) && pos.z < ground_height(&ground, pos.x, pos.y) + FIX8(300))
+		pos.z = ground_height(&ground, pos.x, pos.y) + FIX8(300);
+	flight_aloft(&f, &pos, (angle_t)(b * 3));
+	f.weather = *w;
+	gps_open(&g, s, &pos);
+	g.vloc = 11750;
+	g.com = 129455;
+	atc_open(&a, &f);
+	for (i = 0; i < 3600 * FLIGHT_HZ && !f.crashed; i++) {
+		if (t && i % 5 == 0) {
+			traffic_update(t, s, &f, 100);
+			apart = fmin(apart, nearest_other(t, &f.pos));
+		}
+		if (i % 5 == 0)
+			atc_update(&a, t, &g, s, &f, 100);
+		if (strcmp(a.text, last)) {
+			strcpy(last, a.text);
+			nags += strstr(last, "CHECK YOUR HEADING") != NULL || strstr(last, "GO AROUND") != NULL;
+			low_calls += strstr(last, "CHECK YOUR ALTITUDE") != NULL;
+		}
+		if (i % 50 == 0) {              /* the pilot looks at the radio once a second */
+			orders += a.read_back && !was;
+			was = a.read_back;
+			n = atc_menu(&a, &g, &f, item);
+			if (i == 100)
+				CHECK(n > 1 && !strcmp(item[0], "CHECK IN") && !strcmp(item[1], "REQUEST VECTORS FOR THE ILS"), "approach offers %s",
+				      n ? item[0] : "nothing");
+			if (i == 100)
+				atc_say(&a, t, &g, s, &f, 1);
+			else if (a.kind == ATC_TOWER && n && !strcmp(item[0], "CHECK IN"))
+				atc_say(&a, t, &g, s, &f, 0);   /* cleared, or told to wait, without another call */
+			else if ( a.now - a.asked > 4000 && n && !strcmp(item[0], "READ BACK"))
+				atc_say(&a, t, &g, s, &f, 0);
+			else if (a.kind == ATC_TOWER && !a.may_land && !a.waiting && a.doing == ATC_ILS)
+				for (n--; n >= 0; n--)
+					if (!strcmp(item[n], "FINAL"))
+						atc_say(&a, t, &g, s, &f, n);
+			if (g.vloc != 11030 && g.vloc_next == 11030)
+				gps_turn(&g, KNOB_SWAP, s, &f.pos), g.vloc = 11030;
+			if (g.com_next == 118155 && a.doing == ATC_ILS && g.com != 118155) {
+				g.com = 118155;
+				handed = 1;
+			}
+			if (ground_find(s, f.pos.x, f.pos.y, &ground) && a.doing == ATC_VECTORS && a.now > 60000)
+				least = fmin(least, (f.pos.z - ground_height(&ground, f.pos.x, f.pos.y)) / 256.0 * 3.28);
+		}
+		if (a.doing == ATC_ILS) {
+			nav_read(&r, s, 11030, 0, &f.pos, a.runway.course);
+			r.feet = held;          /* until the slope comes */
+			low = (f.pos.z - a.runway.at.z) / 256;
+			if (low < 60)
+				break;
+		} else {
+			/* a needle that turns us to the heading */
+			memset(&r, 0, sizeof r);
+			r.kind = NAV_GPS;
+			r.course = (angle_t)(flight_track(&f) + (a.heading < 0 ? 0 : (angle_t)(a.heading * 65536 / 360) - f.cam.heading));
+			held = r.feet = a.feet < 0 ? flight_feet(&f) : a.feet;
+		}
+		by_needles(&p, &f, &r);
+	}
+	if (a.runway.ils) {
+		double c = a.runway.course / 65536.0 * 2 * M_PI;
+
+		off = ((f.pos.x - a.runway.at.x) * cos(c) - (f.pos.y - a.runway.at.y) * sin(c)) / 256;
+	}
+	printf("  vectors from %2d miles %03d, wind %03d/%02d: runway %s, %2d orders, %4d s, %4.0f ft clear, %3.0f m off at %d m%s\n",
+	       miles, from, w->at[0].from, w->at[0].knots, a.runway.name, orders, i / FLIGHT_HZ, least, off, low, a.may_land ? ", cleared to land" : "");
+	CHECK(low < 60 && low > 40 && handed && a.may_land && fabs(off) < 40 && !f.crashed && !nags,
+	      "vectors failed: doing %d leg %d kind %d, %d nags, last: %s", a.doing, a.leg, a.kind, nags, last);
+	CHECK(least > 700, "vectored to %.0f feet over the ground", least);
+	CHECK(orders < 16, "%d orders", orders);
+	if (t) {
+		printf("    nearest to another aircraft %.0f m\n", apart);
+		CHECK(apart > 300, "%.0f m from another aircraft", apart);
+		CHECK(traffic_on_runway(t) < 0, "cleared onto a runway with another on it");
+	}
+	/* this pilot can sink a little too far after a long descent, and is told */
+	CHECK(low_calls < 2, "told %d times to check the altitude", low_calls);
+}
+
+static void run_others(atc_t *a, traffic_t *t, const gps_t *g, const scene_t *s, const flight_t *f, int seconds, const char *want)
+{
+	int i, heard = 0;
+
+	for (i = 0; i < seconds * 10 && !heard; i++) {
+		traffic_update(t, s, f, 100);
+		atc_update(a, t, g, s, f, 100);
+		heard = strstr(a->text, want) != NULL;
+	}
+	CHECK(heard, "did not hear \"%s\", but \"%s\" / \"%s\"", want, a->text, a->order);
+}
+
+static void run_radio(atc_t *a, const gps_t *g, const scene_t *s, const flight_t *f, int seconds, const char *want)
+{
+	int i, heard = !want;
+
+	for (i = 0; i < seconds * 10; i++) {
+		atc_update(a, NULL, g, s, f, 100);
+		heard |= want && strstr(a->text, want) != NULL;
+	}
+	CHECK(heard, "did not hear \"%s\", but \"%s\" / \"%s\"", want, a->text, a->order);
+}
+
+static void call(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const flight_t *f, const char *what)
+{
+	const char *item[ATC_ITEMS];
+	int n = atc_menu(a, g, f, item);
+
+	while (n-- > 0)
+		if (!strncmp(item[n], what, strlen(what))) {
+			atc_say(a, t, g, s, f, n);
+			return;
+		}
+	CHECK(0, "\"%s\" is not on the menu", what);
+}
+
+/* A GPS approach to the runway without an ILS, cleared by approach and handed to the tower, among
+ * the others if there are any. */
+static void fly_cleared(const scene_t *s, int others)
+{
+	static traffic_t t;
+	const procedure_t *a;
+	const char *item[ATC_ITEMS];
+	pilot_t p = { 0 };
+	nav_reading r;
+	flight_t f;
+	vec3 pos;
+	gps_t g;
+	atc_t radio;
+	int n, i, low = 0;
+
+	for (n = 0; (uint32_t)n < s->procedures && (strncmp(s->procedure[n].airport, "EGPK", 4) || strcmp(s->procedure[n].name, "GPS 20")); n++)
+		;
+	a = &s->procedure[n];
+	pos = a->at[0].pos;
+	pos.y += FIX8(4000);
+	flight_aloft(&f, &pos, DEG(180));
+	wind_set(&f.weather, 0, 210, 14);
+	load(&g, s, n, 0, &pos);
+	g.com = 129455;
+	atc_open(&radio, &f);
+	traffic_open(&t);
+	for (i = 0; i < 1800 * FLIGHT_HZ && !f.crashed; i++) {
+		if (i % 5 == 0) {
+			if (others)
+				traffic_update(&t, s, &f, 100);
+			atc_update(&radio, others ? &t : NULL, &g, s, &f, 100);
+		}
+		if (i == 100) {
+			call(&radio, others ? &t : NULL, &g, s, &f, "REQUEST APPROACH, OWN NAVIGATION");
+			CHECK(!strncmp(radio.order, "CLEARED RNP APPROACH RUNWAY 20 VIA ESAUL", 40), "cleared for: %s", radio.order);
+		} else if (i % 50 == 0 && atc_menu(&radio, &g, &f, item)) {
+			if (!strcmp(item[0], "CHECK IN") || (!strcmp(item[0], "READ BACK") && radio.now - radio.asked > 4000))
+				atc_say(&radio, others ? &t : NULL, &g, s, &f, 0);
+			if (radio.kind == ATC_APPROACH && g.com_next == 118155 && !g.tune_vloc)
+				turn(&g, KNOB_SWAP, 1, s, &f.pos);
+		}
+		gps_update(&g, s, &f);
+		gps_read(&r, &g, s, &f.pos, f.cam.heading);
+		by_needles(&p, &f, &r);
+		low = (f.pos.z - radio.runway.at.z) / 256;
+		if (g.leg == a->land && low < 60)
+			break;
+	}
+	printf("  %s %s: runway %s, %s at %d m\n", a->name, others ? "among others" : "alone", radio.runway.name, radio.may_land ? "cleared to land" : "not cleared", low);
+	CHECK(low < 60 && radio.kind == ATC_TOWER && !strcmp(radio.runway.name, "20") && radio.may_land && !f.crashed,
+	      "GPS approach: kind %d, doing %d, %s", radio.kind, radio.doing, radio.order);
+}
+
+/* North from Prestwick at 110 knots: handed to Glasgow when that is nearer, or before if we ask. */
+static void go_north(const scene_t *s, int ask)
+{
+	flight_t f;
+	gps_t g;
+	atc_t a;
+	vec3 from = { 0, FIX8(6000), FIX8(900) };
+	const char *item[ATC_ITEMS];
+	int i, asked = 0;
+
+	flight_aloft(&f, &from, 0);
+	gps_open(&g, s, &from);
+	g.com = 129455;
+	atc_open(&a, &f);
+	run_radio(&a, &g, s, &f, 2, NULL);
+	call(&a, NULL, &g, s, &f, "CHECK IN");
+	run_radio(&a, &g, s, &f, 15, "IDENTIFIED");
+	for (i = 0; i < 900 && !a.contact; i++) {
+		f.pos.y += FIX8(56);
+		if (ask && i == 60) {
+			call(&a, NULL, &g, s, &f, "REQUEST HANDOVER");
+			asked = 1;
+		}
+		run_radio(&a, &g, s, &f, 1, NULL);
+	}
+	printf("  handed to %ld after %d s, %d km north%s\n", (long)a.contact, i, f.pos.y / 256000, asked ? ", by asking" : "");
+	CHECK(a.contact == 119105 && strstr(a.order, "CONTACT GLASGOW APPROACH 119.105"), "not handed to Glasgow: %s", a.order);
+	run_radio(&a, &g, s, &f, 8, NULL);
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	run_radio(&a, &g, s, &f, 5, NULL);
+	gps_turn(&g, KNOB_SWAP, s, &f.pos);
+	run_radio(&a, &g, s, &f, 2, NULL);
+	CHECK(atc_menu(&a, &g, &f, item) > 1 && !strcmp(item[0], "CHECK IN"), "Glasgow offers %s", item[0]);
+	call(&a, NULL, &g, s, &f, "CHECK IN");
+	run_radio(&a, &g, s, &f, 16, "GLASGOW APPROACH, IDENTIFIED");
+	run_radio(&a, &g, s, &f, 60, NULL);
+	CHECK(!a.contact && !a.read_back, "sent away again: %s", a.order);
+	call(&a, NULL, &g, s, &f, "REQUEST VECTORS");
+	run_radio(&a, &g, s, &f, 20, "VECTORS FOR ILS RUNWAY");
+}
+
+/* "CONTACT WITH REQUEST", and what we want. */
+static void request(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const flight_t *f, const char *what, const char *answer)
+{
+	char hint[ATC_TEXT] = "";
+	int i, heard = 0, passed = 0;
+
+	call(a, t, g, s, f, "CONTACT WITH REQUEST");
+	for (i = 0; i < 100; i++) {
+		atc_update(a, t, g, s, f, 100);
+		passed |= strstr(a->text, "PASS YOUR MESSAGE") != NULL;
+	}
+	CHECK(passed && atc_hint(a, g, hint) && !strcmp(hint, "SPACE: PASS YOUR MESSAGE"), "they do not listen: %s", hint);
+	call(a, t, g, s, f, what);
+	for (i = 0; i < 200 && !heard; i++) {
+		atc_update(a, t, g, s, f, 100);
+		heard = a->who == ATC_THEY && strstr(a->text, answer) != NULL;
+	}
+	CHECK(heard, "%s: not \"%s\", but \"%s\" / \"%s\"", what, answer, a->text, a->order);
+	for (i = 0; i < 100; i++)
+		atc_update(a, t, g, s, f, 100);
+	if (a->read_back)
+		call(a, t, g, s, f, "READ BACK");
+	for (i = 0; i < 50; i++)
+		atc_update(a, t, g, s, f, 100);
+}
+
+static int offered(const atc_t *a, const gps_t *g, const flight_t *f, const char *what)
+{
+	const char *item[ATC_ITEMS];
+	int n = atc_menu(a, g, f, item);
+
+	while (n-- > 0)
+		if (!strcmp(item[n], what))
+			return 1;
+	return 0;
+}
+
+/* Every change of plan there is, one after the other. */
+static void change_plans(const scene_t *s)
+{
+	static traffic_t t;
+	camera_t cam;
+	flight_t f;
+	gps_t g;
+	atc_t a;
+	runway_t r;
+	vec3 at;
+	int i;
+
+	world_start(&cam);
+	flight_start(&f, &cam, s);
+	flight_run(&f, &(controls_t){ 0 }, s, 100);
+	gps_open(&g, s, &f.pos);
+	g.com = 118155;
+	atc_open(&a, &f);
+	run_radio(&a, &g, s, &f, 2, NULL);
+	CHECK(!offered(&a, &g, &f, "CONTACT WITH REQUEST"), "a request with nothing to change");
+	call(&a, NULL, &g, s, &f, "READY FOR DEPARTURE, CIRCUITS");
+	run_radio(&a, &g, s, &f, 12, "CLEARED FOR TAKE-OFF");
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	request(&a, NULL, &g, s, &f, "CANCEL DEPARTURE", "CLEARANCE CANCELLED");
+	CHECK(!a.may_take_off && a.doing == ATC_IDLE, "still cleared to go");
+	call(&a, NULL, &g, s, &f, "READY FOR DEPARTURE, CIRCUITS");
+	run_radio(&a, &g, s, &f, 12, "CLEARED FOR TAKE-OFF");
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	/* on final */
+	r = a.runway;
+	at = r.at;
+	at.x -= 31 * fx_sin(r.course);
+	at.y -= 31 * fx_cos(r.course);
+	at.z += FIX8(150);
+	flight_aloft(&f, &at, r.course);
+	run_radio(&a, &g, s, &f, 5, NULL);
+	CHECK(!offered(&a, &g, &f, "FULL STOP LANDING"), "asked before calling");
+	call(&a, NULL, &g, s, &f, "CONTACT WITH REQUEST");
+	run_radio(&a, &g, s, &f, 8, "G-IG, PASS YOUR MESSAGE");
+	call(&a, NULL, &g, s, &f, "DISREGARD");
+	run_radio(&a, &g, s, &f, 5, "ROGER");
+	CHECK(a.doing == ATC_CIRCUIT && offered(&a, &g, &f, "DOWNWIND TO LAND"), "disregarded, but something changed");
+	call(&a, NULL, &g, s, &f, "FINAL");
+	run_radio(&a, &g, s, &f, 14, "CLEARED TOUCH AND GO");
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	request(&a, NULL, &g, s, &f, "FULL STOP LANDING", "CLEARED TO LAND");
+	request(&a, NULL, &g, s, &f, "CIRCUITS, TOUCH AND GO", "CLEARED TOUCH AND GO");
+	/* down, a bounce, down and away: that clearance is used up */
+	f.on_ground = 1;
+	f.v[0] = 50 * 65536;
+	run_radio(&a, &g, s, &f, 2, NULL);
+	f.on_ground = 0;
+	f.pos.z = r.at.z + FIX8(5);
+	run_radio(&a, &g, s, &f, 2, NULL);
+	CHECK(a.may_land, "a bounce lost us the clearance");
+	f.pos.z = r.at.z + FIX8(100);
+	run_radio(&a, &g, s, &f, 8, "REPORT DOWNWIND");
+	CHECK(!a.may_land && a.doing == ATC_CIRCUIT, "still cleared to land");
+	/* orbit, with the runway to the right */
+	flight_aloft(&f, &at, (angle_t)(r.course - DEG(60)));
+	a.coming = 1;
+	request(&a, NULL, &g, s, &f, "ORBIT HERE", "ORBIT LEFT");
+	CHECK(a.orbiting && !a.coming, "not orbiting");
+	call(&a, NULL, &g, s, &f, "ORBIT COMPLETE");
+	run_radio(&a, &g, s, &f, 14, "CONTINUE, RUNWAY");
+	CHECK(!a.orbiting && a.coming, "still orbiting");
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	/* somebody beside us: when he is gone */
+	traffic_open(&t);
+	traffic_update(&t, s, &f, 100);
+	{
+		int32_t right;
+		const int32_t out = out_from(&t.runway, &f.pos, &right);
+
+		for (i = 0; i < TRAFFIC; i++)
+			t.plane[i].leg = FLY_GONE;
+		t.plane[0].leg = FLY_DOWNWIND;
+		t.plane[0].along = -out * 256;
+		t.plane[0].side = (right + 500) * 256;
+		t.plane[0].height = f.pos.z - t.runway.at.z;
+	}
+	CHECK(traffic_near(&t, &f) == 0, "nobody beside us");
+	request(&a, &t, &g, s, &f, "LEAVE THE CIRCUIT", "WAIT, TRAFFIC IS A CESSNA");
+	CHECK(a.doing == ATC_CIRCUIT && a.wanted, "sent off beside another");
+	t.plane[0].height += FIX8(400);
+	for (i = 0; i < 200; i++)
+		atc_update(&a, &t, &g, s, &f, 100);
+	CHECK(a.doing == ATC_LEAVING && !a.wanted && strstr(a.order, "LEAVE THE CIRCUIT APPROVED"), "never called back: %s", a.order);
+	call(&a, &t, &g, s, &f, "READ BACK");
+	run_radio(&a, &g, s, &f, 12, NULL);
+	/* changed our mind */
+	request(&a, NULL, &g, s, &f, "CIRCUITS, TOUCH AND GO", "JOIN DOWNWIND");
+	CHECK(a.doing == ATC_CIRCUIT && a.coming, "not in the circuit");
+	/* to approach, who know what for */
+	request(&a, NULL, &g, s, &f, "VECTORS FOR THE ILS", "CONTACT PRESTWICK APPROACH 129.455");
+	gps_turn(&g, KNOB_SWAP, s, &f.pos);
+	run_radio(&a, &g, s, &f, 2, NULL);
+	call(&a, NULL, &g, s, &f, "CHECK IN");
+	run_radio(&a, &g, s, &f, 20, "VECTORS FOR ILS RUNWAY");
+	run_radio(&a, &g, s, &f, 20, NULL);
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	run_radio(&a, &g, s, &f, 5, NULL);
+	request(&a, NULL, &g, s, &f, "ORBIT HERE", "ORBIT");
+	i = (int)a.told;
+	run_radio(&a, &g, s, &f, 60, NULL);
+	CHECK(a.orbiting && (int)a.told == i, "turned about while orbiting");
+	call(&a, NULL, &g, s, &f, "ORBIT COMPLETE");
+	run_radio(&a, &g, s, &f, 25, "HEADING");
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	run_radio(&a, &g, s, &f, 5, NULL);
+	/* nowhere else to go, and then there is */
+	g.target = -1;
+	request(&a, NULL, &g, s, &f, "DIVERT TO THE GPS DESTINATION", "UNABLE");
+	CHECK(a.doing == ATC_VECTORS, "unable, but the vectors ended");
+	/* and to the tower to land by eye */
+	request(&a, NULL, &g, s, &f, "VISUAL APPROACH", "CONTACT PRESTWICK TOWER 118.155");
+	gps_turn(&g, KNOB_SWAP, s, &f.pos);
+	run_radio(&a, &g, s, &f, 2, NULL);
+	call(&a, NULL, &g, s, &f, "CHECK IN");
+	run_radio(&a, &g, s, &f, 20, "JOIN DOWNWIND FOR RUNWAY");
+	CHECK(a.doing == ATC_JOINING && a.coming, "the tower does not expect us");
+	/* Glasgow by GPS, too far to be heard there, and then nearer */
+	g.com = 129455;
+	for (i = 0; i < (int)s->airports; i++)
+		if (strstr(s->airport[i].name, "GLASGOW") && s->airport[i].channels)
+			g.target = i;
+	run_radio(&a, &g, s, &f, 2, NULL);
+	f.pos.y -= FIX8(50000);
+	f.pos.z = FIX8(1000);
+	request(&a, NULL, &g, s, &f, "DIVERT TO THE GPS DESTINATION", "DIVERSION TO GLASGOW");
+	f.pos.y += FIX8(50000);
+	request(&a, NULL, &g, s, &f, "DIVERT TO THE GPS DESTINATION", "CONTACT GLASGOW APPROACH 119.105");
+	printf("  requests: all answered\n");
+}
+
+static void test_atc(void)
+{
+	const char *error;
+	const scene_t *s = world_open("build/world/egpk.world", &error);
+	static const struct { int miles, from, feet; } starts[] = {
+		{ 5, 0, 2000 }, { 12, 90, 4000 }, { 15, 180, 3000 }, { 15, 270, 3000 }, { 20, 300, 5000 }, { 3, 121, 1500 }, { 3, 301, 1500 },
+		{ 20, 121, 3000 }, { 18, 45, 3500 }, { 22, 225, 2500 }, { 1, 30, 1000 }, { 22, 270, 4000 },
+	};
+	char hint[ATC_TEXT] = "";
+	camera_t cam;
+	flight_t f;
+	gps_t g;
+	atc_t a;
+	int i, k;
+	controls_t c = { 0 };
+
+	CHECK(s && s->channels > 3, "no radio: %s", error);
+	if (!s)
+		return;
+	for (i = 0; i < (int)(sizeof starts / sizeof starts[0]); i++)
+		for (k = 0; k < 3; k++) {
+			wind_t w = { 0 };
+
+			if (k)
+				wind_set(&w, 0, k == 1 ? 150 : 250, 15);
+			fly_vectors(s, NULL, starts[i].miles, starts[i].from, starts[i].feet, &w);
+		}
+	go_north(s, 0);
+	go_north(s, 1);
+	/* on the runway: the recording, a clearance in the wind there is, and leaving */
+	world_start(&cam);
+	flight_start(&f, &cam, s);
+	flight_run(&f, &c, s, 100);
+	wind_set(&f.weather, 0, 150, 12);
+	gps_open(&g, s, &f.pos);
+	atc_open(&a, &f);
+	g.com = 121130;
+	run_radio(&a, &g, s, &f, 30, "RUNWAY IN USE 12. SURFACE WIND 150 DEGREES 12 KNOTS");
+	g.com = 122000;
+	run_radio(&a, &g, s, &f, 5, NULL);
+	CHECK(a.kind == ATC_NOBODY && !a.text[0], "somebody is on 122.000");
+	g.com = 118155;
+	run_radio(&a, &g, s, &f, 2, NULL);
+	CHECK(atc_hint(&a, &g, hint) && strstr(hint, "CHECK IN WITH PRESTWICK TOWER"), "hint: %s", hint);
+	call(&a, NULL, &g, s, &f, "CHECK IN");
+	run_radio(&a, &g, s, &f, 14, "RUNWAY IN USE 12, WIND 150 DEGREES 12 KNOTS, QNH 1013, REPORT READY");
+	CHECK(!atc_hint(&a, &g, hint) && !a.read_back, "still to do: %s", hint);
+	call(&a, NULL, &g, s, &f, "READY FOR DEPARTURE, LEAVING");
+	{
+		const char *item[ATC_ITEMS];
+
+		atc_menu(&a, &g, &f, item);
+		CHECK(a.read_back && strcmp(item[0], "READ BACK"), "it can be read back before it is heard");
+	}
+	run_radio(&a, &g, s, &f, 12, "RUNWAY 12, CLEARED FOR TAKE-OFF, WIND 150 DEGREES 12 KNOTS");
+	CHECK(a.read_back && a.may_take_off, "no clearance");
+	run_radio(&a, &g, s, &f, 25, "READ BACK");
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	CHECK(!a.read_back, "it is still not read back");
+	f.on_ground = 0;
+	f.pos.x += FIX8(9000);
+	f.pos.z += FIX8(400);
+	run_radio(&a, &g, s, &f, 25, "CONTACT PRESTWICK APPROACH 129.455");
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	CHECK(g.com_next == 129455 && !g.tune_vloc, "standby is %ld", (long)g.com_next);
+	CHECK(atc_hint(&a, &g, hint) && !strcmp(hint, "F6: CHANGE TO 129.455"), "hint: %s", hint);
+	/* over to them: they know nothing of the tower's orders, and that we are leaving */
+	run_radio(&a, &g, s, &f, 8, NULL);
+	gps_turn(&g, KNOB_SWAP, s, &f.pos);
+	run_radio(&a, &g, s, &f, 2, NULL);
+	{
+		const char *item[ATC_ITEMS];
+		int n = atc_menu(&a, &g, &f, item);
+
+		CHECK(n > 1 && !strcmp(item[0], "CHECK IN") && strcmp(item[1], "SAY AGAIN"), "approach offers %s, %s", item[0], item[1]);
+	}
+	CHECK(atc_hint(&a, &g, hint) && strstr(hint, "CHECK IN WITH PRESTWICK APPROACH"), "hint: %s", hint);
+	call(&a, NULL, &g, s, &f, "CHECK IN");
+	run_radio(&a, &g, s, &f, 5, "FEET, OUTBOUND");
+	run_radio(&a, &g, s, &f, 14, "OWN NAVIGATION");
+	CHECK(a.met && !atc_hint(&a, &g, hint), "not checked in");
+	/* without asking */
+	g.com = 118155;
+	flight_start(&f, &cam, s);
+	flight_run(&f, &c, s, 100);
+	atc_open(&a, &f);
+	run_radio(&a, &g, s, &f, 2, NULL);
+	f.on_ground = 0;
+	run_radio(&a, &g, s, &f, 5, "WITHOUT CLEARANCE");
+	/* round the circuit */
+	flight_start(&f, &cam, s);
+	flight_run(&f, &c, s, 100);
+	atc_open(&a, &f);
+	run_radio(&a, &g, s, &f, 2, NULL);
+	call(&a, NULL, &g, s, &f, "READY FOR DEPARTURE, CIRCUITS");
+	run_radio(&a, &g, s, &f, 12, "REPORT DOWNWIND");
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	f.on_ground = 0;
+	run_radio(&a, &g, s, &f, 12, NULL);
+	call(&a, NULL, &g, s, &f, "DOWNWIND");
+	run_radio(&a, &g, s, &f, 12, "REPORT FINAL");
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	run_radio(&a, &g, s, &f, 12, NULL);
+	call(&a, NULL, &g, s, &f, "FINAL");
+	run_radio(&a, &g, s, &f, 12, "NOT ON FINAL");
+	f.pos.x = a.runway.at.x - 31 * fx_sin(a.runway.course);
+	f.pos.y = a.runway.at.y - 31 * fx_cos(a.runway.course);
+	f.weather.burst = 20;
+	call(&a, NULL, &g, s, &f, "FINAL");
+	run_radio(&a, &g, s, &f, 14, "CLEARED TOUCH AND GO");
+	CHECK(strstr(a.order, "WINDSHEAR"), "nothing about the windshear: %s", a.order);
+	f.on_ground = 1;
+	f.v[0] = f.v[1] = 0;
+	run_radio(&a, &g, s, &f, 12, "WELCOME TO PRESTWICK");
+	change_plans(s);
+	fly_cleared(s, 0);
+	fly_cleared(s, 1);
+	world_close();
+}
+
+/* The holding point's lines are before us, and its lights take turns. */
+static void see_the_line(const scene_t *s, const camera_t *cam)
+{
+	static uint8_t frame[2][SCREEN_W * SCREEN_H];
+	int i, yellow = 0, turns[2] = { 0, 0 };
+
+	CHECK(render_open(s, NULL, 0), "no memory");
+	for (i = 0; i < 2; i++) {
+		r_time = (uint32_t)i * 600;
+		render_prepare(cam);
+		render_draw(frame[i]);
+	}
+	render_close();
+	for (i = 0; i < SCREEN_W * VIEW_H; i++) {
+		const int a = frame[0][i] == COLOR(RAMP_YELLOW, 15), b = frame[1][i] == COLOR(RAMP_YELLOW, 15);
+
+		yellow += a && b;
+		turns[0] += a && !b;
+		turns[1] += b && !a;
+	}
+	CHECK(yellow > 600 && turns[0] >= 8 && turns[1] >= 8, "the holding point: %d yellow, %d and %d flashing", yellow, turns[0], turns[1]);
+}
+
+/* From the holding point for the wind: off the runway, cleared from there, and able to get onto it. */
+static void from_the_hold(const scene_t *s, int from, int knots, const char *runway)
+{
+	const controls_t still = { 0 };
+	camera_t cam;
+	flight_t f;
+	traffic_t t;
+	atc_t a;
+	gps_t g;
+	int32_t right, out, start_out, start_right;
+	double apart = 1e9;
+	int i, turn;
+
+	world_start(&cam);
+	flight_start(&f, &cam, s);
+	wind_set(&f.weather, 0, from, knots);
+	CHECK(start_at_hold(&f, s), "no holding point");
+	CHECK(f.weather.at[0].knots == knots, "the wind is gone");
+	see_the_line(s, &f.cam);
+	flight_run(&f, &still, s, 100);
+	gps_open(&g, s, &f.pos);
+	g.com = 118155;
+	traffic_open(&t);
+	atc_open(&a, &f);
+	for (i = 0; i < 1800; i++) {            /* three minutes beside the others */
+		traffic_update(&t, s, &f, 100);
+		atc_update(&a, &t, &g, s, &f, 100);
+		apart = fmin(apart, nearest_other(&t, &f.pos));
+	}
+	start_out = out = out_from(&t.runway, &f.pos, &right);
+	start_right = right;
+	CHECK(!strcmp(t.runway.name, runway), "runway %s, not %s", t.runway.name, runway);
+	CHECK(labs(right) > 60 && !t.on_runway && f.on_ground && !f.crashed, "it starts on the runway: %ld aside", (long)right);
+	/* the nearest real holding point is 89 m from the middle of its runway, where they land */
+	CHECK(apart > 80, "another aircraft is %.0f m from the holding point", apart);
+	call(&a, &t, &g, s, &f, "READY FOR DEPARTURE, CIRCUITS");
+	run_others(&a, &t, &g, s, &f, 400, "CLEARED FOR TAKE-OFF");
+	/* to the centre line and round onto it */
+	for (i = 0; i < 90 * FLIGHT_HZ; i++) {
+		controls_t c = { 0 };
+		const int32_t ahead = 50;
+		angle_t want;
+
+		out = out_from(&t.runway, &f.pos, &right);
+		turn = (int16_t)(f.cam.heading - t.runway.course);
+		if (labs(right) < 8 && abs(turn) < (int)DEG(6))
+			break;
+		want = (angle_t)(t.runway.course - (int32_t)(atan2(right, ahead) / (2 * M_PI) * 65536));
+		turn = (int16_t)(want - f.cam.heading) - f.r / 8;
+		c.rudder = turn > (int)DEG(3) ? 1 : turn < -(int)DEG(3) ? -1 : 0;
+		c.throttle = flight_ground_knots(&f) < 8 ? 1 : -1;
+		c.brake = flight_ground_knots(&f) > 12;
+		flight_run(&f, &c, s, 1);
+	}
+	printf("  wind %03d/%02d: from the holding point %ld m in and %ld m aside, lined up on %s in %d s, %ld m in; others %.0f m away\n",
+	       from, knots, (long)-start_out, (long)start_right, t.runway.name, i / FLIGHT_HZ, (long)-out, apart);
+	CHECK(i < 90 * FLIGHT_HZ && f.on_ground && !f.crashed, "it cannot get onto the runway: %ld aside, heading %d", (long)right,
+	      (int)((uint32_t)f.cam.heading * 360 >> 16));
+}
+
+/* Everybody in one order, with us at each place in it. */
+static void test_traffic(void)
+{
+	const char *error;
+	const scene_t *s = world_open("build/world/egpk.world", &error);
+	static const struct { int miles, from, feet, wind; } starts[] = {
+		{ 5, 0, 2000, 150 }, { 12, 90, 4000, 250 }, { 15, 270, 3000, 150 }, { 3, 301, 1500, 250 }, { 20, 300, 5000, 150 }, { 22, 225, 2500, 250 },
+	};
+	camera_t cam;
+	flight_t f;
+	traffic_t t;
+	atc_t a;
+	gps_t g;
+	int i;
+
+	CHECK(s && s->channels > 3, "no radio: %s", error);
+	if (!s)
+		return;
+	from_the_hold(s, 0, 0, "12");
+	from_the_hold(s, 150, 15, "12");
+	from_the_hold(s, 300, 15, "30");
+	from_the_hold(s, 210, 25, "20");
+	from_the_hold(s, 30, 25, "02");
+	watch_traffic(s, "EGPK", 150, 0, 0, 8);
+	watch_traffic(s, "EGPK", 280, 20, 1, 7);
+	watch_traffic(s, "EGPK", 300, 10, 1, 7);
+	watch_traffic(s, "EGPK", 20, 25, 1, 0);
+	watch_traffic(s, "EGPF", 230, 12, 0, 12);
+	watch_traffic(s, "EGPF", 50, 12, 1, 12);
+	watch_traffic(s, "EGPH", 240, 15, 0, 22);
+	watch_traffic(s, "EGPH", 60, 10, 1, 20);
+	for (i = 6; i <= 18; i += 6) {
+		hold_them_up(s, "EGPH", 240, i);
+		hold_them_up(s, "EGPH", 60, i);
+		hold_them_up(s, "EGPF", 230, i);
+		hold_them_up(s, "EGPF", 50, i);
+	}
+	for (i = 0; i < (int)(sizeof starts / sizeof starts[0]); i++) {
+		wind_t w = { 0 };
+
+		wind_set(&w, 0, starts[i].wind, 12);
+		traffic_open(&t);
+		fly_vectors(s, &t, starts[i].miles, starts[i].from, starts[i].feet, &w);
+	}
+	/* on the runway with somebody about to land on it: he goes round, and we wait for him */
+	world_start(&cam);
+	flight_start(&f, &cam, s);
+	flight_run(&f, &(controls_t){ 0 }, s, 100);
+	gps_open(&g, s, &f.pos);
+	g.com = 118155;
+	traffic_open(&t);
+	atc_open(&a, &f);
+	run_others(&a, &t, &g, s, &f, 300, "GOING AROUND");
+	call(&a, &t, &g, s, &f, "READY FOR DEPARTURE, CIRCUITS");
+	run_others(&a, &t, &g, s, &f, 20, "HOLD POSITION");
+	CHECK(!a.may_take_off, "cleared to take off under another");
+	run_others(&a, &t, &g, s, &f, 120, "CLEARED FOR TAKE-OFF");
+	/* downwind behind the others: told whom to follow, and when to turn */
+	traffic_open(&t);
+	f.on_ground = 0;
+	run_others(&a, &t, &g, s, &f, 60, "");
+	{
+		const vec3 at = { t.runway.at.x + fx_cos(t.runway.course) * -22, t.runway.at.y + fx_sin(t.runway.course) * 22, FIX8(320) };
+		wind_t calm = { 0 };
+		int32_t right;
+
+		flight_aloft(&f, &at, (angle_t)(t.runway.course + 0x8000));
+		f.weather = calm;
+		CHECK(labs(out_from(&t.runway, &f.pos, &right)) < 100 && right < -1200, "not downwind: %ld", (long)right);
+		t.plane[0].leg = FLY_BASE;
+		t.plane[0].along = FIX8(-1700);
+		t.plane[0].side = FIX8(-700);
+		t.plane[0].height = FIX8(150);
+		t.plane[0].track = DEG(90);
+		a.doing = ATC_CIRCUIT;
+		a.read_back = a.queued = a.waiting = 0;
+		call(&a, &t, &g, s, &f, "DOWNWIND");
+		run_others(&a, &t, &g, s, &f, 20, "NUMBER 2, FOLLOW THE CESSNA ON BASE");
+	}
 	world_close();
 }
 
@@ -737,7 +1743,7 @@ int main(int argc, char **argv)
 {
 	static const struct { const char *name; void (*run)(void); } parts[] = {
 		{ "maths", test_maths }, { "matrix", test_matrix }, { "clip", test_clip },
-		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "nav", test_nav }, { "gps", test_gps }, { "approach", test_approach }, { "world", test_world }, { "flight", test_flying },
+		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "nav", test_nav }, { "gps", test_gps }, { "approach", test_approach }, { "atc", test_atc }, { "traffic", test_traffic }, { "world", test_world }, { "flight", test_flying },
 	};
 	size_t i;
 
@@ -751,6 +1757,6 @@ int main(int argc, char **argv)
 				printf("%s: passed\n", argv[1]);
 			return failures != 0;
 		}
-	printf("usage: test_core maths|matrix|clip|fill|frames|panel|papi|nav|gps|approach|world|flight\n");
+	printf("usage: test_core maths|matrix|clip|fill|frames|panel|papi|nav|gps|approach|atc|traffic|world|flight\n");
 	return 2;
 }
