@@ -12,7 +12,7 @@ dir=build/$what/$cpu
 rm -rf "$dir"
 mkdir -p "$dir"
 cp "$exe" "$dir/amifs"
-[ "$what" = shot ] || cp build/world/egpk.world "$dir/"
+[ "$what" = shot ] || cp build/world/egpk.world build/world/egpk.nav "$dir/"
 export AIMATIC_HEADLESS=1 AMIFS_CPU="$cpu" AIMATIC_FSUAE="$PWD/tests/fsuae.sh"
 
 if [ "$what" = shot ]; then

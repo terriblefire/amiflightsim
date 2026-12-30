@@ -1,6 +1,7 @@
 /* Plays key presses and mouse movement into the Amiga's input.device, as if from the
  * hardware, so that they reach AmiFS by way of Intuition like anyone else's.
  *   sendkeys STEP...   steps: wait:TICKS  down:HEX  up:HEX  mouse:DX,DY  (50 ticks a second)
+ *                      click:N  the left mouse button, N times
  *                      shot:FILE    the screen in front: size, palette and bitplanes
  *   sendkeys FOLLOW    does the steps in the file "steps" whenever there is one, writes
  *                      "done", and goes on until a step says quit: (see tools/drive.py)
@@ -22,12 +23,15 @@ static struct IOStdReq *io;
 
 static void send(UBYTE class, UWORD code, WORD x, WORD y)
 {
+	static UWORD held;      /* shift, alt and so on: in the order of their bits */
 	struct InputEvent ev;
 
+	if (class == IECLASS_RAWKEY && (code & 0x78) == 0x60)
+		held = code & IECODE_UP_PREFIX ? held & ~(1 << (code & 7)) : held | 1 << (code & 7);
 	memset(&ev, 0, sizeof ev);
 	ev.ie_Class = class;
 	ev.ie_Code = code;
-	ev.ie_Qualifier = class == IECLASS_RAWMOUSE ? IEQUALIFIER_RELATIVEMOUSE : 0;
+	ev.ie_Qualifier = class == IECLASS_RAWMOUSE ? IEQUALIFIER_RELATIVEMOUSE : held;
 	ev.ie_X = x;
 	ev.ie_Y = y;
 	io->io_Command = IND_WRITEEVENT;
@@ -76,6 +80,13 @@ static int step(char *what)
 		send(IECLASS_RAWKEY, (UWORD)strtol(arg, NULL, 16), 0, 0);
 	else if (what[0] == 'u')
 		send(IECLASS_RAWKEY, (UWORD)(strtol(arg, NULL, 16) | IECODE_UP_PREFIX), 0, 0);
+	else if (what[0] == 'c')
+		for (x = atoi(arg); x; x--) {
+			send(IECLASS_RAWMOUSE, IECODE_LBUTTON, 0, 0);
+			Delay(3);
+			send(IECLASS_RAWMOUSE, IECODE_LBUTTON | IECODE_UP_PREFIX, 0, 0);
+			Delay(3);
+		}
 	else if (what[0] == 's')
 		shot(arg);
 	else if (sscanf(arg, "%d,%d", &x, &y) == 2)

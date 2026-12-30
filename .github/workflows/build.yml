@@ -29,7 +29,6 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: amifs
-          # without the scenery: NATS does not allow its data to be passed on
           path: |
             build/amifs.030
             build/amifs.060
@@ -59,3 +58,51 @@ jobs:
         run: make world
       - name: Test
         run: make -j4 test
+      - uses: actions/upload-artifact@v6
+        with:
+          name: scenery
+          path: |
+            build/world/egpk.world
+            build/world/egpk.nav
+            build/world/egpk.credits.txt
+
+  # vLATEST is always what is on main and has passed: its tag moves, its links stay
+  release:
+    name: Release vLATEST
+    needs: [amiga, tests]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: amifs
+          path: .
+      - uses: actions/download-artifact@v7
+        with:
+          name: scenery
+          path: build/world
+      - name: Pack
+        run: python3 tools/release.py "vLATEST of $(date -u +%F), from commit ${GITHUB_SHA::7}"
+      - name: Publish
+        run: |
+          {
+            echo "A flight simulator for a 68030 or 68060 Amiga with AGA, 8 MB of fast RAM (better 16) and a PAL screen."
+            echo "Nothing to install: unpack \`amifs.lha\` anywhere (\`lha x amifs.lha\`), open the AmiFS drawer and double-click the icon for your processor. ReadMe.txt has the keys."
+            echo
+            echo "**This is a test release: it has only been run in an emulator so far.** Not for real navigation."
+            echo
+            echo "Made from commit $GITHUB_SHA. Programs: GPL v2 or later. Sources of the scenery and their terms: Credits.txt in the drawer."
+          } > notes.md
+          if gh release view vLATEST >/dev/null 2>&1; then
+            gh release upload vLATEST build/release/amifs.lha --clobber
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/vLATEST" -f sha="$GITHUB_SHA" -F force=true --silent
+            gh release edit vLATEST --notes-file notes.md --title "vLATEST (test release)" --prerelease
+          else
+            gh release create vLATEST build/release/amifs.lha --target "$GITHUB_SHA" --notes-file notes.md --title "vLATEST (test release)" --prerelease
+          fi

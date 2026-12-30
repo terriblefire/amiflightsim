@@ -10,7 +10,7 @@ fly() { # name, awk condition on h(eading) p(itch) z (feet) s(peed, knots) and t
 	mkdir -p "$dir"
 	cp build/amifs.030 "$dir/amifs"
 	cp build/sendkeys "$dir/"
-	[ -z "$cp_world" ] || cp build/world/egpk.world "$dir/"
+	[ -z "$cp_world" ] || cp build/world/egpk.world build/world/egpk.nav "$dir/"
 	"$AIMATIC/kit/amiga_run.sh" a1200 "$dir" "failat 21
 run >NIL: sendkeys wait:150 $3 wait:25 down:45 up:45
 amifs >out.txt" || return 1

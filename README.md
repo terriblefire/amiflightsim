@@ -3,9 +3,16 @@
 An open world civil flight simulator for accelerated Amigas (68030 at 50MHz and up, AGA),
 to be built from real-world scenery and navigation data. GPL v2 or later, see `COPYING`.
 
+**To fly it**, download `amifs.lha` from the
+[vLATEST release](https://github.com/terriblefire/amiflightsim/releases/tag/vLATEST), unpack it
+anywhere on your Amiga (`lha x amifs.lha`) and double-click the icon for your processor. Nothing is
+installed. It is a test release: it has not been run on a real Amiga yet.
+
 So far: the flat-shaded renderer, 104 km square of real scenery round EGPK (Glasgow
 Prestwick), and a light aircraft of the Cessna 172 class to fly over it, with the six basic
 instruments. The airport has its buildings, runway markings and lights, and working PAPIs. There is no engine sound yet.
+
+## Building it
 
     make -j8             build/amifs.030 and build/amifs.060, and the Mac tools
     make fetch           download the scenery's source data to cache/ (make does it if need be)
@@ -14,11 +21,14 @@ instruments. The airport has its buildings, runway markings and lights, and work
     make test-input      keys, played into the emulated Amiga
     make bench           relative timings of the 68030 build
     make run CPU=68030   fly it in FS-UAE
+    make release         build/release/amifs.lha, the drawer for an Amiga
 
-On the Amiga, `egpk.world` goes in the same drawer as the program; without it there is only a
-small made-up test scene.
+On the Amiga, `egpk.world` and `egpk.nav` go in the same drawer as the program; without them there is
+only a small made-up test scene.
 
 It needs `m68k-amigaos-gcc`, `vasmm68k_mot`, Python 3.11, and `~/git/aimatic` for the emulator.
+
+## Flying it
 
 | Control | |
 |---|---|
@@ -105,12 +115,16 @@ the ILS glide slope: above the middle, you are too low. All headings are true, n
 To take off: hold A for full power, pull gently at 55 knots, and climb at about 75. To land:
 65 knots with flaps down, power off over the threshold, and pull back slowly to touch down.
 
+## Timings and scenery
+
 `amifs BENCH` shows the test views five times and writes the timings to `amifs.log`.
 
 The scenery is made by `tools/make_world.py` from Copernicus elevation, ESA WorldCover land cover,
 NATS's UK beacons, frequencies, waypoints and procedures, FlightGear's airport layouts, and
 OpenStreetMap's buildings (few have a height there, so most heights are guesses). NATS does not allow its
-data sets to be passed on as they are, so `tools/fetch.sh` downloads them. Ask NATS before giving a scenery pack to others. The pack's credits file has their terms, and has to go with it.
+data sets to be passed on as they are, so `tools/fetch.sh` downloads them. What is made from them is only in
+`egpk.nav`, and [its terms](https://nats-uk.ead-it.com/cms-nats/opencms/en/agb/) allow that, at your own
+risk. The pack's credits file has to go with it.
 
 ## Flying it from a script
 

@@ -5,7 +5,7 @@ dir=build/bench
 rm -rf "$dir"
 mkdir -p "$dir"
 cp build/amifs.030 "$dir/amifs"
-cp build/world/egpk.world "$dir/"
+cp build/world/egpk.world build/world/egpk.nav "$dir/"
 export AIMATIC_HEADLESS=1 AIMATIC_RUN_FRAMES=${AIMATIC_RUN_FRAMES:-6000} AMIFS_CPU=68030 AMIFS_TIMED=1
 AIMATIC_FSUAE="$PWD/tests/fsuae.sh" "${AIMATIC:-$HOME/git/aimatic}/kit/amiga_run.sh" a1200 "$dir" "failat 21
 amifs BENCH 1 >out.txt"

@@ -4,22 +4,26 @@
  *   long     range[LODS]
  *   objects  long x, y, z, radius, detail; for each level: scale, verts, faces, decals, indices
  *   then for each object and level: the vertices, faces (decals last) and indices
- *   long     radio beacons, and then each: a station_t
- *   long     airports, runways, radio channels, and then all of each: airport_t and so on
  *   long     map cells across, metres to a cell, and then the map, a byte a cell
- *   long     procedures, points, and then all of each: procedure_t without its last, waypoint_t
  *   long     holding points, and then each: a hold_t
  *   long     hours, fleets, routes, points, and then all of each: fleet_t and so on
+ * What NATS publishes is in a file of its own beside it, with .nav for .world:
+ *   long     'AFSN', version
+ *   long     radio beacons, and then each: a station_t
+ *   long     airports, runways, radio channels, and then all of each: airport_t and so on
+ *   long     procedures, points, and then all of each: procedure_t without its last, waypoint_t
  */
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "core/aircraft.h"
 #include "core/world.h"
 
-#define MAGIC   0x41465357L
-#define VERSION 8
+#define MAGIC     0x41465357L
+#define NAV_MAGIC 0x4146534eL
+#define VERSION   9
 
 static scene_t scene;
 static camera_t start;
@@ -128,9 +132,9 @@ static int within(int32_t first, int32_t n, uint32_t all)
 	return first >= 0 && n >= 0 && (uint32_t)first <= all && (uint32_t)n <= all - (uint32_t)first;
 }
 
-static int get_map(FILE *in)
+static int get_airports(FILE *in)
 {
-	int32_t n[3], size[2];
+	int32_t n[3];
 	uint32_t i;
 
 	if (!get_longs(in, n, 3) || n[0] < 0 || n[1] < 0 || n[2] < 0)
@@ -138,8 +142,7 @@ static int get_map(FILE *in)
 	scene.airport = get_array(in, sizeof *scene.airport, (size_t)n[0]);
 	scene.strip = get_array(in, sizeof *scene.strip, (size_t)n[1]);
 	scene.channel = get_array(in, sizeof *scene.channel, (size_t)n[2]);
-	if (!scene.airport || !scene.strip || !scene.channel || !get_longs(in, size, 2)
-	    || size[0] < 1 || size[0] > 0x7fff || size[1] < 1)
+	if (!scene.airport || !scene.strip || !scene.channel)
 		return 0;
 	scene.airports = (uint32_t)n[0];
 	scene.strips = (uint32_t)n[1];
@@ -154,6 +157,15 @@ static int get_map(FILE *in)
 	swap32(scene.strip, scene.strips * 4);
 	for (i = 0; i < scene.channels; i++)
 		swap32(&scene.channel[i].khz, 1);
+	return 1;
+}
+
+static int get_map(FILE *in)
+{
+	int32_t size[2];
+
+	if (!get_longs(in, size, 2) || size[0] < 1 || size[0] > 0x7fff || size[1] < 1)
+		return 0;
 	scene.map_size = size[0];
 	scene.map_cell = size[1];
 	scene.map = get_array(in, (size_t)size[0], (size_t)size[0]);
@@ -250,6 +262,38 @@ static int get_routes(FILE *in)
 	return 1;
 }
 
+static const char damaged[] = "the scenery is damaged, or there is not enough memory for it";
+static const char other_version[] = "the scenery is for another version of AmiFS";
+
+/* what is beside the world file: NULL = all well */
+static const char *get_nav(const char *path)
+{
+	size_t stem = strlen(path);
+	char *name = malloc(stem + 5);
+	const char *error = NULL;
+	int32_t head[2];
+	FILE *in;
+
+	if (!name)
+		return damaged;
+	strcpy(name, path);
+	if (stem > 6 && !strcmp(name + stem - 6, ".world"))
+		stem -= 6;
+	strcpy(name + stem, ".nav");
+	in = fopen(name, "rb");
+	free(name);
+	if (!in)
+		return "the .nav file is missing: it goes beside the .world file";
+	if (!get_longs(in, head, 2) || head[0] != NAV_MAGIC)
+		error = damaged;
+	else if (head[1] != VERSION)
+		error = other_version;
+	else if (!get_stations(in) || !get_airports(in) || !get_procedures(in))
+		error = damaged;
+	fclose(in);
+	return error;
+}
+
 const scene_t *world_open(const char *path, const char **error)
 {
 	FILE *in = *path ? fopen(path, "rb") : NULL;
@@ -261,10 +305,10 @@ const scene_t *world_open(const char *path, const char **error)
 		*error = "";
 		return NULL;
 	}
-	*error = "the world file is damaged, or there is not enough memory for it";
+	*error = damaged;
 	ok = get_longs(in, head, 7 + LODS) && head[0] == MAGIC;
 	if (ok && head[1] != VERSION) {
-		*error = "the world file is for another version of AmiFS";
+		*error = other_version;
 		ok = 0;
 	}
 	if (ok) {
@@ -308,11 +352,12 @@ const scene_t *world_open(const char *path, const char **error)
 	for (i = 0; ok && i < scene.objects; i++)
 		for (l = 0; ok && l < LODS; l++)
 			ok = get_mesh(in, &scene.object[i].lod[l]);
-	ok = ok && get_stations(in) && get_map(in) && get_procedures(in) && get_holds(in) && get_routes(in);
+	ok = ok && get_map(in) && get_holds(in) && get_routes(in);
 	fclose(in);
 	if (ok) {
-		*error = NULL;
-		return &scene;
+		*error = get_nav(path);
+		if (!*error)
+			return &scene;
 	}
 	world_close();
 	return NULL;

@@ -5,6 +5,7 @@ and an airport (FlightGear's apt.dat, OurAirports, OpenStreetMap). See make_worl
 Everything is on a flat metre grid (transverse Mercator, centred on the main runway), x east
 and y north, cut into 8 km tiles. The file format is in src/core/world.c."""
 import argparse
+import csv
 import math
 import multiprocessing
 import struct
@@ -28,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from airfield import SHOULDER, airport_objects, read_buildings, read_holds, shoulder_sides  # noqa: E402
 from approach import Ground, read_approaches  # noqa: E402
 from apt import read_airport  # noqa: E402
-from nav import read_airfields, read_runways, read_stations  # noqa: E402
+from nav import FOOT, read_airfields, read_stations  # noqa: E402
 import procedures  # noqa: E402
 from routes import pack as pack_routes  # noqa: E402
 from mesh import FACE_SKIRT, LODS, RAMPS, Mesh, quarter, rgb, shade  # noqa: E402
@@ -46,6 +47,7 @@ LAKE_KM2 = (0.06, 0.3, 1.5, 6.0)        # smallest water kept
 COVER_BLUR = (200, 400, 800, 1600)      # land cover patches smaller than this merge
 SKIRT = (25, 60, 130, 250)              # how far skirts hang down
 BEACONS = 111000                        # metres from the airport (60 nautical miles)
+VERSION = 9                             # of both files, as in src/core/world.c
 MAP_CELL = 160                          # metres, of the picture for the moving map
 WATER = 80                              # WorldCover class
 
@@ -147,33 +149,48 @@ class Region:
 
 # ---- the airport ---------------------------------------------------------------------
 
-def read_field(cache, aip, icao, project):
-    """An airport with everything on it, checked against the survey."""
+def read_ends(path, icao, project):
+    """Where one can land, as OurAirports has it: [(name, threshold, metres high, runway's length)].
+    Its heights are to the foot. NATS's would do too, but this file is to be free of NATS's data."""
+    out = []
+    with open(path, encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            if r["airport_ident"] != icao or r["closed"] == "1":
+                continue
+            le, he = (np.array(project(float(r[f"{e}_longitude_deg"]), float(r[f"{e}_latitude_deg"]))) for e in ("le", "he"))
+            for e, at, other in (("le", le, he), ("he", he, le)):
+                shift = float(r[f"{e}_displaced_threshold_ft"] or 0) * FOOT
+                out.append((r[f"{e}_ident"], at + (other - at) * shift / math.dist(at, other),
+                            float(r[f"{e}_elevation_ft"]) * FOOT, float(r["length_ft"]) * FOOT))
+    return out
+
+
+def read_field(cache, icao, project):
+    """An airport with everything on it, checked against a second source."""
     airport = read_airport(cache / "apt.dat.gz", icao)
-    surveyed = [(r, project(*r["lonlat"]), r["z"]) for r in read_runways(aip).values() if r["airport"] == icao]
+    surveyed = read_ends(cache / "runways.csv", icao, project)
     buildings, tower = read_buildings(cache / f"{icao}.osm.json", project)
-    field = Field(airport, project, [(p, z) for _, p, z in surveyed], buildings)
+    field = Field(airport, project, [(p, z) for _, p, z, _ in surveyed], buildings)
 
     print(f"{icao}:")
     geod = pyproj.Geod(ellps="WGS84")
     names, bad = {}, 0
     for (_, two), (_, _, raw) in zip(field.runways, sorted(airport.runways, key=lambda r: -math.dist(r[2][0][1:3], r[2][1][1:3]))):
         for (old, at, shift), (_, other, _) in zip(two, two[::-1]):
-            r, p, z = min(surveyed, key=lambda s: math.dist(s[1], at + (other - at) * shift / math.dist(at, other)))
+            name, p, z, listed = min(surveyed, key=lambda s: math.dist(s[1], at + (other - at) * shift / math.dist(at, other)))
             off = math.dist(p, at + (other - at) * shift / math.dist(at, other))
             dz = abs(float(field.z(*p)) - z)
-            names[old] = r["name"]
-            print(f"  runway {old} is now {names[old]}: {off:.1f} m between FlightGear's threshold and NATS's, "
+            names[old] = name
+            print(f"  runway {old} is now {names[old]}: {off:.1f} m between FlightGear's threshold and OurAirports', "
                   f"height {field.z(*p):.1f} m, surveyed {z:.1f} m")
             bad += off > 25 or dz > 2
         real = geod.inv(raw[0][2], raw[0][1], raw[1][2], raw[1][1])[2]
         ours = math.dist(two[0][1], two[1][1])
-        listed = r["length"]
-        print(f"    length {ours:.1f} m here, {real:.1f} m on the globe, {listed:.0f} m by NATS")
+        print(f"    length {ours:.1f} m here, {real:.1f} m on the globe, {listed:.0f} m by OurAirports")
         bad += abs(ours - real) > 1 or abs(ours - listed) > 100
     if bad:
         raise SystemExit("the runways do not agree with the source data")
-    field.icao, field.names, field.surveys = icao, names, [p for _, p, _ in surveyed]
+    field.icao, field.names, field.surveys = icao, names, [p for _, p, _, _ in surveyed]
     field.holds = read_holds(cache / f"{icao}.osm.json", project, field)
     field.objects = airport_objects(airport, field, names, buildings, tower, project)
     return field
@@ -453,7 +470,7 @@ def main():
     args.add_argument("--also", nargs="*", default=[], help="other airports to build; each must lie in one tile")
     args.add_argument("--cache", type=Path, default=ROOT / "cache")
     args.add_argument("--tiles", type=int, default=13, help="across; odd, so the airport is mid-tile")
-    args.add_argument("--out", type=Path, required=True, help="the pack; pictures and credits go beside it")
+    args.add_argument("--out", type=Path, required=True, help="the pack, .world; its .nav, pictures and credits go beside it")
     args = args.parse_args()
     if args.tiles % 2 == 0:
         raise SystemExit("--tiles must be odd")
@@ -465,7 +482,7 @@ def main():
     project = pyproj.Transformer.from_crs("EPSG:4326", crs, always_xy=True).transform
     print(f"centre {lat:.5f}, {lon:.5f}")
     aip, ifp = (max(args.cache.glob(f"{kind}-*.zip")) for kind in ("aip", "ifp"))        # the latest
-    fields.extend(read_field(args.cache, aip, icao, project) for icao in [args.icao, *args.also])
+    fields.extend(read_field(args.cache, icao, project) for icao in [args.icao, *args.also])
     field = fields[0]
     names = field.names
 
@@ -499,26 +516,27 @@ def main():
     heading = round(math.atan2(d[0], d[1]) / (2 * math.pi) * 65536) & 0xffff
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "wb") as out:
-        out.write(struct.pack(">4s2i", b"AFSW", 8, len(tiles) + len(extras)))
+        out.write(struct.pack(">4s2i", b"AFSW", VERSION, len(tiles) + len(extras)))
         out.write(struct.pack(">4i", *(round(v * 256) for v in (*start, field.z(*start) + 2)), heading))
         out.write(struct.pack(f">{LODS}i", *(r * 256 for r in RANGE)))
         for head, _, _, _ in tiles + extras:
             out.write(head)
         for _, body, _, _ in tiles + extras:
             out.write(body)
-        out.write(struct.pack(">i", len(stations)))
-        for _, _, record, _ in stations:
-            out.write(record)
-        out.write(struct.pack(">3i", *(len(p) for p in places)) + b"".join(b"".join(p) for p in places))
         cells = region.moving_map()
         out.write(struct.pack(">2i", len(cells), MAP_CELL) + cells.tobytes())
-        out.write(flown)
         out.write(struct.pack(">i", sum(len(f.holds) for f in fields)))
         for f in fields:
             for h in f.holds:
                 x, y = h.stand
                 out.write(struct.pack(">5i", *(round(v * 256) for v in (x, y, f.z(x, y))), h.heading, h.course))
         out.write(pack_routes(ROOT / f"data/{args.icao}-routes.json", project))
+    with open(args.out.with_suffix(".nav"), "wb") as out:
+        out.write(struct.pack(">4s2i", b"AFSN", VERSION, len(stations)))
+        for _, _, record, _ in stations:
+            out.write(record)
+        out.write(struct.pack(">3i", *(len(p) for p in places)) + b"".join(b"".join(p) for p in places))
+        out.write(flown)
     counts = np.array([t[2] for t in tiles])
     for l in range(LODS):
         print(f"  level {l}: {counts[:, l, 1].mean():.0f} faces a tile, at most {counts[:, l, 1].max()}; "
@@ -543,13 +561,17 @@ Read from https://registry.opendata.aws/copernicus-dem
 ESA WorldCover 2021 (CC BY 4.0): (c) ESA WorldCover project 2021 / Contains modified Copernicus
 Sentinel data (2021) processed by ESA WorldCover consortium. doi:10.5281/zenodo.7254221
 
-Radio beacons, frequencies, runway names, thresholds and elevations, waypoints, and the departures,
-arrivals and GPS approaches: (c) NATS, from the UK AIP digital data sets, simplified and changed.
-The set with the procedures is published for evaluation. NATS does not endorse this scenery.
-https://nats-uk.ead-it.com
+Airport layout: FlightGear's apt.dat, (c) 2013 Robin A. Peel and the FlightGear team, GPL v2 or later.
 
-Airport layout, and the airports that are not in those: FlightGear's apt.dat, (c) 2013 Robin A.
-Peel and the FlightGear team, GPL v2 or later.
+The names, ends and elevations of the runways in the landscape: OurAirports, https://ourairports.com,
+public domain.
+
+Radio beacons, airports and their frequencies, runway thresholds, waypoints, and the departures,
+arrivals and GPS approaches: (c) NATS, from the UK AIP digital data sets, selected, converted and
+simplified. They are only in the file whose name ends in .nav, with the small airports that NATS
+does not list, which are from FlightGear's apt.dat. The set with the procedures is published for
+evaluation. NATS has not checked this scenery and does not endorse it. Its terms:
+https://nats-uk.ead-it.com/cms-nats/opencms/en/agb/
 
 The ILS approaches were worked out from the beacons and the elevation. They are not the published
 ones.
@@ -561,7 +583,8 @@ Few have a height there: most heights are guesses from the size of the building.
 The routes of other aircraft: flight recordings by adsb.lol and its contributors, https://adsb.lol.
 They are available under the Open Database License (ODbL) 1.0, and so are the routes in this pack.
 
-The data has been simplified and changed. It is not for real navigation.
+The data has been simplified and changed, may be wrong, and goes out of date. NEVER USE IT FOR REAL
+NAVIGATION.
 """
 
 if __name__ == "__main__":

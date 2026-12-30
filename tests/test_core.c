@@ -350,45 +350,81 @@ static void check_airfield(const scene_t *scene)
 	CHECK(up > 8 && up < 30 && best > 100, "bad take-off");
 }
 
+static char *read_all(const char *path, long *size)
+{
+	FILE *f = fopen(path, "rb");
+	char *data = NULL;
+
+	if (f) {
+		fseek(f, 0, SEEK_END);
+		*size = ftell(f);
+		rewind(f);
+		data = malloc((size_t)*size);
+		if (data && fread(data, (size_t)*size, 1, f) != 1) {
+			free(data);
+			data = NULL;
+		}
+		fclose(f);
+	}
+	CHECK(data, "cannot read %s", path);
+	return data;
+}
+
+static void write_all(const char *path, const char *data, long size)
+{
+	FILE *f = fopen(path, "wb");
+
+	CHECK(f && fwrite(data, (size_t)size, 1, f) == 1, "cannot write %s", path);
+	if (f)
+		fclose(f);
+}
+
 static void test_world(void)
 {
-	static const char *path = "build/world/egpk.world", *bad = "build/world/damaged.world";
+	static const char *good[2] = { "build/world/egpk.world", "build/world/egpk.nav" };
+	static const char *bad[2] = { "build/world/damaged.world", "build/world/damaged.nav" };
+	/* a byte to spoil, and whether that has to be noticed; the last is a file cut short */
+	static const struct { long at; int must; } harm[2][6] = {
+		{ { 0, 1 }, { 4, 1 }, { 60, 0 }, { 300, 0 }, { 100000, 0 }, { -1, 1 } },
+		{ { 0, 1 }, { 4, 1 }, { 8, 1 }, { 12, 1 }, { 300, 0 }, { -1, 1 } },
+	};
 	const char *error = "not set";
-	const scene_t *scene = world_open(path, &error);
-	FILE *f = fopen(path, "rb");
-	char *data;
-	long size;
-	int i;
+	const scene_t *scene = world_open(good[0], &error);
+	char *data[2];
+	long size[2];
+	int i, k;
 
-	CHECK(scene && f && !error, "cannot load %s: %s", path, error);
-	if (!scene || !f)
+	CHECK(scene && !error, "cannot load %s: %s", good[0], error);
+	if (!scene)
 		return;
 	check_frames(scene, &world_views);
 	check_airfield(scene);
 	world_close();
-	fseek(f, 0, SEEK_END);
-	size = ftell(f);
-	rewind(f);
-	data = malloc((size_t)size);
-	CHECK(data && fread(data, (size_t)size, 1, f) == 1, "cannot read %s", path);
-	fclose(f);
-	for (i = 0; i < 6; i++) {
-		static const long at[6] = { 0, 4, 60, 300, 100000, 0 };
-		char old = data[at[i]];
-		FILE *out = fopen(bad, "wb");
+	for (k = 0; k < 2; k++)
+		if (!(data[k] = read_all(good[k], &size[k])))
+			return;
+	write_all(bad[0], data[0], size[0]);
+	remove(bad[1]);
+	CHECK(!world_open(bad[0], &error) && strstr(error, "missing"), "a missing .nav: %s", error);
+	for (k = 0; k < 2; k++) {
+		write_all(bad[!k], data[!k], size[!k]);
+		for (i = 0; i < 6; i++) {
+			long at = harm[k][i].at;
 
-		data[at[i]] = (char)~old;
-		if (i == 5)
-			data[at[i]] = old;
-		fwrite(data, (size_t)(i == 5 ? size - 1 : size), 1, out);
-		fclose(out);
-		data[at[i]] = old;
-		scene = world_open(bad, &error);
-		CHECK(!scene || (i > 1 && i < 5), "damaged file %d was accepted", i);
-		world_close();
+			if (at >= 0)
+				data[k][at] = (char)~data[k][at];
+			write_all(bad[k], data[k], at < 0 ? size[k] - 1 : size[k]);
+			if (at >= 0)
+				data[k][at] = (char)~data[k][at];
+			scene = world_open(bad[0], &error);
+			CHECK(!scene || !harm[k][i].must, "damage %d to %s was accepted", i, good[k]);
+			world_close();
+		}
 	}
-	remove(bad);
-	free(data);
+	for (k = 0; k < 2; k++) {
+		remove(bad[k]);
+		free(data[k]);
+	}
 }
 
 static int find_station(const scene_t *s, const char *name)

@@ -12,6 +12,8 @@
 #                transform and fill code. They are not what a real Amiga does.
 #   make shot        a picture of the Amiga's actual display (build/shot/)
 #   make run         fly it in FS-UAE (CPU=68060 or 68030)
+#   make release     build/release/amifs.lha: a drawer to unpack and run on an Amiga
+#   make test-icon   start the programs of that drawer the way Workbench does
 #   make clean
 #
 # build/amifs.030 is for the 68030, build/amifs.060 for the 68060. (The 68060 traps
@@ -59,7 +61,7 @@ AMI_CFLAGS   = -std=gnu99 -O2 -fbbb=abcfhilmnprsz0 -fomit-frame-pointer -m$(1) -
 HOST_CORE := $(CORE:src/%.c=build/host/%.o) build/host/sintab.o $(HOST_LOOPS)
 
 TESTS := maths matrix clip fill frames panel papi nav gps approach atc traffic world flight
-.PHONY: all world fetch test $(TESTS:%=test-%) test-amiga test-030 test-060 test-flights-030 test-flights-060 test-input bench shot shot-030 shot-060 run clean
+.PHONY: all world fetch test $(TESTS:%=test-%) test-amiga test-030 test-060 test-flights-030 test-flights-060 test-input bench shot shot-030 shot-060 run release test-icon clean
 all: build/amifs-host build/test_core build/amifs.030 build/amifs.060 world build/sendkeys
 
 $(SINTAB): tools/gen_sintab.py
@@ -163,12 +165,18 @@ test-030 test-060: test-%: build/amifs.% build/amifs-host build/frames.host buil
 test-flights-030 test-flights-060: test-flights-%: build/flights.% build/flights-host $(WORLD)
 	tests/run_flights.sh 68$* build/flights.$*
 
-build/sendkeys: tests/sendkeys.c
+build/sendkeys build/icons: build/%: tests/%.c
 	@mkdir -p $(dir $@)
 	$(CC68) $(call AMI_CFLAGS,68030) -o $@ $<
 
 test-input: build/amifs.030 build/sendkeys $(WORLD)
 	tests/run_input.sh
+
+release: build/amifs.030 build/amifs.060 $(WORLD)
+	python3.11 tools/release.py $(VERSION)
+
+test-icon: release build/sendkeys build/icons
+	tests/run_icons.sh
 
 bench: build/amifs.030 $(WORLD)
 	tests/run_bench.sh
@@ -180,7 +188,7 @@ shot-030 shot-060: shot-%: build/amifs.%
 run: build/amifs.030 build/amifs.060 $(WORLD)
 	rm -rf build/hd && mkdir -p build/hd/s
 	cp build/amifs.$(CPU:68%=%) build/hd/amifs
-	cp $(WORLD) build/hd/
+	cp $(WORLD) $(WORLD:.world=.nav) build/hd/
 	printf 'amifs\n' > build/hd/s/startup-sequence
 	AMIFS_CPU=$(CPU) AMIFS_PLAY=1 AIMATIC_FSUAE=$(CURDIR)/tests/fsuae.sh $(AIMATIC)/kit/run.sh a1200 build/hd
 

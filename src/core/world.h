@@ -6,7 +6,7 @@
 
 #define WORLD_VIEWS 36
 
-/* Load a pack. NULL = failed, and *error says why ("" = there is no such file); if it
+/* Load a pack, NAME.world, and the NAME.nav beside it. NULL = failed, and *error says why ("" = there is no such file); if it
  * worked, *error is NULL. */
 const scene_t *world_open(const char *path, const char **error);
 void world_close(void);

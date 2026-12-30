@@ -7,11 +7,13 @@
  *   amifs BENCH [N]  show every test view N times (5) and write the timings to amifs.log
  *   amifs TEST FILE [WORLD]  write the test views to a file, without opening a screen
  *   amifs SHOW N     show test view N for ten seconds
+ * From its icon it flies too, and what goes wrong comes in a requester.
  */
 #include <exec/execbase.h>
 #include <dos/var.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
+#include <proto/intuition.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +31,8 @@
 
 /* libnix starts us with at least this much: the usual 4096 were nearly used up. */
 unsigned long __stack = 65536;
+/* From an icon it takes us to the icon's drawer, and what we print goes here. */
+const char *__stdiowin = "NIL:";
 
 #define BENCH_ROUNDS 5
 #define WORLD_FILE   "egpk.world"
@@ -266,6 +270,18 @@ static void fly(const scene_t *scene, int tell, char **aloft)
 	       f.crashed ? "crashed" : f.on_ground ? "on the ground" : "flying");
 }
 
+/* what went wrong, where whoever started us will see it */
+static void complain(int from_icon, const char *error)
+{
+	struct EasyStruct say = { sizeof say, 0, (STRPTR)"AmiFS", (STRPTR)"%s", (STRPTR)"OK" };
+
+	if (from_icon)
+		EasyRequest(NULL, &say, NULL, (ULONG)error);
+	else
+		printf("amifs: %s\n", error);
+}
+
+/* argc is 0 from an icon */
 int main(int argc, char **argv)
 {
 	const scene_t *scene = NULL;
@@ -275,7 +291,7 @@ int main(int argc, char **argv)
 	int show = argc == 3 && !stricmp(argv[1], "SHOW") ? atoi(argv[2]) : -1;
 
 	if (!(SysBase->AttnFlags & AFF_68020)) {
-		fprintf(stderr, "amifs: needs a 68030 or better\n");
+		complain(!argc, "This needs a 68030 or better.");
 		return 20;
 	}
 	palette_init();
@@ -313,6 +329,6 @@ int main(int argc, char **argv)
 	testscene_close();
 	free(frame);
 	if (error)
-		printf("amifs: %s\n", error);
+		complain(!argc, error);
 	return error ? 20 : 0;
 }

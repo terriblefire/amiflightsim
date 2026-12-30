@@ -15,7 +15,7 @@ fly()
 	dir=$all/$1$2
 	mkdir -p "$dir"
 	cp "$exe" "$dir/flights"
-	cp build/world/egpk.world "$dir/"
+	cp build/world/egpk.world build/world/egpk.nav "$dir/"
 	build/flights-host build/world/egpk.world "$1" 24000 $2 >"$dir/host.txt" 2>&1
 	# this many of its frames at most: three times what it takes
 	AIMATIC_RUN_FRAMES=6000 "$AIMATIC/kit/amiga_run.sh" a1200 "$dir" "failat 21
