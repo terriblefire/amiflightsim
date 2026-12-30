@@ -126,6 +126,20 @@ data sets to be passed on as they are, so `tools/fetch.sh` downloads them. What 
 `egpk.nav`, and [its terms](https://nats-uk.ead-it.com/cms-nats/opencms/en/agb/) allow that, at your own
 risk. The pack's credits file has to go with it.
 
+## Gazetteers
+
+There is one for each country, in `data/<country>/gazetteer.json`; so far the UK's. It has the aerodromes
+with their runways, frequencies and ILSs, the beacons, and the published ILS approaches: heights, tracks,
+minima and what to do when going round. All have the same form, which is explained at the top of the file.
+
+`make gazetteer COUNTRY=uk` makes it again, for a new edition of the AIP: put its date in
+`tools/fetch.sh` first. The approaches are only published as charts, which `tools/uk_charts.py` downloads
+and reads. What it reads has to agree with the rest of the chart and with NATS's data set; a chart that
+does not, or that cannot be read, is listed in the output and in the file. The charts stay in `cache/`: they may
+not be passed on. For another country, write a `tools/<country>.py` like `tools/uk.py`.
+
+AmiFS does not use the gazetteer yet.
+
 ## Flying it from a script
 
 `tools/drive.py` (run it with `.venv/bin/python`) starts AmiFS in an emulator, hidden or with

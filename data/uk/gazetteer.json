@@ -1,0 +1,4998 @@
+{
+ "country": "United Kingdom",
+ "date": "2026-12-24",
+ "source": "(c) NATS, from the UK AIP: selected, converted and simplified from its digital data set, and read from its approach charts by program. NATS has not checked it and does not endorse it.",
+ "terms": "https://nats-uk.ead-it.com/cms-nats/opencms/en/agb/",
+ "warning": "For AmiFS only. May be wrong, and goes out of date. NEVER USE IT FOR REAL NAVIGATION.",
+ "units": "Altitudes and elevations in feet above the sea, distances in nautical miles, lengths in metres, MHz (NDBs: kHz). Positions are latitude, longitude. 'course' is true, all else magnetic.",
+ "beacon": {"miles": "how far it is good for, where the source says so"},
+ "approach": {
+  "for": "categories of aircraft",
+  "from": "beacons where it starts; none: by radar",
+  "out": "tracks from the beacon, for each category; 'then': flown next, before turning back",
+  "in": "course of the ILS",
+  "final": "where the descent begins: [distance, altitude]",
+  "distances": "all that are marked on the side view",
+  "heights": "altitudes on the glide slope: [distance, altitude]",
+  "dme_at_threshold": "what the DME reads there, if not 0",
+  "minima": "lowest altitude without sight of the runway, for each category, with the usual climb after it",
+  "missed": "the go-around",
+  "silent": "the go-around if the radio fails, where it differs",
+  "notes": "misprints on the chart"
+ },
+ "ils_without_approach": ["EGNO 25", "EGPB 09", "EGPO 18", "EGPO 36"],
+ "charts_not_read": [],
+ "aerodromes": {
+  "EGAA": {
+   "name": "BELFAST ALDERGROVE",
+   "at": [54.657517, -6.215713],
+   "elevation": 268,
+   "variation": -1.2,
+   "transition": 6000,
+   "radio": [
+    ["126.130", "INFORMATION"],
+    ["121.755", "GROUND"],
+    ["118.305", "TOWER"],
+    ["133.130", "APPROACH"],
+    ["120.905", "DIRECTOR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "07": {"threshold": [54.652256, -6.235241], "elevation": 206, "course": 65.0703, "length": 2780},
+    "17": {
+     "threshold": [54.657921, -6.228623],
+     "elevation": 206,
+     "course": 161.9547,
+     "length": 1891,
+     "ils": {
+      "ident": "IFT",
+      "mhz": 110.9,
+      "localizer": [54.641108, -6.219174],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [54.655223, -6.229059]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/VOR",
+       "for": "ABCD",
+       "from": ["BEL"],
+       "out": {"ABCD": 343},
+       "then": [298],
+       "in": 163,
+       "final": [7.1, 2500],
+       "distances": [1.0, 4.0, 7.1],
+       "heights": [[6.0, 2170], [5.0, 1850], [4.0, 1530], [3.0, 1210], [2.0, 890], [1.0, 570]],
+       "minima": {"A": 373, "B": 384, "C": 397, "D": 410},
+       "missed": "Continuous climb to 3000. Initially, straight ahead to 1200 then climbing right turn onto track 254° to 3000, then turn right to VOR BEL or as directed."
+      }
+     ]
+    },
+    "25": {
+     "threshold": [54.662775, -6.196178],
+     "elevation": 268,
+     "course": 245.1022,
+     "length": 2780,
+     "ils": {
+      "ident": "IAG",
+      "mhz": 109.9,
+      "localizer": [54.650882, -6.24033],
+      "slope": 3.0,
+      "rdh": 52,
+      "glide": [54.660457, -6.200391]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "from": ["BEL"],
+       "out": {"AB": 60, "CD": 52},
+       "in": 246,
+       "final": [6.8, 2500],
+       "distances": [1.0, 4.3, 6.8, 9.4],
+       "heights": [[6.0, 2230], [5.0, 1910], [4.0, 1590], [3.0, 1280], [2.0, 960], [1.0, 640]],
+       "minima": {"A": 416, "B": 427, "C": 438, "D": 450},
+       "missed": "Climb straight ahead to 2500 then climbing turn right and proceed to VOR BEL to join the 050° hold at 3000 or as directed."
+      }
+     ]
+    },
+    "35": {"threshold": [54.642553, -6.219988], "elevation": 258, "course": 341.9618, "length": 1891}
+   }
+  },
+  "EGAB": {
+   "name": "ENNISKILLEN/ST ANGELO",
+   "at": [54.39861, -7.65194],
+   "elevation": 159,
+   "variation": -1.7,
+   "transition": 3000,
+   "radio": [["123.205", "RADIO"]],
+   "runways": {
+    "14": {"threshold": [54.402544, -7.657344], "elevation": 154, "course": 139.6705, "length": 1220},
+    "32": {"threshold": [54.395753, -7.647464], "elevation": 154, "course": 319.6785, "length": 1220}
+   }
+  },
+  "EGAC": {
+   "name": "BELFAST/CITY",
+   "at": [54.618111, -5.872502],
+   "elevation": 15,
+   "variation": -1.0,
+   "transition": 6000,
+   "radio": [
+    ["124.580", "INFORMATION"],
+    ["122.830", "TOWER"],
+    ["130.855", "APPROACH"],
+    ["134.805", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "04": {
+     "threshold": [54.612039, -5.879762],
+     "elevation": 13,
+     "course": 34.7575,
+     "length": 1829,
+     "ils": {
+      "ident": "IHBD",
+      "mhz": 108.1,
+      "localizer": [54.626731, -5.862192],
+      "glide": [54.615015, -5.879027],
+      "dme": [54.619525, -5.874983]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABC",
+       "from": ["HB"],
+       "out": {"ABC": 216},
+       "in": 36,
+       "final": [6.1, 2000],
+       "distances": [1.0, 4.0, 6.1, 11.0],
+       "heights": [[6.0, 1990], [5.0, 1670], [4.0, 1360], [3.0, 1040], [2.0, 720], [1.0, 400]],
+       "dme_at_threshold": -0.06,
+       "minima": {"A": 636, "B": 644, "C": 652},
+       "missed": "Climb straight ahead to 3000 or I-HBD DME 8 whichever is the earlier then turn right to return to NDB(L) HB to enter the hold at 3000 or as directed."
+      }
+     ]
+    },
+    "22": {
+     "threshold": [54.624857, -5.864431],
+     "elevation": 12,
+     "course": 214.77,
+     "length": 1829,
+     "ils": {
+      "ident": "IBFH",
+      "mhz": 108.1,
+      "localizer": [54.610672, -5.881396],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [54.623335, -5.868519],
+      "dme": [54.619525, -5.874983]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABC",
+       "from": ["HB"],
+       "out": {"ABC": 36},
+       "then": [81],
+       "in": 216,
+       "final": [6.1, 2000],
+       "distances": [1.0, 4.0, 6.1, 10.0],
+       "heights": [[6.0, 1990], [5.0, 1670], [4.0, 1350], [3.0, 1030], [2.0, 720], [1.0, 400]],
+       "dme_at_threshold": -0.05,
+       "minima": {"A": 598, "B": 608, "C": 619},
+       "missed": "Climb straight ahead to 3000 or I-BFH DME 8 whichever is the earlier then turn left to return to NDB(L) HB to enter the hold at 3000 or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGAD": {
+   "name": "NEWTOWNARDS",
+   "at": [54.581005, -5.692025],
+   "elevation": 7,
+   "variation": -1.0,
+   "transition": 3000,
+   "radio": [["128.305", "RADIO"]],
+   "runways": {
+    "03": {"threshold": [54.577964, -5.695167], "elevation": 7, "course": 30.9656, "length": 790},
+    "08": {"threshold": [54.580402, -5.695284], "elevation": 6, "course": 77.0013, "length": 564},
+    "15": {"threshold": [54.58473, -5.692394], "elevation": 6, "course": 149.4383, "length": 640},
+    "21": {"threshold": [54.583466, -5.689483], "elevation": 6, "course": 210.9703, "length": 790},
+    "26": {"threshold": [54.581281, -5.688726], "elevation": 5, "course": 257.0066, "length": 564},
+    "33": {"threshold": [54.58104, -5.688643], "elevation": 5, "course": 329.4414, "length": 640}
+   }
+  },
+  "EGAE": {
+   "name": "LONDONDERRY/EGLINTON",
+   "at": [55.042677, -7.161972],
+   "elevation": 23,
+   "variation": -1.6,
+   "transition": 3000,
+   "radio": [["119.380", "INFORMATION"], ["134.155", "TOWER"], ["123.630", "APPROACH"], ["121.605", "FIRE"]],
+   "runways": {
+    "08": {
+     "threshold": [55.040333, -7.175427],
+     "elevation": 21,
+     "course": 73.117,
+     "length": 1969,
+     "ils": {
+      "ident": "IEGN",
+      "mhz": 108.3,
+      "localizer": [55.045359, -7.152667],
+      "slope": 3.0,
+      "rdh": 60,
+      "glide": [55.042194, -7.170762]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME Z (OFFSET LOC)",
+       "for": "ABCD",
+       "from": ["EGT"],
+       "out": {"AB": 244, "CD": 234},
+       "in": 72,
+       "final": [7.6, 2500],
+       "distances": [1.0, 4.0, 7.6, 10.6],
+       "heights": [[7.0, 2310], [6.0, 1990], [5.0, 1670], [4.0, 1350], [3.0, 1040], [2.0, 720], [1.0, 400]],
+       "minima": {"A": 293, "B": 293, "C": 293, "D": 293},
+       "missed": "Climb straight ahead to 2500 then turn left to NDB(L) EGT to hold at 2500 or as directed."
+      },
+      {
+       "name": "ILS/DME Y (OFFSET LOC)",
+       "for": "AB",
+       "from": ["EGT"],
+       "out": {"AB": 242},
+       "in": 72,
+       "final": [6.1, 2000],
+       "distances": [1.0, 4.0, 6.1, 9.1],
+       "heights": [[6.0, 1990], [5.0, 1670], [4.0, 1350], [3.0, 1040], [2.0, 720], [1.0, 400]],
+       "minima": {"A": 293, "B": 293},
+       "missed": "Climb straight ahead to 2500 then turn left to NDB(L) EGT to hold at 2500 or as directed."
+      }
+     ]
+    },
+    "26": {
+     "threshold": [55.045242, -7.147238],
+     "elevation": 11,
+     "course": 253.1401,
+     "length": 1969,
+     "ils": {
+      "ident": "IEGT",
+      "mhz": 108.3,
+      "localizer": [55.039326, -7.181198],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [55.045326, -7.152483]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["EGT"],
+       "out": {"ABCD": 75},
+       "in": 255,
+       "final": [7.7, 2500],
+       "distances": [1.0, 4.0, 7.7, 10.0],
+       "heights": [[7.0, 2290], [6.0, 1970], [5.0, 1650], [4.0, 1330], [3.0, 1020], [2.0, 700], [1.0, 380]],
+       "minima": {"A": 166, "B": 173, "C": 502, "D": 512},
+       "missed": "Climb straight ahead to 630, then turn right to track 065° continuing climb to 2500. On reaching 2500 turn right to NDB(L) EGT to hold at 2500 or as directed. MAX 140KIAS (180KIAS CAT C,D) until established on track 065°."
+      }
+     ]
+    }
+   }
+  },
+  "EGBB": {
+   "name": "BIRMINGHAM",
+   "at": [52.453855, -1.748029],
+   "elevation": 339,
+   "variation": 0.7,
+   "transition": 6000,
+   "radio": [
+    ["136.030", "INFORMATION"],
+    ["121.805", "GROUND"],
+    ["121.930", "GROUND"],
+    ["118.305", "TOWER"],
+    ["123.980", "DIRECTOR"],
+    ["131.005", "DIRECTOR"],
+    ["131.330", "DIRECTOR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "15": {
+     "threshold": [52.463477, -1.75873],
+     "elevation": 303,
+     "course": 145.808,
+     "length": 3052,
+     "ils": {
+      "ident": "IBIR",
+      "mhz": 110.1,
+      "localizer": [52.442051, -1.734913],
+      "slope": 3.0,
+      "rdh": 55,
+      "glide": [52.460202, -1.757769]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["BHX"],
+       "out": {"AB": 316, "CD": 311},
+       "in": 145,
+       "final": [6.7, 2500],
+       "distances": [1.0, 4.0, 6.7, 9.0],
+       "heights": [[6.0, 2280], [5.0, 1960], [4.0, 1640], [3.0, 1320], [2.0, 1000]],
+       "minima": {"A": 466, "B": 474, "C": 485, "D": 497},
+       "missed": "Climb straight ahead to 1000, then turn right onto track 165° to 3000, then as directed by ATC."
+      }
+     ]
+    },
+    "33": {
+     "threshold": [52.446271, -1.739601],
+     "elevation": 328,
+     "course": 325.823,
+     "length": 3052,
+     "ils": {
+      "ident": "IBM",
+      "mhz": 110.1,
+      "localizer": [52.466714, -1.762331],
+      "slope": 3.0,
+      "rdh": 54,
+      "glide": [52.447876, -1.743875]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["BHX"],
+       "out": {"AB": 157, "CD": 169},
+       "in": 325,
+       "final": [5.1, 2000],
+       "distances": [1.0, 4.0, 5.1, 7.0],
+       "heights": [[5.0, 1970], [4.0, 1660], [3.0, 1340], [2.0, 1020], [1.0, 700]],
+       "minima": {"A": 488, "B": 496, "C": 503, "D": 513},
+       "missed": "Climb straight ahead to 3000, then as directed by ATC."
+      }
+     ]
+    }
+   }
+  },
+  "EGBC": {
+   "name": "CHELTENHAM HELIPORT",
+   "at": [51.92583, -2.05444],
+   "elevation": 200,
+   "variation": 0.7,
+   "runways": {
+    "13": {"threshold": [51.926347, -2.05565], "elevation": 203, "course": 131.625, "length": 230},
+    "31": {"threshold": [51.924972, -2.053146], "elevation": 210, "course": 311.627, "length": 230}
+   }
+  },
+  "EGBD": {
+   "name": "DERBY",
+   "at": [52.85972, -1.6175],
+   "elevation": 175,
+   "variation": 0.7,
+   "transition": 6000,
+   "radio": [["118.355", "RADIO"]],
+   "runways": {
+    "05": {"threshold": [52.857822, -1.618531], "elevation": 172, "course": 47.5688, "length": 547},
+    "10": {"threshold": [52.860575, -1.618094], "elevation": 172, "course": 97.777, "length": 453},
+    "17": {"threshold": [52.862453, -1.618197], "elevation": 175, "course": 171.2929, "length": 594},
+    "23": {"threshold": [52.859683, -1.615167], "elevation": 174, "course": 227.5715, "length": 547},
+    "28": {"threshold": [52.860314, -1.614936], "elevation": 174, "course": 277.7795, "length": 453},
+    "35": {"threshold": [52.857392, -1.616917], "elevation": 172, "course": 351.2939, "length": 594}
+   }
+  },
+  "EGBG": {
+   "name": "LEICESTER",
+   "at": [52.60778, -1.03194],
+   "elevation": 469,
+   "variation": 1.0,
+   "transition": 6000,
+   "radio": [["122.130", "RADIO"]],
+   "runways": {
+    "04": {"threshold": [52.603611, -1.03], "elevation": 463, "course": 39.8, "length": 490},
+    "06": {"threshold": [52.605, -1.030972], "elevation": 463, "course": 49.2, "length": 340},
+    "10": {"threshold": [52.608333, -1.038889], "elevation": 450, "course": 96.2, "length": 935},
+    "15": {"threshold": [52.607778, -1.033889], "elevation": 464, "course": 149.2, "length": 495},
+    "16": {"threshold": [52.6075, -1.033056], "elevation": 464, "course": 149.9, "length": 418},
+    "22": {"threshold": [52.607222, -1.025556], "elevation": 467, "course": 219.8, "length": 490},
+    "24": {"threshold": [52.607139, -1.027139], "elevation": 469, "course": 229.2, "length": 340},
+    "28": {"threshold": [52.607444, -1.025139], "elevation": 467, "course": 276.2, "length": 935},
+    "33": {"threshold": [52.603889, -1.030278], "elevation": 463, "course": 329.2, "length": 495},
+    "34": {"threshold": [52.604167, -1.029722], "elevation": 463, "course": 329.9, "length": 418}
+   }
+  },
+  "EGBJ": {
+   "name": "GLOUCESTERSHIRE",
+   "at": [51.894082, -2.167203],
+   "elevation": 101,
+   "variation": 0.6,
+   "transition": 3000,
+   "radio": [
+    ["127.480", "INFORMATION"],
+    ["122.905", "TOWER"],
+    ["128.555", "APPROACH"],
+    ["120.980", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "03": {"threshold": [51.888611, -2.168136], "elevation": 83, "course": 34.6506, "length": 980},
+    "08": {"threshold": [51.893414, -2.177078], "elevation": 73, "course": 83.7531, "length": 1432},
+    "21": {"threshold": [51.895225, -2.160747], "elevation": 86, "course": 214.6564, "length": 980},
+    "26": {
+     "threshold": [51.894503, -2.160983],
+     "elevation": 87,
+     "course": 263.7657,
+     "length": 1432,
+     "ils": {
+      "ident": "IGOS",
+      "mhz": 109.95,
+      "localizer": [51.893234, -2.179726],
+      "slope": 3.5,
+      "rdh": 40,
+      "glide": [51.894998, -2.164501]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABC",
+       "from": ["GST"],
+       "out": {"AB": 94, "C": 106},
+       "in": 263,
+       "final": [5.0, 2000],
+       "distances": [5.0, 8.0],
+       "heights": [[4.5, 1800], [4.0, 1630], [3.0, 1250], [2.0, 880]],
+       "minima": {"A": 272, "B": 281, "C": 290},
+       "missed": "Climb on track 263°M to 1000 or D2.0I-GOS outbound whichever is later, turn right to NDB(L) GST to hold at 2800."
+      }
+     ]
+    }
+   }
+  },
+  "EGBM": {
+   "name": "TATENHILL",
+   "at": [52.81417, -1.76472],
+   "elevation": 439,
+   "variation": 0.7,
+   "transition": 6000,
+   "radio": [["124.080", "RADIO"]],
+   "runways": {
+    "08": {"threshold": [52.812536, -1.773208], "elevation": 412, "course": 73.3949, "length": 1190},
+    "26": {"threshold": [52.815583, -1.756336], "elevation": 438, "course": 253.4083, "length": 1190}
+   }
+  },
+  "EGBN": {
+   "name": "NOTTINGHAM",
+   "at": [52.92, -1.07917],
+   "elevation": 138,
+   "variation": 0.9,
+   "radio": [["134.880", "RADIO"]],
+   "runways": {
+    "03": {"threshold": [52.916389, -1.079444], "elevation": 114, "course": 28.7, "length": 821},
+    "09": {"threshold": [52.920556, -1.085278], "elevation": 127, "course": 88.1, "length": 1050},
+    "21": {"threshold": [52.923056, -1.073611], "elevation": 95, "course": 208.7, "length": 821},
+    "27": {"threshold": [52.920833, -1.073333], "elevation": 90, "course": 268.1, "length": 1050}
+   }
+  },
+  "EGBO": {
+   "name": "WOLVERHAMPTON/HALFPENNY GREEN",
+   "at": [52.517714, -2.259783],
+   "elevation": 283,
+   "variation": 0.5,
+   "transition": 6000,
+   "radio": [["123.005", "INFORMATION"]],
+   "runways": {
+    "04": {"threshold": [52.516433, -2.266464], "elevation": 260, "course": 36.7078, "length": 646},
+    "10": {"threshold": [52.517197, -2.267253], "elevation": 258, "course": 96.8401, "length": 1055},
+    "16": {"threshold": [52.520442, -2.261789], "elevation": 277, "course": 155.8294, "length": 1170},
+    "22": {"threshold": [52.520144, -2.261928], "elevation": 278, "course": 216.7114, "length": 646},
+    "28": {"threshold": [52.516372, -2.255986], "elevation": 274, "course": 276.849, "length": 1055},
+    "34": {"threshold": [52.514064, -2.257097], "elevation": 278, "course": 335.8331, "length": 1170}
+   }
+  },
+  "EGBP": {
+   "name": "KEMBLE",
+   "at": [51.668058, -2.056997],
+   "elevation": 436,
+   "variation": 0.7,
+   "transition": 3000,
+   "radio": [["118.430", "INFORMATION"]],
+   "runways": {
+    "08": {"threshold": [51.666833, -2.068644], "elevation": 433, "course": 80.4073, "length": 1972},
+    "08G": {"threshold": [51.6686, -2.059469], "elevation": 434, "course": 80.3657, "length": 561},
+    "26": {"threshold": [51.669258, -2.045547], "elevation": 411, "course": 260.4254, "length": 1972},
+    "26G": {"threshold": [51.669444, -2.051467], "elevation": 428, "course": 260.372, "length": 561}
+   }
+  },
+  "EGBS": {
+   "name": "SHOBDON",
+   "at": [52.241667, -2.881231],
+   "elevation": 317,
+   "variation": 0.3,
+   "radio": [["118.155", "INFORMATION"]],
+   "runways": {
+    "08": {"threshold": [52.241186, -2.887308], "elevation": 317, "course": 82.7123, "length": 836},
+    "26": {"threshold": [52.242139, -2.875164], "elevation": 301, "course": 262.7219, "length": 836}
+   }
+  },
+  "EGBW": {
+   "name": "WELLESBOURNE MOUNTFORD",
+   "at": [52.19222, -1.61444],
+   "elevation": 159,
+   "variation": 0.8,
+   "transition": 6000,
+   "radio": [["124.030", "INFORMATION"]],
+   "runways": {
+    "05": {"threshold": [52.187244, -1.617556], "elevation": 159, "course": 45.9, "length": 587},
+    "18": {"threshold": [52.196297, -1.614853], "elevation": 152, "course": 175.9, "length": 917},
+    "23": {"threshold": [52.190928, -1.611469], "elevation": 156, "course": 225.9, "length": 587},
+    "36": {"threshold": [52.188117, -1.61395], "elevation": 157, "course": 355.9, "length": 917}
+   }
+  },
+  "EGCB": {
+   "name": "MANCHESTER BARTON",
+   "at": [53.471572, -2.389718],
+   "elevation": 73,
+   "variation": 0.4,
+   "transition": 5000,
+   "radio": [["120.255", "INFORMATION"]],
+   "runways": {
+    "02": {"threshold": [53.470019, -2.389574], "elevation": 68, "course": 14.611, "length": 518},
+    "08L": {"threshold": [53.471425, -2.395374], "elevation": 69, "course": 82.807, "length": 641},
+    "08R": {"threshold": [53.471222, -2.394392], "elevation": 68, "course": 82.83, "length": 626},
+    "13": {"threshold": [53.473663, -2.389005], "elevation": 73, "course": 134.182, "length": 398},
+    "20": {"threshold": [53.473925, -2.387868], "elevation": 72, "course": 194.612, "length": 518},
+    "26L": {"threshold": [53.471923, -2.385044], "elevation": 70, "course": 262.837, "length": 626},
+    "26R": {"threshold": [53.472146, -2.385794], "elevation": 69, "course": 262.815, "length": 641},
+    "31": {"threshold": [53.471172, -2.384708], "elevation": 68, "course": 314.185, "length": 398}
+   }
+  },
+  "EGCC": {
+   "name": "MANCHESTER",
+   "at": [53.353749, -2.274951],
+   "elevation": 257,
+   "variation": 0.5,
+   "transition": 5000,
+   "radio": [
+    ["121.980", "INFORMATION"],
+    ["128.180", "INFORMATION"],
+    ["121.705", "GROUND"],
+    ["121.855", "GROUND"],
+    ["118.630", "TOWER"],
+    ["119.405", "TOWER"],
+    ["118.580", "DIRECTOR"],
+    ["121.355", "DIRECTOR"],
+    ["135.005", "DIRECTOR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "05L": {
+     "threshold": [53.347555, -2.287764],
+     "elevation": 212,
+     "course": 51.06,
+     "length": 3048,
+     "ils": {
+      "ident": "IMM",
+      "mhz": 109.5,
+      "localizer": [53.363858, -2.254022],
+      "slope": 3.0,
+      "rdh": 57,
+      "glide": [53.34828, -2.283354]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "in": 51,
+       "final": [8.6, 3000],
+       "distances": [4.0, 8.6],
+       "heights": [[8.0, 2820], [7.0, 2500], [6.0, 2180], [5.0, 1860], [4.0, 1540], [3.0, 1220], [2.0, 910], [1.0, 590]],
+       "minima": {"A": 378, "B": 390, "C": 403, "D": 417},
+       "missed": "Climb straight ahead to 3500 then as directed."
+      }
+     ]
+    },
+    "05R": {
+     "threshold": [53.331974, -2.310661],
+     "elevation": 186,
+     "course": 51.04,
+     "length": 3050,
+     "ils": {
+      "ident": "IMC",
+      "mhz": 111.55,
+      "localizer": [53.351518, -2.270244],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [53.332905, -2.305752]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "in": 51,
+       "final": [8.7, 3000],
+       "distances": [4.0, 8.7],
+       "heights": [[8.0, 2790], [7.0, 2470], [6.0, 2150], [5.0, 1830], [4.0, 1510], [3.0, 1190], [2.0, 880], [1.0, 560]],
+       "minima": {"A": 355, "B": 364, "C": 376, "D": 389},
+       "missed": "Climb to 3500 - straight ahead to 700 or ZERO DME I-MC inbound, whichever is the later, then turn right onto track 185° then as directed."
+      }
+     ]
+    },
+    "23L": {"threshold": [53.348154, -2.277207], "elevation": 227, "course": 231.07, "length": 3050},
+    "23R": {
+     "threshold": [53.361319, -2.259282],
+     "elevation": 249,
+     "course": 231.09,
+     "length": 3048,
+     "ils": {
+      "ident": "INN",
+      "mhz": 109.5,
+      "localizer": [53.340702, -2.301934],
+      "slope": 3.0,
+      "rdh": 55,
+      "glide": [53.358677, -2.261849]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "in": 231,
+       "final": [10.0, 3500],
+       "distances": [4.0, 10.0],
+       "heights": [
+        [9.0, 3170],
+        [8.0, 2850],
+        [7.0, 2530],
+        [6.0, 2220],
+        [5.0, 1900],
+        [4.0, 1580],
+        [3.0, 1260],
+        [2.0, 940],
+        [1.0, 620]
+       ],
+       "minima": {"A": 416, "B": 425, "C": 436, "D": 449},
+       "missed": "Climb to 3500 - straight ahead until passing 750 or I-NN DME ZERO inbound, whichever is later, then turn right onto track 355° then as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGCJ": {
+   "name": "SHERBURN-IN-ELMET",
+   "at": [53.784239, -1.217674],
+   "elevation": 26,
+   "variation": 0.8,
+   "radio": [["122.610", "RADIO"]],
+   "runways": {
+    "01": {"threshold": [53.784494, -1.21383], "elevation": 23, "course": 8.0596, "length": 581},
+    "06": {"threshold": [53.786647, -1.222357], "elevation": 26, "course": 58.4569, "length": 771},
+    "10": {"threshold": [53.785091, -1.223793], "elevation": 26, "course": 103.2262, "length": 828},
+    "10G": {"threshold": [53.7857, -1.223055], "elevation": 25, "course": 103.2493, "length": 622},
+    "19": {"threshold": [53.789165, -1.212713], "elevation": 23, "course": 188.0605, "length": 581},
+    "24": {"threshold": [53.789696, -1.213968], "elevation": 24, "course": 238.4637, "length": 771},
+    "28": {"threshold": [53.783832, -1.214756], "elevation": 25, "course": 283.2335, "length": 828},
+    "28G": {"threshold": [53.784418, -1.213867], "elevation": 23, "course": 283.2567, "length": 622}
+   }
+  },
+  "EGCK": {
+   "name": "CAERNARFON",
+   "at": [53.101819, -4.337614],
+   "elevation": 14,
+   "variation": -0.3,
+   "transition": 3000,
+   "radio": [["122.255", "RADIO"]],
+   "runways": {
+    "07": {"threshold": [53.100844, -4.342281], "elevation": 12, "course": 70.827, "length": 932},
+    "25": {"threshold": [53.102797, -4.332947], "elevation": 11, "course": 250.8344, "length": 932}
+   }
+  },
+  "EGCL": {
+   "name": "FENLAND",
+   "at": [52.739444, -0.029867],
+   "elevation": 6,
+   "variation": 1.3,
+   "radio": [["122.930", "RADIO"]],
+   "runways": {
+    "18": {"threshold": [52.741356, -0.029817], "elevation": 6, "course": 180.91, "length": 608},
+    "36": {"threshold": [52.736689, -0.029939], "elevation": 6, "course": 0.91, "length": 608}
+   }
+  },
+  "EGCM": {
+   "name": "LEEDS EAST",
+   "at": [53.834468, -1.19548],
+   "elevation": 29,
+   "variation": 0.8,
+   "transition": 3000,
+   "radio": [["120.710", "RADIO"], ["121.600", "RADIO"]],
+   "runways": {
+    "06": {"threshold": [53.830404, -1.205172], "elevation": 28, "course": 54.6661, "length": 1826},
+    "24": {"threshold": [53.839297, -1.183959], "elevation": 27, "course": 234.6833, "length": 1826}
+   }
+  },
+  "EGCV": {
+   "name": "SLEAP",
+   "at": [52.833889, -2.771667],
+   "elevation": 275,
+   "variation": 0.3,
+   "radio": [["122.455", "RADIO"]],
+   "runways": {
+    "05": {"threshold": [52.83155, -2.775675], "elevation": 271, "course": 45.175, "length": 798},
+    "18": {"threshold": [52.836475, -2.77035], "elevation": 273, "course": 178.608, "length": 770},
+    "23": {"threshold": [52.836606, -2.767278], "elevation": 275, "course": 225.182, "length": 798},
+    "36": {"threshold": [52.829553, -2.770072], "elevation": 271, "course": 358.608, "length": 770}
+   }
+  },
+  "EGCW": {
+   "name": "WELSHPOOL",
+   "at": [52.628619, -3.153286],
+   "elevation": 235,
+   "variation": 0.2,
+   "radio": [["128.005", "RADIO"]],
+   "runways": {
+    "04": {"threshold": [52.625606, -3.156767], "elevation": 234, "course": 35.1094, "length": 1020},
+    "22": {"threshold": [52.631553, -3.149894], "elevation": 233, "course": 215.1148, "length": 1020}
+   }
+  },
+  "EGDP": {
+   "name": "PORTLAND HELIPORT",
+   "at": [50.567761, -2.44948],
+   "elevation": 9,
+   "variation": 0.6,
+   "runways": {
+    "02": {"threshold": [50.566936, -2.450054], "elevation": 8, "course": 23.903, "length": 201},
+    "20": {"threshold": [50.568585, -2.448906], "elevation": 8, "course": 203.904, "length": 201}
+   }
+  },
+  "EGEC": {
+   "name": "CAMPBELTOWN",
+   "at": [55.437617, -5.6881],
+   "elevation": 39,
+   "variation": -1.1,
+   "transition": 3000,
+   "radio": [["125.905", "INFORMATION"]],
+   "runways": {
+    "11": {"threshold": [55.438052, -5.690763], "elevation": 30, "course": 106.069, "length": 1412},
+    "29": {"threshold": [55.434541, -5.669335], "elevation": 38, "course": 286.086, "length": 1412}
+   }
+  },
+  "EGED": {
+   "name": "EDAY",
+   "at": [59.190372, -2.772403],
+   "elevation": 13,
+   "variation": -0.4,
+   "runways": {
+    "07": {"threshold": [59.189461, -2.776111], "elevation": 11, "course": 64.4, "length": 527},
+    "25": {"threshold": [59.191283, -2.768697], "elevation": 12, "course": 244.41, "length": 527}
+   }
+  },
+  "EGEF": {
+   "name": "FAIR ISLE",
+   "at": [59.534728, -1.628511],
+   "elevation": 237,
+   "variation": 0.1,
+   "radio": [["118.030", "RADIO"]],
+   "runways": {
+    "06": {"threshold": [59.533606, -1.632117], "elevation": 227, "course": 56.72, "length": 540},
+    "24": {"threshold": [59.53585, -1.624906], "elevation": 221, "course": 236.73, "length": 540}
+   }
+  },
+  "EGEL": {
+   "name": "COLL",
+   "at": [56.602065, -6.617744],
+   "elevation": 20,
+   "variation": -1.6,
+   "radio": [["125.005", "RADIO"]],
+   "runways": {
+    "02": {"threshold": [56.599917, -6.618944], "elevation": 20, "course": 17.129, "length": 501},
+    "20": {"threshold": [56.604214, -6.616544], "elevation": 20, "course": 197.131, "length": 501}
+   }
+  },
+  "EGEN": {
+   "name": "NORTH RONALDSAY",
+   "at": [59.3675, -2.43444],
+   "elevation": 56,
+   "variation": -0.3,
+   "runways": {
+    "03": {"threshold": [59.366278, -2.432617], "elevation": 59, "course": 26.762, "length": 331},
+    "10": {"threshold": [59.367775, -2.439319], "elevation": 42, "course": 94.9769, "length": 527},
+    "13": {"threshold": [59.368067, -2.434856], "elevation": 52, "course": 132.2219, "length": 304},
+    "21": {"threshold": [59.368369, -2.43055], "elevation": 57, "course": 206.7638, "length": 331},
+    "28": {"threshold": [59.367364, -2.430078], "elevation": 55, "course": 274.9849, "length": 527},
+    "31": {"threshold": [59.366231, -2.430892], "elevation": 59, "course": 312.2253, "length": 304}
+   }
+  },
+  "EGEO": {
+   "name": "OBAN",
+   "at": [56.463719, -5.399864],
+   "elevation": 24,
+   "variation": -1.1,
+   "transition": 3000,
+   "radio": [["118.055", "INFORMATION"]],
+   "runways": {
+    "01": {"threshold": [56.459164, -5.400669], "elevation": 23, "course": 5.5804, "length": 1264},
+    "19": {"threshold": [56.467583, -5.399183], "elevation": 23, "course": 185.5817, "length": 1264}
+   }
+  },
+  "EGEP": {
+   "name": "PAPA WESTRAY",
+   "at": [59.351028, -2.900222],
+   "elevation": 92,
+   "variation": -0.5,
+   "runways": {
+    "03": {"threshold": [59.348939, -2.902417], "elevation": 86, "course": 28.2011, "length": 527},
+    "06": {"threshold": [59.351314, -2.901864], "elevation": 78, "course": 58.1588, "length": 293},
+    "17": {"threshold": [59.353197, -2.900842], "elevation": 78, "course": 170.3668, "length": 406},
+    "21": {"threshold": [59.352875, -2.898283], "elevation": 89, "course": 208.2046, "length": 527},
+    "24": {"threshold": [59.352508, -2.898097], "elevation": 89, "course": 238.162, "length": 293},
+    "35": {"threshold": [59.350322, -2.899886], "elevation": 92, "course": 350.3676, "length": 406}
+   }
+  },
+  "EGER": {
+   "name": "STRONSAY",
+   "at": [59.15528, -2.64139],
+   "elevation": 39,
+   "variation": -0.3,
+   "runways": {
+    "02": {"threshold": [59.153097, -2.643131], "elevation": 42, "course": 19.8577, "length": 515},
+    "10": {"threshold": [59.155372, -2.644817], "elevation": 14, "course": 96.2152, "length": 331},
+    "20": {"threshold": [59.157, -2.640386], "elevation": 16, "course": 199.86, "length": 515},
+    "28": {"threshold": [59.15505, -2.639058], "elevation": 40, "course": 276.2201, "length": 331}
+   }
+  },
+  "EGES": {
+   "name": "SANDAY",
+   "at": [59.250172, -2.575],
+   "elevation": 62,
+   "variation": -0.3,
+   "runways": {
+    "02": {"threshold": [59.248208, -2.576492], "elevation": 44, "course": 21.2976, "length": 527},
+    "10": {"threshold": [59.251308, -2.579894], "elevation": 62, "course": 102.0209, "length": 410},
+    "16": {"threshold": [59.251872, -2.576397], "elevation": 58, "course": 158.7309, "length": 349},
+    "20": {"threshold": [59.252128, -2.573508], "elevation": 52, "course": 201.3001, "length": 527},
+    "28": {"threshold": [59.250542, -2.572867], "elevation": 44, "course": 282.027, "length": 410},
+    "34": {"threshold": [59.248944, -2.574172], "elevation": 44, "course": 338.7328, "length": 349}
+   }
+  },
+  "EGET": {
+   "name": "LERWICK/TINGWALL",
+   "at": [60.192026, -1.243559],
+   "elevation": 46,
+   "variation": 0.2,
+   "radio": [["125.305", "INFORMATION"], ["121.605", "FIRE"]],
+   "runways": {
+    "01": {"threshold": [60.188952, -1.245006], "elevation": 43, "course": 13.1955, "length": 768},
+    "19": {"threshold": [60.195381, -1.241979], "elevation": 20, "course": 193.1981, "length": 768}
+   }
+  },
+  "EGEW": {
+   "name": "WESTRAY",
+   "at": [59.350006, -2.9504],
+   "elevation": 30,
+   "variation": -0.5,
+   "runways": {
+    "09": {"threshold": [59.349758, -2.954475], "elevation": 30, "course": 83.25, "length": 527},
+    "13": {"threshold": [59.351692, -2.951061], "elevation": 22, "course": 128.5552, "length": 457},
+    "27": {"threshold": [59.350314, -2.945275], "elevation": 14, "course": 263.26, "length": 527},
+    "31": {"threshold": [59.349606, -2.945936], "elevation": 15, "course": 308.5596, "length": 457}
+   }
+  },
+  "EGEY": {
+   "name": "COLONSAY",
+   "at": [56.057563, -6.243079],
+   "elevation": 44,
+   "variation": -1.4,
+   "radio": [["123.805", "RADIO"]],
+   "runways": {
+    "10": {"threshold": [56.057935, -6.24705], "elevation": 37, "course": 99.517, "length": 502},
+    "28": {"threshold": [56.05719, -6.239108], "elevation": 44, "course": 279.524, "length": 502}
+   }
+  },
+  "EGFA": {
+   "name": "WEST WALES/ABERPORTH",
+   "at": [52.114717, -4.559417],
+   "elevation": 428,
+   "variation": -0.2,
+   "transition": 3000,
+   "radio": [["122.155", "INFORMATION"]],
+   "runways": {
+    "07": {"threshold": [52.113103, -4.5677], "elevation": 406, "course": 72.4507, "length": 1257},
+    "25": {"threshold": [52.116317, -4.551186], "elevation": 414, "course": 252.4637, "length": 1257}
+   }
+  },
+  "EGFE": {
+   "name": "HAVERFORDWEST",
+   "at": [51.83331, -4.960847],
+   "elevation": 160,
+   "variation": -0.3,
+   "radio": [["123.605", "RADIO"]],
+   "runways": {
+    "03": {"threshold": [51.829115, -4.964709], "elevation": 141, "course": 29.7039, "length": 1486},
+    "09": {"threshold": [51.834185, -4.967293], "elevation": 148, "course": 87.5336, "length": 1035},
+    "21": {"threshold": [51.837249, -4.957219], "elevation": 147, "course": 209.7098, "length": 1486},
+    "27": {"threshold": [51.834413, -4.958731], "elevation": 138, "course": 267.5403, "length": 1035}
+   }
+  },
+  "EGFF": {
+   "name": "CARDIFF",
+   "at": [51.396602, -3.343318],
+   "elevation": 220,
+   "variation": 0.3,
+   "transition": 6000,
+   "radio": [
+    ["132.480", "INFORMATION"],
+    ["133.105", "TOWER"],
+    ["119.155", "APPROACH"],
+    ["125.855", "APPROACH"],
+    ["121.600", "FIRE"]
+   ],
+   "runways": {
+    "12": {
+     "threshold": [51.400478, -3.355602],
+     "elevation": 205,
+     "course": 116.763,
+     "length": 2352,
+     "ils": {
+      "ident": "ICDF",
+      "mhz": 110.7,
+      "localizer": [51.391233, -3.326316],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [51.400299, -3.350878],
+      "dme": [51.39883, -3.340635]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["CDF"],
+       "out": {"AB": 286, "CD": 276},
+       "in": 116,
+       "final": [6.0, 2200],
+       "distances": [1.0, 4.0, 5.0, 6.0, 8.0],
+       "heights": [[5.0, 1850], [4.0, 1530], [3.0, 1210], [2.0, 890], [1.0, 570]],
+       "minima": {"A": 350, "B": 360, "C": 373, "D": 386},
+       "missed": "Climb straight ahead. On reaching 3000 or I-CDF DME 2 outbound (CAT A,B) or I-CDF DME 4 (CAT C,D) outbound whichever is later, turn left to return to NDB(L) CDF at 3000. (See Note 2)"
+      }
+     ]
+    },
+    "30": {
+     "threshold": [51.392454, -3.330178],
+     "elevation": 213,
+     "course": 296.782,
+     "length": 2352,
+     "ils": {
+      "ident": "ICWA",
+      "mhz": 110.7,
+      "localizer": [51.401979, -3.360359],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [51.392353, -3.334661],
+      "dme": [51.39883, -3.340635]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L) y",
+       "for": "AB",
+       "from": ["CDF"],
+       "out": {"AB": 130},
+       "in": 296,
+       "final": [4.2, 1600],
+       "distances": [1.0, 3.0, 4.2, 6.0],
+       "heights": [[3.0, 1220], [2.0, 900], [1.0, 580]],
+       "minima": {"A": 378, "B": 388},
+       "missed": "Climb straight ahead. On reaching 3000 or I-CWA DME 2 outbound whichever is later, turn right to return to NDB(L) CDF at 3000. (See Note 3)"
+      },
+      {
+       "name": "ILS/DME/NDB(L) z",
+       "for": "CD",
+       "from": ["CDF"],
+       "out": {"CD": 133},
+       "in": 296,
+       "final": [6.0, 2200],
+       "distances": [1.0, 3.0, 6.0, 8.0],
+       "heights": [[5.0, 1860], [4.0, 1540], [3.0, 1220], [2.0, 900], [1.0, 580]],
+       "minima": {"C": 400, "D": 411},
+       "missed": "Climb straight ahead. On reaching 3000 or I-CWA DME 4 outbound whichever is later, turn right to return to NDB(L) CDF at 3000. (See Note 3)"
+      }
+     ]
+    }
+   }
+  },
+  "EGFH": {
+   "name": "SWANSEA",
+   "at": [51.605086, -4.068053],
+   "elevation": 298,
+   "variation": 0.0,
+   "transition": 3000,
+   "radio": [["119.705", "RADIO"]],
+   "runways": {
+    "04": {"threshold": [51.600314, -4.073683], "elevation": 261, "course": 36.3085, "length": 1351},
+    "10": {"threshold": [51.601172, -4.075792], "elevation": 256, "course": 96.3187, "length": 857},
+    "22": {"threshold": [51.609439, -4.062914], "elevation": 295, "course": 216.3169, "length": 1351},
+    "28": {"threshold": [51.600386, -4.0644], "elevation": 255, "course": 276.3276, "length": 857}
+   }
+  },
+  "EGGD": {
+   "name": "BRISTOL",
+   "at": [51.38267, -2.7191],
+   "elevation": 622,
+   "variation": 0.5,
+   "transition": 6000,
+   "radio": [
+    ["126.030", "INFORMATION"],
+    ["121.930", "GROUND"],
+    ["133.855", "TOWER"],
+    ["136.080", "TOWER"],
+    ["125.655", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "09": {
+     "threshold": [51.382108, -2.733503],
+     "elevation": 613,
+     "course": 86.431,
+     "length": 2011,
+     "ils": {
+      "ident": "IBON",
+      "mhz": 110.15,
+      "localizer": [51.38339, -2.700578],
+      "slope": 3.0,
+      "rdh": 57,
+      "glide": [51.383311, -2.729156],
+      "dme": [51.383293, -2.729104]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["BRI"],
+       "out": {"AB": 277, "CD": 283},
+       "in": 86,
+       "final": [5.8, 2500],
+       "distances": [1.0, 4.0, 5.8, 8.0],
+       "heights": [[5.0, 2260], [4.0, 1940], [3.0, 1620], [2.0, 1310], [1.0, 990]],
+       "minima": {"A": 770, "B": 780, "C": 790, "D": 800},
+       "missed": "Climb straight ahead to 3000 then as directed.",
+       "silent": "Climb straight ahead. At I-BON DME 4.7 turn right to NDB(L) BRI at 3000."
+      }
+     ]
+    },
+    "27": {
+     "threshold": [51.383158, -2.706528],
+     "elevation": 601,
+     "course": 266.452,
+     "length": 2011,
+     "ils": {
+      "ident": "IBTS",
+      "mhz": 110.15,
+      "localizer": [51.381995, -2.736406],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [51.381609, -2.711111],
+      "dme": [51.381645, -2.711176]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["BRI"],
+       "out": {"AB": 96, "CD": 102},
+       "in": 266,
+       "final": [5.8, 2500],
+       "distances": [1.0, 4.0, 5.8, 8.0],
+       "heights": [[5.0, 2240], [4.0, 1920], [3.0, 1610], [2.0, 1290], [1.0, 970]],
+       "minima": {"A": 750, "B": 759, "C": 768, "D": 779},
+       "missed": "Climb straight ahead to 3000 then as directed.",
+       "silent": "Climb straight ahead. At I-BTS DME 4.7 turn right to NDB(L) BRI at 3000."
+      }
+     ]
+    }
+   }
+  },
+  "EGGP": {
+   "name": "LIVERPOOL",
+   "at": [53.333632, -2.849814],
+   "elevation": 81,
+   "variation": 0.3,
+   "transition": 5000,
+   "radio": [
+    ["124.330", "INFORMATION"],
+    ["121.955", "GROUND"],
+    ["126.355", "TOWER"],
+    ["119.855", "APPROACH"],
+    ["118.455", "RADAR"],
+    ["121.600", "FIRE"]
+   ],
+   "runways": {
+    "09": {
+     "threshold": [53.332886, -2.866003],
+     "elevation": 60,
+     "course": 85.597,
+     "length": 2286,
+     "ils": {
+      "ident": "ILVR",
+      "mhz": 111.75,
+      "localizer": [53.334622, -2.828218],
+      "slope": 3.0,
+      "rdh": 54,
+      "glide": [53.332009, -2.861535]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["LPL"],
+       "out": {"AB": 271, "CD": 278},
+       "in": 85,
+       "final": [7.5, 2500],
+       "distances": [1.0, 4.0, 7.5, 10.7],
+       "heights": [[7.0, 2340], [6.0, 2020], [5.0, 1700], [4.0, 1390], [3.0, 1070], [2.0, 750], [1.0, 430]],
+       "minima": {"A": 205, "B": 216, "C": 228, "D": 241},
+       "missed": "Climb straight ahead to NDB(L) LPL climbing to 2500. Aircraft which achieve 1700 (7% climb grad req) by NDB(L) LPL enter hold and continue climb to 2500 or as directed. Aircraft unable to achieve 1700 by NDB(L) LPL inform ATC and continue on NDB(L) LPL QDR 085° to 1700 then turn right to NDB(L) LPL climbing to 2500 or as directed."
+      }
+     ]
+    },
+    "27": {
+     "threshold": [53.334416, -2.83271],
+     "elevation": 78,
+     "course": 265.624,
+     "length": 2286,
+     "ils": {
+      "ident": "ILQ",
+      "mhz": 111.75,
+      "localizer": [53.332681, -2.870451],
+      "slope": 3.0,
+      "rdh": 54,
+      "glide": [53.333072, -2.83728]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["LPL"],
+       "out": {"AB": 62, "CD": 57},
+       "in": 265,
+       "final": [5.9, 2000],
+       "distances": [1.0, 3.9, 5.9, 7.7, 8.6],
+       "heights": [[5.0, 1720], [4.0, 1400], [3.0, 1090], [2.0, 770], [1.0, 450]],
+       "minima": {"A": 229, "B": 238, "C": 250, "D": 263},
+       "missed": "Climb straight ahead to 1500, then turn right to NDB(L) LPL climbing to 2000 or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGGW": {
+   "name": "LONDON LUTON",
+   "at": [51.874629, -0.368465],
+   "elevation": 527,
+   "variation": 1.2,
+   "transition": 6000,
+   "radio": [
+    ["120.580", "INFORMATION"],
+    ["121.755", "GROUND"],
+    ["121.885", "GROUND"],
+    ["126.730", "GROUND"],
+    ["132.555", "TOWER"],
+    ["128.750", "DIRECTOR"],
+    ["129.550", "DIRECTOR"],
+    ["132.050", "DIRECTOR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "07": {
+     "threshold": [51.872013, -0.383586],
+     "elevation": 515,
+     "course": 74.381,
+     "length": 2162,
+     "ils": {
+      "ident": "ILTN",
+      "mhz": 109.15,
+      "localizer": [51.877597, -0.351284],
+      "slope": 3.0,
+      "rdh": 58,
+      "glide": [51.871789, -0.379167],
+      "dme": [51.871732, -0.379048]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["LUT"],
+       "out": {"ABCD": 253},
+       "then": [208],
+       "in": 73,
+       "final": [4.5, 2000],
+       "distances": [2.0, 4.0, 4.5, 5.5, 10.5],
+       "heights": [[4.0, 1840], [3.0, 1520], [2.0, 1210], [1.0, 890]],
+       "minima": {"A": 667, "B": 679, "C": 693, "D": 707},
+       "missed": "Climb straight ahead to NDB(L) LUT (I-LTN D4.7) to hold at 3000, or as directed. Aircraft which achieve 2000 by NDB(L) LUT (I-LTN D4.7) continue climb in the hold. Aircraft unable to achieve 2000 by NDB(L) LUT (I-LTN D4.7) inform ATC and continue climb on NDB(L) LUT QDR 073° to 2000 then turn right to NDB(L) LUT (I-LTN D4.7/BKY R242.9/D13.0) to hold at 3000 or as directed.",
+       "notes": ["at 2 miles: the chart has 1210(685), (695) would agree"]
+      }
+     ]
+    },
+    "25": {
+     "threshold": [51.877044, -0.354486],
+     "elevation": 508,
+     "course": 254.404,
+     "length": 2162,
+     "ils": {
+      "ident": "ILJ",
+      "mhz": 109.15,
+      "localizer": [51.871507, -0.386513],
+      "slope": 3.0,
+      "rdh": 55,
+      "glide": [51.875286, -0.358221],
+      "dme": [51.875248, -0.35828]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["LUT"],
+       "out": {"ABCD": 73},
+       "in": 253,
+       "final": [7.7, 3000],
+       "distances": [3.9, 7.7, 10.0, 10.7],
+       "heights": [[7.0, 2780], [6.0, 2460], [5.0, 2150], [4.0, 1830], [3.0, 1510], [2.0, 1200], [1.0, 890]],
+       "minima": {"A": 654, "B": 664, "C": 677, "D": 691},
+       "missed": "Climb to 3000. Straight ahead to I-LJ DME 2.3 outbound or 1500 whichever is the later, then turn left onto track 087°, continuing climb to 3000 then continue as directed.",
+       "silent": "Follow missed approach procedure to 3000 then return to NDB(L) LUT (I-LJ D3.9/BKY R242.9/D13.0) to hold at 3000 or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGHA": {
+   "name": "COMPTON ABBAS",
+   "at": [50.967292, -2.153658],
+   "elevation": 811,
+   "variation": 0.7,
+   "radio": [["122.710", "RADIO"]],
+   "runways": {
+    "08": {"threshold": [50.966492, -2.159208], "elevation": 797, "course": 77.16, "length": 799},
+    "26": {"threshold": [50.968089, -2.148111], "elevation": 811, "course": 257.16, "length": 799}
+   }
+  },
+  "EGHC": {
+   "name": "LAND'S END",
+   "at": [50.102703, -5.670581],
+   "elevation": 398,
+   "variation": -0.4,
+   "transition": 3000,
+   "radio": [["122.830", "INFORMATION"], ["120.255", "TOWER"], ["121.600", "FIRE"]],
+   "runways": {
+    "02": {"threshold": [50.101126, -5.674266], "elevation": 380, "course": 19.638, "length": 483},
+    "07": {"threshold": [50.101466, -5.678623], "elevation": 357, "course": 64.729, "length": 693},
+    "11": {"threshold": [50.102499, -5.674522], "elevation": 385, "course": 112.727, "length": 478},
+    "16": {"threshold": [50.105132, -5.67209], "elevation": 383, "course": 158.215, "length": 784},
+    "20": {"threshold": [50.104892, -5.672177], "elevation": 382, "course": 199.64, "length": 483},
+    "25": {"threshold": [50.103883, -5.670659], "elevation": 389, "course": 244.735, "length": 693},
+    "29": {"threshold": [50.101046, -5.669132], "elevation": 395, "course": 292.731, "length": 478},
+    "34": {"threshold": [50.099429, -5.668547], "elevation": 386, "course": 338.218, "length": 784}
+   }
+  },
+  "EGHE": {
+   "name": "SCILLY ISLES/ST MARY'S",
+   "at": [49.913285, -6.291759],
+   "elevation": 121,
+   "variation": -0.6,
+   "transition": 3000,
+   "radio": [["124.880", "TOWER"], ["121.600", "FIRE"]],
+   "runways": {
+    "09": {"threshold": [49.913277, -6.2954], "elevation": 102, "course": 87.0988, "length": 522},
+    "14": {"threshold": [49.915337, -6.294482], "elevation": 104, "course": 139.385, "length": 695},
+    "27": {"threshold": [49.913505, -6.288433], "elevation": 105, "course": 267.1041, "length": 522},
+    "32": {"threshold": [49.911235, -6.289039], "elevation": 82, "course": 319.3892, "length": 695}
+   }
+  },
+  "EGHF": {
+   "name": "LEE-ON-SOLENT",
+   "at": [50.815641, -1.206686],
+   "elevation": 33,
+   "variation": 1.0,
+   "transition": 3000,
+   "radio": [["118.930", "INFORMATION"]],
+   "runways": {
+    "05": {"threshold": [50.812877, -1.211083], "elevation": 32, "course": 45.2158, "length": 1176},
+    "23": {"threshold": [50.819374, -1.200749], "elevation": 31, "course": 225.2238, "length": 1176}
+   }
+  },
+  "EGHG": {
+   "name": "YEOVIL/WESTLAND",
+   "at": [50.94005, -2.658849],
+   "elevation": 202,
+   "variation": 0.5,
+   "transition": 3000,
+   "radio": [["125.405", "TOWER"], ["130.805", "APPROACH"]],
+   "runways": {
+    "09": {"threshold": [50.940199, -2.666231], "elevation": 192, "course": 91.833, "length": 1190},
+    "27": {"threshold": [50.9399, -2.651466], "elevation": 173, "course": 271.845, "length": 1190}
+   }
+  },
+  "EGHH": {
+   "name": "BOURNEMOUTH",
+   "at": [50.78007, -1.842496],
+   "elevation": 38,
+   "variation": 0.8,
+   "transition": 6000,
+   "radio": [
+    ["133.730", "INFORMATION"],
+    ["121.705", "GROUND"],
+    ["125.605", "TOWER"],
+    ["119.480", "APPROACH"],
+    ["118.655", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "08": {
+     "threshold": [50.778465, -1.852154],
+     "elevation": 38,
+     "course": 75.307,
+     "length": 2272,
+     "ils": {
+      "ident": "IBMH",
+      "mhz": 110.5,
+      "localizer": [50.783397, -1.822461],
+      "slope": 3.0,
+      "rdh": 53,
+      "glide": [50.778122, -1.84725]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["BIA"],
+       "out": {"AB": 254, "CD": 254},
+       "in": 74,
+       "final": [4.4, 1500],
+       "distances": [1.0, 3.5, 4.4, 6.4, 7.4],
+       "heights": [[4.0, 1390], [3.0, 1070], [2.0, 750], [1.0, 430]],
+       "dme_at_threshold": -0.07,
+       "minima": {"A": 177, "B": 187, "C": 198, "D": 212},
+       "missed": "Continuous climb to 3000. Initially, straight ahead to I-BMH DME 4 (or 2000 if no DME) then climbing right turn to NDB(L) BIA to hold at 3000 or as directed."
+      }
+     ]
+    },
+    "26": {
+     "threshold": [50.782658, -1.826912],
+     "elevation": 31,
+     "course": 255.327,
+     "length": 2272,
+     "ils": {
+      "ident": "IBH",
+      "mhz": 110.5,
+      "localizer": [50.777262, -1.859374],
+      "slope": 3.0,
+      "rdh": 51,
+      "glide": [50.783327, -1.831285]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["BIA"],
+       "out": {"AB": 61, "CD": 56},
+       "in": 254,
+       "final": [4.5, 1500],
+       "distances": [1.0, 3.5, 4.5, 6.5, 7.5],
+       "heights": [[4.0, 1350], [3.0, 1040], [2.0, 720], [1.0, 400]],
+       "minima": {"A": 195, "B": 202, "C": 210, "D": 220},
+       "missed": "Continuous climb to 3000. Initially straight ahead to I-BH DME 4 (or 1500 if no DME) then climbing left turn to NDB(L) BIA to hold at 3000 or as directed."
+      }
+     ]
+    },
+    "26X": {"threshold": [50.782656, -1.826936], "elevation": 31, "course": 255.33, "length": 2272}
+   }
+  },
+  "EGHI": {
+   "name": "SOUTHAMPTON",
+   "at": [50.950262, -1.356801],
+   "elevation": 44,
+   "variation": 1.0,
+   "transition": 6000,
+   "radio": [
+    ["130.880", "INFORMATION"],
+    ["118.205", "TOWER"],
+    ["120.230", "RADAR"],
+    ["122.730", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "02": {"threshold": [50.943573, -1.360527], "elevation": 31, "course": 19.385, "length": 1887},
+    "20": {
+     "threshold": [50.957185, -1.352943],
+     "elevation": 44,
+     "course": 199.391,
+     "length": 1887,
+     "ils": {
+      "ident": "ISN",
+      "mhz": 110.75,
+      "localizer": [50.942127, -1.361332],
+      "slope": 3.1,
+      "rdh": 51,
+      "glide": [50.955151, -1.35574]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABC",
+       "from": ["EAS"],
+       "out": {"AB": 32, "C": 39},
+       "in": 198,
+       "final": [5.2, 1800],
+       "distances": [1.0, 3.0, 5.2, 7.2],
+       "heights": [[5.0, 1740], [4.0, 1410], [3.0, 1080], [2.0, 750], [1.0, 420]],
+       "minima": {"A": 219, "B": 226, "C": 237},
+       "missed": "Continuous climb to 3000, initially straight ahead then as directed.",
+       "silent": "Continuous climb to 3000. Initially straight ahead to 2000 or DME I-SN 7.7 (SAM DME 8) whichever is later then climbing right turn to NDB(L) EAS to hold at 3000."
+      }
+     ]
+    }
+   }
+  },
+  "EGHK": {
+   "name": "PENZANCE HELIPORT",
+   "at": [50.130592, -5.512163],
+   "elevation": 21,
+   "variation": -0.3,
+   "radio": [["120.060", "RADIO"]],
+   "runways": {
+    "08": {"threshold": [50.130371, -5.514092], "elevation": 21, "course": 80.1932, "length": 20},
+    "26": {"threshold": [50.130402, -5.513817], "elevation": 21, "course": 260.1934, "length": 20}
+   }
+  },
+  "EGHO": {
+   "name": "THRUXTON",
+   "at": [51.210433, -1.599875],
+   "elevation": 319,
+   "variation": 0.9,
+   "radio": [["118.280", "RADIO"]],
+   "runways": {
+    "07": {"threshold": [51.209886, -1.601914], "elevation": 304, "course": 66.906, "length": 969},
+    "12": {"threshold": [51.211986, -1.603731], "elevation": 319, "course": 122.84, "length": 757},
+    "25": {"threshold": [51.212564, -1.591914], "elevation": 306, "course": 246.914, "length": 969},
+    "30": {"threshold": [51.208303, -1.594622], "elevation": 279, "course": 302.847, "length": 757}
+   }
+  },
+  "EGHQ": {
+   "name": "NEWQUAY",
+   "at": [50.440775, -4.995376],
+   "elevation": 390,
+   "variation": -0.2,
+   "transition": 3000,
+   "radio": [
+    ["127.405", "INFORMATION"],
+    ["121.955", "GROUND"],
+    ["134.380", "TOWER"],
+    ["133.405", "APPROACH"],
+    ["127.930", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "12": {
+     "threshold": [50.447038, -5.012014],
+     "elevation": 306,
+     "course": 120.5124,
+     "length": 2744,
+     "ils": {
+      "ident": "INEW",
+      "mhz": 110.5,
+      "localizer": [50.433626, -4.976399],
+      "slope": 3.0,
+      "rdh": 58,
+      "glide": [50.446705, -5.007809],
+      "dme": [50.442307, -4.996392]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["NQY"],
+       "out": {"AB": 289, "CD": 279},
+       "in": 121,
+       "final": [5.2, 2000],
+       "distances": [4.0, 5.2, 8.0],
+       "heights": [[5.0, 1960], [4.0, 1640], [3.0, 1320], [2.0, 1000], [1.0, 680]],
+       "minima": {"A": 460, "B": 470, "C": 481, "D": 493},
+       "missed": "Climb to 2500, initially straight ahead; on passing 1500 or I-NEW D3 whichever is later, turn left to return to NDB(L) NQY at 2500, or as directed by ATC."
+      }
+     ]
+    },
+    "30": {
+     "threshold": [50.435879, -4.982379],
+     "elevation": 385,
+     "course": 300.5353,
+     "length": 2744,
+     "ils": {
+      "ident": "INWQ",
+      "mhz": 110.5,
+      "localizer": [50.449551, -5.018692],
+      "slope": 3.0,
+      "rdh": 51,
+      "glide": [50.436264, -4.987272],
+      "dme": [50.442307, -4.996392]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["NQY"],
+       "out": {"AB": 131, "CD": 139},
+       "in": 301,
+       "final": [6.5, 2500],
+       "distances": [1.0, 4.0, 6.5, 9.5],
+       "heights": [[6.0, 2350], [5.0, 2030], [4.0, 1710], [3.0, 1390], [2.0, 1070], [1.0, 750]],
+       "minima": {"A": 540, "B": 547, "C": 556, "D": 566},
+       "missed": "Climb to 2500, initially straight ahead; on passing 1500 or I-NWQ DME 3 whichever is later, turn right to return to NDB(L) NQY at 2500 or as directed by ATC."
+      }
+     ]
+    }
+   }
+  },
+  "EGHR": {
+   "name": "CHICHESTER/GOODWOOD",
+   "at": [50.859342, -0.759222],
+   "elevation": 111,
+   "variation": 1.2,
+   "transition": 6000,
+   "radio": [["122.455", "INFORMATION"]],
+   "runways": {
+    "06": {"threshold": [50.858956, -0.762664], "elevation": 102, "course": 56.9293, "length": 855},
+    "10": {"threshold": [50.86295, -0.763375], "elevation": 110, "course": 103.0334, "length": 700},
+    "14": {"threshold": [50.862678, -0.763917], "elevation": 108, "course": 139.211, "length": 1262},
+    "24": {"threshold": [50.862464, -0.75415], "elevation": 105, "course": 236.9359, "length": 855},
+    "28": {"threshold": [50.861531, -0.753689], "elevation": 101, "course": 283.0409, "length": 700},
+    "32": {"threshold": [50.856083, -0.754928], "elevation": 90, "course": 319.218, "length": 1262}
+   }
+  },
+  "EGHT": {
+   "name": "TRESCO HELIPORT",
+   "at": [49.945558, -6.3314],
+   "elevation": 20,
+   "variation": -0.6,
+   "radio": [["118.205", "RADIO"]],
+   "runways": {
+    "08": {"threshold": [49.945038, -6.33431], "elevation": 20, "course": 74.349, "length": 360},
+    "26": {"threshold": [49.945912, -6.329487], "elevation": 8, "course": 254.353, "length": 360}
+   }
+  },
+  "EGJA": {
+   "name": "ALDERNEY",
+   "at": [49.70676, -2.214481],
+   "elevation": 290,
+   "variation": 0.8,
+   "transition": 5000,
+   "radio": [["130.505", "GROUND"], ["125.355", "TOWER"], ["128.655", "APPROACH"], ["121.605", "FIRE"]],
+   "runways": {
+    "03": {"threshold": [49.70427, -2.214551], "elevation": 279, "course": 25.9046, "length": 497},
+    "08": {"threshold": [49.705994, -2.220825], "elevation": 284, "course": 79.4525, "length": 877},
+    "13": {"threshold": [49.708945, -2.221338], "elevation": 269, "course": 133.287, "length": 733},
+    "21": {"threshold": [49.708289, -2.211541], "elevation": 287, "course": 205.9069, "length": 497},
+    "26": {"threshold": [49.707438, -2.208867], "elevation": 290, "course": 259.4616, "length": 877},
+    "31": {"threshold": [49.704424, -2.213937], "elevation": 278, "course": 313.2926, "length": 733}
+   }
+  },
+  "EGJB": {
+   "name": "GUERNSEY",
+   "at": [49.434931, -2.6028],
+   "elevation": 336,
+   "variation": 0.7,
+   "transition": 5000,
+   "radio": [
+    ["121.805", "GROUND"],
+    ["119.955", "TOWER"],
+    ["128.655", "APPROACH"],
+    ["124.505", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "09": {
+     "threshold": [49.434628, -2.613702],
+     "elevation": 302,
+     "course": 87.5571,
+     "length": 1583,
+     "ils": {
+      "ident": "IUY",
+      "mhz": 108.1,
+      "localizer": [49.43528, -2.590001],
+      "slope": 3.0,
+      "rdh": 42,
+      "glide": [49.435778, -2.609692],
+      "dme": [49.435987, -2.603691]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/VOR",
+       "for": "ABCD",
+       "from": ["GUR"],
+       "out": {"ABCD": 268},
+       "then": [313],
+       "in": 87,
+       "final": [5.2, 2000],
+       "distances": [1.0, 4.0, 5.2, 8.2],
+       "heights": [[5.0, 1950], [4.0, 1630], [3.0, 1310], [2.0, 990], [1.0, 670]],
+       "minima": {"A": 466, "B": 478, "C": 490, "D": 503},
+       "missed": "Continuous climb to 3000, initially climb straight ahead to 1300, or I-UY DME 2.7 outbound whichever is the later, then climbing turn right to VOR GUR at 3000, or as directed."
+      }
+     ]
+    },
+    "27": {
+     "threshold": [49.435187, -2.59355],
+     "elevation": 336,
+     "course": 267.5724,
+     "length": 1583,
+     "ils": {
+      "ident": "IGH",
+      "mhz": 108.1,
+      "localizer": [49.434517, -2.617815],
+      "slope": 3.0,
+      "rdh": 44,
+      "glide": [49.436178, -2.597421],
+      "dme": [49.435987, -2.603691]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/VOR",
+       "for": "ABCD",
+       "from": ["GUR"],
+       "out": {"ABCD": 88},
+       "then": [133],
+       "in": 267,
+       "final": [5.1, 2000],
+       "distances": [1.0, 4.0, 5.1, 8.1],
+       "heights": [[5.0, 1980], [4.0, 1660], [3.0, 1340], [2.0, 1020], [1.0, 700]],
+       "minima": {"A": 508, "B": 516, "C": 526, "D": 537},
+       "missed": "Continuous climb to 3000, initially climb straight ahead to 2000, or I-GH DME 2.5 whichever is the later, then turn right to VOR GUR at 3000, or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGJJ": {
+   "name": "JERSEY",
+   "at": [49.207953, -2.195525],
+   "elevation": 277,
+   "variation": 0.8,
+   "transition": 5000,
+   "radio": [
+    ["134.680", "INFORMATION"],
+    ["121.905", "GROUND"],
+    ["119.455", "TOWER"],
+    ["118.555", "APPROACH"],
+    ["120.305", "APPROACH"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "08": {
+     "threshold": [49.207067, -2.206095],
+     "elevation": 271,
+     "course": 82.74,
+     "length": 1705,
+     "ils": {
+      "ident": "IJJ",
+      "mhz": 110.9,
+      "localizer": [49.20936, -2.17853],
+      "slope": 3.0,
+      "rdh": 52,
+      "glide": [49.208375, -2.201921],
+      "dme": [49.208331, -2.201901]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["JW"],
+       "out": {"AB": 250, "CD": 244},
+       "in": 82,
+       "final": [5.3, 2000],
+       "distances": [1.0, 4.0, 5.3, 8.3],
+       "heights": [[5.0, 1920], [4.0, 1600], [3.0, 1280], [2.0, 960], [1.0, 640]],
+       "minima": {"A": 420, "B": 430, "C": 437, "D": 450},
+       "missed": "Climb straight ahead to 3000, then turn right heading 180°M, then as directed by ATC.",
+       "silent": "Proceed as above, and continue on heading 180°M, 2 minutes after initiating missed approach, turn right direct to NDB(L) JW to join the hold at 3000."
+      }
+     ]
+    },
+    "26": {
+     "threshold": [49.208834, -2.184907],
+     "elevation": 272,
+     "course": 262.756,
+     "length": 1705,
+     "ils": {
+      "ident": "IDD",
+      "mhz": 110.3,
+      "localizer": [49.206884, -2.208294],
+      "slope": 3.0,
+      "rdh": 52,
+      "glide": [49.209435, -2.189185],
+      "dme": [49.209389, -2.189185]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/VOR",
+       "for": "ABCD",
+       "from": ["JSY"],
+       "out": {"AB": 109, "CD": 124},
+       "in": 262,
+       "final": [5.5, 2000],
+       "distances": [1.0, 4.0, 5.5, 8.5],
+       "heights": [[5.0, 1910], [4.0, 1590], [3.0, 1270], [2.0, 960], [1.0, 640]],
+       "minima": {"A": 439, "B": 446, "C": 458, "D": 468},
+       "missed": "Climb straight ahead to 3000, then turn left heading 180°M, then as directed by ATC.",
+       "silent": "Proceed as above, and continue on heading 180°M, 2 minutes after initiating missed approach, turn left direct to VOR JSY to join the hold at 3000."
+      }
+     ]
+    }
+   }
+  },
+  "EGKA": {
+   "name": "SHOREHAM",
+   "at": [50.835692, -0.297219],
+   "elevation": 7,
+   "variation": 1.3,
+   "transition": 6000,
+   "radio": [["130.980", "INFORMATION"], ["123.155", "TOWER"], ["125.405", "TOWER"]],
+   "runways": {
+    "02": {"threshold": [50.83275, -0.299058], "elevation": 7, "course": 21.608, "length": 1031},
+    "02G": {"threshold": [50.833889, -0.297542], "elevation": 6, "course": 21.492, "length": 602},
+    "06": {"threshold": [50.834294, -0.295214], "elevation": 6, "course": 63.352, "length": 548},
+    "13": {"threshold": [50.838339, -0.294522], "elevation": 6, "course": 124.819, "length": 536},
+    "20": {"threshold": [50.839078, -0.2951], "elevation": 7, "course": 201.611, "length": 1031},
+    "20G": {"threshold": [50.838928, -0.294408], "elevation": 6, "course": 201.494, "length": 602},
+    "24": {"threshold": [50.835928, -0.290072], "elevation": 6, "course": 243.3617, "length": 548},
+    "31": {"threshold": [50.836233, -0.289742], "elevation": 6, "course": 304.823, "length": 536}
+   }
+  },
+  "EGKB": {
+   "name": "BIGGIN HILL",
+   "at": [51.330957, 0.032444],
+   "elevation": 584,
+   "variation": 1.4,
+   "transition": 6000,
+   "radio": [["135.680", "INFORMATION"], ["121.630", "GROUND"], ["134.805", "GROUND"], ["121.605", "FIRE"]],
+   "runways": {
+    "03": {"threshold": [51.325678, 0.028389], "elevation": 577, "course": 25.6966, "length": 1806},
+    "21": {
+     "threshold": [51.338255, 0.038052],
+     "elevation": 517,
+     "course": 205.7041,
+     "length": 1806,
+     "ils": {
+      "ident": "IBGH",
+      "mhz": 109.35,
+      "localizer": [51.323374, 0.026614],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [51.337028, 0.035034],
+      "dme": [51.337021, 0.035029]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/VOR",
+       "for": "ABC",
+       "in": 204,
+       "final": [4.0, 1800],
+       "distances": [1.0, 3.0, 4.0, 6.6, 7.7],
+       "heights": [[3.0, 1520], [2.0, 1200], [1.0, 890]],
+       "minima": {"A": 860, "B": 860, "C": 860},
+       "missed": "Climb straight ahead to not above 2000. At I-BGH DME 2 turn right to VOR BIG continuing climb as necessary to 2000. Leave VOR BIG on R046 to TUNEL (BIG VOR R046 DME 10) to enter hold or as directed. Note: Remain within I-BGH DME 4.2 or BIG DME 4 during right turn to VOR DME BIG. MAX 160KIAS until established outbound R046 to TUNEL."
+      }
+     ]
+    }
+   }
+  },
+  "EGKH": {
+   "name": "LASHENDEN/HEADCORN",
+   "at": [51.156389, 0.644444],
+   "elevation": 70,
+   "variation": 1.6,
+   "transition": 6000,
+   "radio": [["122.210", "RADIO"]],
+   "runways": {
+    "10": {"threshold": [51.157442, 0.63725], "elevation": 67, "course": 104.84, "length": 1250},
+    "28": {"threshold": [51.15515, 0.651003], "elevation": 70, "course": 284.85, "length": 1250}
+   }
+  },
+  "EGKK": {
+   "name": "LONDON GATWICK",
+   "at": [51.148148, -0.190267],
+   "elevation": 203,
+   "variation": 1.3,
+   "transition": 6000,
+   "radio": [
+    ["136.525", "INFORMATION"],
+    ["121.805", "GROUND"],
+    ["121.955", "GROUND"],
+    ["124.230", "TOWER"],
+    ["134.230", "TOWER"],
+    ["118.950", "DIRECTOR"],
+    ["126.825", "DIRECTOR"],
+    ["129.025", "DIRECTOR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "08L": {"threshold": [51.147511, -0.208103], "elevation": 195, "course": 77.6284, "length": 2561},
+    "08R": {
+     "threshold": [51.145867, -0.206811],
+     "elevation": 196,
+     "course": 77.6265,
+     "length": 3317,
+     "ils": {
+      "ident": "IGG",
+      "mhz": 110.9,
+      "localizer": [51.15193, -0.162798],
+      "slope": 3.0,
+      "rdh": 51,
+      "glide": [51.145169, -0.2021]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "in": 76,
+       "final": [8.6, 3000],
+       "distances": [4.0, 8.6],
+       "heights": [[8.0, 2790], [7.0, 2480], [6.0, 2160], [5.0, 1840], [4.0, 1520], [3.0, 1200], [2.0, 880], [1.0, 570]],
+       "minima": {"A": 340, "B": 351, "C": 367, "D": 387},
+       "missed": "Climb to 3000 - straight ahead until passing 2000 or I-GG inbound DME 1 whichever is later, turn right heading 177° then as directed by ATC."
+      }
+     ]
+    },
+    "26L": {
+     "threshold": [51.150672, -0.171944],
+     "elevation": 196,
+     "course": 257.6537,
+     "length": 3317,
+     "ils": {
+      "ident": "IWW",
+      "mhz": 110.9,
+      "localizer": [51.144762, -0.214812],
+      "slope": 3.0,
+      "rdh": 51,
+      "glide": [51.148746, -0.175829]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "in": 256,
+       "final": [5.5, 2000],
+       "distances": [4.0, 5.5],
+       "heights": [[5.0, 1840], [4.0, 1520], [3.0, 1200], [2.0, 880], [1.0, 570]],
+       "minima": {"A": 350, "B": 361, "C": 376, "D": 394},
+       "missed": "Climb to 3000 - straight ahead until passing 2000 or I-WW inbound DME 1 whichever is later, turn left heading 177°, then as directed by ATC."
+      }
+     ]
+    },
+    "26R": {"threshold": [51.151025, -0.182611], "elevation": 195, "course": 257.6482, "length": 2561}
+   }
+  },
+  "EGKR": {
+   "name": "REDHILL",
+   "at": [51.213586, -0.138672],
+   "elevation": 222,
+   "variation": 1.3,
+   "transition": 6000,
+   "radio": [["125.305", "INFORMATION"], ["119.605", "TOWER"]],
+   "runways": {
+    "07L": {"threshold": [51.213564, -0.143247], "elevation": 211, "course": 74.4329, "length": 683},
+    "07R": {"threshold": [51.212517, -0.144858], "elevation": 222, "course": 74.6056, "length": 897},
+    "18": {"threshold": [51.2176, -0.140667], "elevation": 206, "course": 181.0172, "length": 851},
+    "25L": {"threshold": [51.214656, -0.132486], "elevation": 197, "course": 254.6152, "length": 897},
+    "25R": {"threshold": [51.215211, -0.133831], "elevation": 199, "course": 254.4403, "length": 683},
+    "36": {"threshold": [51.211311, -0.140844], "elevation": 200, "course": 1.0171, "length": 851},
+    "H07": {"threshold": [51.212556, -0.140228], "elevation": 202, "course": 74.63, "length": 170},
+    "H18": {"threshold": [51.213253, -0.145861], "elevation": 224, "course": 176.34, "length": 160},
+    "H25": {"threshold": [51.212969, -0.137831], "elevation": 204, "course": 254.63, "length": 170},
+    "H36": {"threshold": [51.211806, -0.145714], "elevation": 219, "course": 356.34, "length": 160}
+   }
+  },
+  "EGLC": {
+   "name": "LONDON CITY",
+   "at": [51.505232, 0.055176],
+   "elevation": 20,
+   "variation": 1.4,
+   "transition": 6000,
+   "radio": [
+    ["136.355", "INFORMATION"],
+    ["121.830", "GROUND"],
+    ["118.080", "TOWER"],
+    ["129.455", "TOWER"],
+    ["125.625", "RADAR"],
+    ["128.025", "RADAR"],
+    ["132.700", "RADAR"],
+    ["133.455", "RADAR"],
+    ["121.600", "FIRE"]
+   ],
+   "runways": {
+    "09": {
+     "threshold": [51.505572, 0.044329],
+     "elevation": 19,
+     "course": 92.873,
+     "length": 1508,
+     "ils": {
+      "ident": "ILST",
+      "mhz": 111.15,
+      "localizer": [51.504843, 0.067507],
+      "slope": 5.5,
+      "rdh": 35,
+      "glide": [51.506047, 0.046132]
+     },
+     "approaches": [
+      {
+       "name": "ILS (5.5° GP)/DME/NDB(L)",
+       "for": "ABC",
+       "from": ["LCY"],
+       "out": {"AB": 287, "C": 303},
+       "in": 92,
+       "final": [3.4, 2000],
+       "distances": [2.1, 3.4, 4.9],
+       "heights": [[3.4, 2000], [3.0, 1810], [2.1, 1290], [2.0, 1230], [1.0, 640]],
+       "minima": {"A": 490, "B": 520, "C": 540},
+       "missed": "BASED ON VARIOUS CLIMB GRADIENTS (see table below). Climb straight ahead to 2000. At I-LST DME 5.6 turn left to return to NDB(L) LCY at 2000 or as directed."
+      }
+     ]
+    },
+    "27": {
+     "threshold": [51.50489, 0.066023],
+     "elevation": 20,
+     "course": 272.888,
+     "length": 1508,
+     "ils": {
+      "ident": "ILSR",
+      "mhz": 111.15,
+      "localizer": [51.505639, 0.042163],
+      "slope": 5.5,
+      "rdh": 35,
+      "glide": [51.505479, 0.06424]
+     },
+     "approaches": [
+      {
+       "name": "ILS (5.5° GP)/DME/NDB(L)",
+       "for": "ABC",
+       "from": ["LCY"],
+       "out": {"ABC": 92},
+       "in": 272,
+       "final": [3.4, 2000],
+       "distances": [2.0, 3.4, 5.0, 6.0],
+       "heights": [[3.4, 2000], [3.0, 1820], [2.5, 1520], [2.0, 1230], [1.0, 650]],
+       "minima": {"A": 570, "B": 600, "C": 630},
+       "missed": "BASED ON VARIOUS CLIMB GRADIENTS (see table below). Climb straight ahead to 2000. At I-LSR DME 5.6 (LON DME 14.3) turn right to return to NDB(L) LCY at 2000 or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGLD": {
+   "name": "DENHAM",
+   "at": [51.58833, -0.51306],
+   "elevation": 249,
+   "variation": 1.2,
+   "transition": 6000,
+   "radio": [["130.730", "RADIO"]],
+   "runways": {
+    "06": {"threshold": [51.586808, -0.517353], "elevation": 249, "course": 59.211, "length": 775},
+    "12": {"threshold": [51.589256, -0.514986], "elevation": 248, "course": 118.109, "length": 546},
+    "24": {"threshold": [51.5898, -0.509292], "elevation": 241, "course": 239.218, "length": 775},
+    "30": {"threshold": [51.588203, -0.511822], "elevation": 244, "course": 298.111, "length": 546}
+   }
+  },
+  "EGLF": {
+   "name": "FARNBOROUGH",
+   "at": [51.275393, -0.777523],
+   "elevation": 238,
+   "variation": 1.1,
+   "transition": 6000,
+   "radio": [
+    ["128.405", "INFORMATION"],
+    ["121.815", "GROUND"],
+    ["122.780", "TOWER"],
+    ["125.250", "DIRECTOR"],
+    ["130.055", "DIRECTOR"],
+    ["133.440", "DIRECTOR"],
+    ["134.355", "DIRECTOR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "06": {
+     "threshold": [51.272831, -0.785211],
+     "elevation": 225,
+     "course": 62.0204,
+     "length": 2440,
+     "ils": {
+      "ident": "IFRG",
+      "mhz": 111.55,
+      "localizer": [51.282339, -0.756661],
+      "slope": 3.5,
+      "rdh": 50,
+      "glide": [51.275137, -0.782259],
+      "dme": [51.27513, -0.782187]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "in": 61,
+       "final": [6.0, 2500],
+       "distances": [4.0, 6.0],
+       "heights": [[5.0, 2140], [4.0, 1770], [3.0, 1400], [2.0, 1020], [1.0, 650]],
+       "minima": {"A": 830, "B": 840, "C": 850, "D": 860},
+       "missed": "Continuous climb to 3000. Initially straight ahead to 1300, then turn right onto track 241°, then as directed by ATC."
+      }
+     ]
+    },
+    "24": {
+     "threshold": [51.278156, -0.769227],
+     "elevation": 219,
+     "course": 242.0329,
+     "length": 2440,
+     "ils": {
+      "ident": "IFNB",
+      "mhz": 111.55,
+      "localizer": [51.269328, -0.795719],
+      "slope": 3.5,
+      "rdh": 50,
+      "glide": [51.278031, -0.773572],
+      "dme": [51.278042, -0.773646]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME Y",
+       "for": "ABCD",
+       "in": 241,
+       "final": [4.7, 2000],
+       "distances": [4.0, 4.7],
+       "heights": [[4.0, 1760], [3.2, 1460], [3.0, 1390], [2.0, 1020], [1.0, 650]],
+       "minima": {"A": 368, "B": 378, "C": 389, "D": 402},
+       "missed": "Continuous climb to 3000. Initially straight ahead to 910 or I-FNB DME 1.4 outbound, whichever is later, then turn left onto track 101° to intercept a track of 055° to VEXUB or as directed by ATC."
+      },
+      {
+       "name": "ILS/DME Z",
+       "for": "ABCD",
+       "in": 241,
+       "final": [4.7, 2000],
+       "distances": [4.0, 4.7],
+       "heights": [[4.0, 1760], [3.2, 1460], [3.0, 1390], [2.0, 1020], [1.0, 650]],
+       "minima": {"A": 368, "B": 378, "C": 389, "D": 402},
+       "missed": "Continuous climb to 3000. Initially straight ahead to 910 or I-FNB DME 1.4 outbound, whichever is later, then turn right onto track 278° then as directed by ATC."
+      }
+     ]
+    }
+   }
+  },
+  "EGLJ": {
+   "name": "CHALGROVE",
+   "at": [51.674556, -1.085353],
+   "elevation": 240,
+   "variation": 1.0,
+   "radio": [["125.410", "RADIO"]],
+   "runways": {
+    "12": {"threshold": [51.679047, -1.096044], "elevation": 219, "course": 124.0456, "length": 1829},
+    "30": {"threshold": [51.670064, -1.074667], "elevation": 240, "course": 304.0624, "length": 1829}
+   }
+  },
+  "EGLK": {
+   "name": "BLACKBUSHE",
+   "at": [51.324023, -0.847564],
+   "elevation": 325,
+   "variation": 1.1,
+   "transition": 6000,
+   "radio": [["122.305", "INFORMATION"]],
+   "runways": {
+    "07": {"threshold": [51.322551, -0.85462], "elevation": 322, "course": 71.5665, "length": 1285},
+    "25": {"threshold": [51.325389, -0.841024], "elevation": 324, "course": 251.5771, "length": 1285}
+   }
+  },
+  "EGLL": {
+   "name": "LONDON HEATHROW",
+   "at": [51.477582, -0.461352],
+   "elevation": 83,
+   "variation": 1.2,
+   "transition": 6000,
+   "radio": [
+    ["121.935", "INFORMATION"],
+    ["128.080", "INFORMATION"],
+    ["121.705", "GROUND"],
+    ["121.855", "GROUND"],
+    ["121.905", "GROUND"],
+    ["121.980", "GROUND"],
+    ["124.480", "GROUND"],
+    ["118.505", "TOWER"],
+    ["118.705", "TOWER"],
+    ["125.625", "RADAR"],
+    ["127.525", "RADAR"],
+    ["119.730", "DIRECTOR"],
+    ["120.400", "DIRECTOR"],
+    ["134.980", "DIRECTOR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "09L": {
+     "threshold": [51.477499, -0.484992],
+     "elevation": 79,
+     "course": 89.667,
+     "length": 3901,
+     "ils": {
+      "ident": "IAA",
+      "mhz": 110.3,
+      "localizer": [51.477697, -0.426962],
+      "slope": 3.0,
+      "rdh": 51,
+      "glide": [51.478749, -0.480674],
+      "dme": [51.478845, -0.45903]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME I-AA",
+       "for": "ABCD",
+       "in": 88,
+       "final": [7.5, 2500],
+       "distances": [1.0, 4.0, 7.5],
+       "heights": [[7.0, 2360], [6.0, 2040], [5.0, 1720], [4.0, 1400], [3.0, 1080], [2.0, 770]],
+       "minima": {"A": 224, "B": 236, "C": 251, "D": 271},
+       "missed": "Climb to 3000 - straight ahead until passing 1580 or I-AA DME zero inbound whichever is later, then left onto track 035°. Continue as directed.",
+       "silent": "On passing LON DME 10 proceed to NDB CHT at 3000."
+      }
+     ]
+    },
+    "09R": {
+     "threshold": [51.464792, -0.482314],
+     "elevation": 75,
+     "course": 89.68,
+     "length": 3658,
+     "ils": {
+      "ident": "IBB",
+      "mhz": 109.5,
+      "localizer": [51.464968, -0.428231],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [51.463602, -0.477926],
+      "dme": [51.463816, -0.458584]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME I-BB",
+       "for": "ABCD",
+       "in": 88,
+       "final": [7.5, 2500],
+       "distances": [1.0, 4.0, 7.5],
+       "heights": [[7.0, 2360], [6.0, 2040], [5.0, 1720], [4.0, 1400], [3.0, 1080], [2.0, 760], [1.0, 450]],
+       "minima": {"A": 221, "B": 233, "C": 248, "D": 266},
+       "missed": "Climb straight ahead to 3000. Continue as directed.",
+       "silent": "On passing LON DME 10 turn right to NDB EPM at 3000."
+      }
+     ]
+    },
+    "27L": {
+     "threshold": [51.46495, -0.434101],
+     "elevation": 77,
+     "course": 269.718,
+     "length": 3658,
+     "ils": {
+      "ident": "ILL",
+      "mhz": 109.5,
+      "localizer": [51.464761, -0.491167],
+      "slope": 3.0,
+      "rdh": 56,
+      "glide": [51.463742, -0.438888],
+      "dme": [51.463816, -0.458584]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME I-LL",
+       "for": "ABCD",
+       "in": 268,
+       "final": [7.5, 2500],
+       "distances": [1.0, 4.0, 7.5],
+       "heights": [[7.0, 2360], [6.0, 2040], [5.0, 1730], [4.0, 1410], [3.0, 1090], [2.0, 770], [1.0, 450]],
+       "minima": {"A": 229, "B": 241, "C": 255, "D": 273},
+       "missed": "Climb to 2000 - straight ahead until passing 1080 or I-LL DME zero inbound whichever is later, then left onto track 146°. When established and passing LON DME 6 climb to 3000 without delay. Continue as directed.",
+       "silent": "On reaching 3000 proceed to NDB EPM at 3000."
+      }
+     ]
+    },
+    "27R": {
+     "threshold": [51.477675, -0.433284],
+     "elevation": 78,
+     "course": 269.708,
+     "length": 3901,
+     "ils": {
+      "ident": "IRR",
+      "mhz": 110.3,
+      "localizer": [51.477467, -0.493721],
+      "slope": 3.0,
+      "rdh": 58,
+      "glide": [51.478842, -0.438195],
+      "dme": [51.478845, -0.45903]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME I-RR",
+       "for": "ABCD",
+       "in": 268,
+       "final": [7.5, 2500],
+       "distances": [1.0, 4.0, 7.5],
+       "heights": [[7.0, 2370], [6.0, 2050], [5.0, 1730], [4.0, 1410], [3.0, 1090], [2.0, 770], [1.0, 450]],
+       "minima": {"A": 224, "B": 234, "C": 249, "D": 268},
+       "missed": "Climb to 3000 - straight ahead until passing 1580 or I-RR DME zero inbound whichever is later, turn right onto track 315°. Continue as directed.",
+       "silent": "On passing LON DME 10 turn right to NDB CHT at 3000."
+      }
+     ]
+    }
+   }
+  },
+  "EGLM": {
+   "name": "WHITE WALTHAM",
+   "at": [51.500659, -0.774834],
+   "elevation": 133,
+   "variation": 1.1,
+   "transition": 6000,
+   "radio": [["122.605", "RADIO"]],
+   "runways": {
+    "03": {"threshold": [51.495746, -0.77515], "elevation": 114, "course": 26.2316, "length": 1029},
+    "07L": {"threshold": [51.498637, -0.781661], "elevation": 126, "course": 64.6193, "length": 1116},
+    "07R": {"threshold": [51.498352, -0.781437], "elevation": 125, "course": 64.6094, "length": 785},
+    "11": {"threshold": [51.499659, -0.779747], "elevation": 126, "course": 109.9056, "length": 930},
+    "21": {"threshold": [51.504045, -0.768597], "elevation": 127, "course": 206.2367, "length": 1029},
+    "25L": {"threshold": [51.501378, -0.771223], "elevation": 132, "course": 244.6174, "length": 785},
+    "25R": {"threshold": [51.502679, -0.768007], "elevation": 123, "course": 244.63, "length": 1116},
+    "29": {"threshold": [51.497005, -0.76801], "elevation": 113, "course": 289.9148, "length": 930}
+   }
+  },
+  "EGLW": {
+   "name": "LONDON HELIPORT",
+   "at": [51.469931, -0.179538],
+   "elevation": 18,
+   "variation": 1.3,
+   "radio": [["134.280", "TOWER"]],
+   "runways": {
+    "02": {"threshold": [51.469774, -0.179646], "elevation": 18, "course": 23.306, "length": 38},
+    "20": {"threshold": [51.470088, -0.17943], "elevation": 18, "course": 203.306, "length": 38}
+   }
+  },
+  "EGMC": {
+   "name": "SOUTHEND",
+   "at": [51.570412, 0.693294],
+   "elevation": 58,
+   "variation": 1.6,
+   "transition": 6000,
+   "radio": [
+    ["136.055", "INFORMATION"],
+    ["127.730", "TOWER"],
+    ["130.780", "APPROACH"],
+    ["128.965", "DIRECTOR"],
+    ["121.600", "FIRE"]
+   ],
+   "runways": {
+    "05": {
+     "threshold": [51.565924, 0.683323],
+     "elevation": 55,
+     "course": 54.158,
+     "length": 1856,
+     "ils": {
+      "ident": "ISO",
+      "mhz": 111.35,
+      "localizer": [51.57574, 0.705133],
+      "slope": 3.5,
+      "rdh": 52,
+      "glide": [51.566606, 0.687448],
+      "dme": [51.571127, 0.691622]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABC",
+       "from": ["SND"],
+       "out": {"AB": 243, "C": 245},
+       "in": 53,
+       "final": [5.1, 2000],
+       "distances": [5.1, 8.1],
+       "heights": [[5.0, 1970], [4.0, 1590], [3.0, 1220], [2.0, 850], [1.0, 480]],
+       "minima": {"A": 248, "B": 255, "C": 263},
+       "missed": "Climb straight ahead to 2000 or 1MIN after passing NDB(L) SND, whichever is the later, then turn left to NDB(L) SND at 2000."
+      },
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "D",
+       "from": ["SND"],
+       "out": {"D": 248},
+       "in": 53,
+       "final": [5.1, 2000],
+       "distances": [5.1, 8.1],
+       "heights": [[5.0, 1970], [4.0, 1590], [3.0, 1220], [2.0, 850], [1.0, 480]],
+       "minima": {"D": 272},
+       "missed": "Climb straight ahead to 2000 or 1MIN after passing NDB(L) SND, whichever is the later, then turn left to NDB(L) SND at 2000."
+      }
+     ]
+    },
+    "23": {
+     "threshold": [51.574364, 0.702077],
+     "elevation": 38,
+     "course": 234.172,
+     "length": 1856,
+     "ils": {
+      "ident": "IND",
+      "mhz": 111.35,
+      "localizer": [51.564402, 0.679943],
+      "slope": 3.0,
+      "rdh": 52,
+      "glide": [51.573847, 0.697452],
+      "dme": [51.571127, 0.691622]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["SND"],
+       "out": {"AB": 42, "CD": 37},
+       "in": 233,
+       "final": [6.0, 2000],
+       "distances": [6.0, 9.0],
+       "heights": [[6.0, 2000], [5.0, 1680], [4.0, 1360], [3.0, 1050], [2.0, 730], [1.0, 410]],
+       "minima": {"A": 196, "B": 204, "C": 214, "D": 223},
+       "missed": "Climb straight ahead to 2000 or 1MIN after passing NDB(L) SND, whichever is the later, turn right to NDB(L) SND at 2000."
+      }
+     ]
+    }
+   }
+  },
+  "EGMD": {
+   "name": "LYDD",
+   "at": [50.956043, 0.939015],
+   "elevation": 13,
+   "variation": 1.7,
+   "transition": 6000,
+   "radio": [["129.230", "INFORMATION"], ["119.380", "TOWER"], ["120.705", "APPROACH"], ["121.600", "FIRE"]],
+   "runways": {
+    "03": {"threshold": [50.950485, 0.933363], "elevation": 10, "course": 32.7098, "length": 1505},
+    "21": {
+     "threshold": [50.961597, 0.944664],
+     "elevation": 12,
+     "course": 212.7186,
+     "length": 1505,
+     "ils": {
+      "ident": "ILDY",
+      "mhz": 108.15,
+      "localizer": [50.953931, 0.939546],
+      "slope": 3.5,
+      "rdh": 47,
+      "glide": [50.960011, 0.94119],
+      "dme": [50.959994, 0.941121]
+     },
+     "approaches": [
+      {
+       "name": "OFFSET ILS/DME",
+       "for": "ABC",
+       "in": 206,
+       "final": [8.5, 3200],
+       "distances": [4.0, 8.5, 11.5],
+       "heights": [[8.0, 3020], [7.0, 2650], [6.0, 2280], [5.0, 1910], [4.0, 1540], [3.0, 1170], [2.0, 800], [1.0, 440]],
+       "minima": {"A": 430, "B": 490, "C": 570},
+       "missed": "Turn right as soon as possible climbing to 3200 to join the hold at ROMT.I Continue climb in the holding pattern as required or as directed by ATC."
+      }
+     ]
+    }
+   }
+  },
+  "EGNE": {
+   "name": "RETFORD/GAMSTON",
+   "at": [53.280672, -0.951328],
+   "elevation": 87,
+   "variation": 0.9,
+   "transition": 5000,
+   "radio": [["130.480", "RADIO"]],
+   "runways": {
+    "02": {"threshold": [53.277108, -0.953958], "elevation": 84, "course": 24.9755, "length": 1199},
+    "20": {"threshold": [53.286875, -0.946367], "elevation": 71, "course": 204.9816, "length": 1199}
+   }
+  },
+  "EGNF": {
+   "name": "NETHERTHORPE",
+   "at": [53.316933, -1.196203],
+   "elevation": 248,
+   "variation": 0.8,
+   "transition": 5000,
+   "radio": [["123.280", "RADIO"]],
+   "runways": {
+    "06": {"threshold": [53.315958, -1.198564], "elevation": 248, "course": 55.4031, "length": 573},
+    "18": {"threshold": [53.318356, -1.195764], "elevation": 224, "course": 174.8034, "length": 388},
+    "24": {"threshold": [53.317667, -1.194428], "elevation": 224, "course": 235.4065, "length": 573},
+    "36": {"threshold": [53.315758, -1.195369], "elevation": 234, "course": 354.8037, "length": 388}
+   }
+  },
+  "EGNH": {
+   "name": "BLACKPOOL",
+   "at": [53.77156, -3.028562],
+   "elevation": 34,
+   "variation": 0.1,
+   "transition": 3000,
+   "radio": [["127.205", "INFORMATION"], ["118.405", "TOWER"], ["121.605", "FIRE"]],
+   "runways": {
+    "10": {"threshold": [53.772239, -3.042687], "elevation": 32, "course": 94.6335, "length": 1868},
+    "13": {"threshold": [53.773736, -3.042027], "elevation": 32, "course": 127.2987, "length": 998},
+    "28": {
+     "threshold": [53.770879, -3.014438],
+     "elevation": 28,
+     "course": 274.6563,
+     "length": 1868,
+     "ils": {
+      "ident": "IBPL",
+      "mhz": 108.15,
+      "localizer": [53.772436, -3.046765],
+      "slope": 3.0,
+      "rdh": 55,
+      "glide": [53.769926, -3.018816]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "from": ["BPL"],
+       "out": {"ABCD": 95},
+       "then": [50],
+       "in": 275,
+       "final": [6.0, 2000],
+       "distances": [0.9, 4.0, 5.0, 6.0],
+       "heights": [[5.0, 1680], [4.0, 1360], [3.0, 1040], [2.0, 720], [1.0, 400]],
+       "minima": {"A": 171, "B": 181, "C": 193, "D": 205},
+       "missed": "Climb straight ahead to 2000. At 2000 turn left and return to NDB(L) BPL at 2000 or as directed."
+      }
+     ]
+    },
+    "31": {"threshold": [53.769096, -3.031746], "elevation": 31, "course": 307.307, "length": 998}
+   }
+  },
+  "EGNJ": {
+   "name": "HUMBERSIDE",
+   "at": [53.573431, -0.351457],
+   "elevation": 121,
+   "variation": 1.1,
+   "transition": 3000,
+   "radio": [
+    ["124.130", "INFORMATION"],
+    ["119.130", "TOWER"],
+    ["124.905", "TOWER"],
+    ["129.255", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "02": {"threshold": [53.565329, -0.357058], "elevation": 121, "course": 22.37, "length": 2200},
+    "08": {"threshold": [53.575879, -0.353477], "elevation": 87, "course": 82.41, "length": 990},
+    "20": {
+     "threshold": [53.581532, -0.345854],
+     "elevation": 74,
+     "course": 202.38,
+     "length": 2200,
+     "ils": {
+      "ident": "IHS",
+      "mhz": 108.75,
+      "localizer": [53.562749, -0.358841],
+      "slope": 3.0,
+      "rdh": 54,
+      "glide": [53.578515, -0.345671],
+      "dme": [53.573957, -0.353478]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["KIM"],
+       "out": {"AB": 32, "CD": 42},
+       "in": 201,
+       "final": [5.9, 2000],
+       "distances": [1.0, 4.0, 5.9, 8.0],
+       "heights": [[5.0, 1710], [4.0, 1400], [3.0, 1080], [2.0, 760], [1.0, 450]],
+       "minima": {"A": 224, "B": 234, "C": 245, "D": 258},
+       "missed": "Climb straight ahead to 1700 or I-HS DME 2 whichever is the later, then climbing turn left to return to NDB(L) KIM at 2000 or as directed."
+      }
+     ]
+    },
+    "26": {"threshold": [53.576711, -0.342974], "elevation": 83, "course": 262.42, "length": 990}
+   }
+  },
+  "EGNL": {
+   "name": "WALNEY",
+   "at": [54.128716, -3.267437],
+   "elevation": 44,
+   "variation": 0.0,
+   "transition": 3000,
+   "radio": [["118.080", "INFORMATION"]],
+   "runways": {
+    "17": {"threshold": [54.133126, -3.269296], "elevation": 33, "course": 166.102, "length": 1011},
+    "35": {
+     "threshold": [54.124306, -3.26558],
+     "elevation": 44,
+     "course": 346.105,
+     "length": 1011,
+     "ils": {
+      "ident": "IWL",
+      "mhz": 110.15,
+      "localizer": [54.134607, -3.269919],
+      "slope": 3.5,
+      "rdh": 33,
+      "glide": [54.125709, -3.267448],
+      "dme": [54.127167, -3.264615]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "B",
+       "from": ["WL"],
+       "out": {"B": 167},
+       "in": 346,
+       "final": [4.9, 1900],
+       "distances": [1.0, 3.0, 4.9, 8.0],
+       "heights": [[4.0, 1565], [3.0, 1193], [2.0, 821], [1.0, 449]],
+       "minima": {"B": 216},
+       "missed": "Climb straight ahead to I-WL DME 4 turn left and continue to climb to NDB(L) WL to enter hold at 3000."
+      }
+     ]
+    }
+   }
+  },
+  "EGNM": {
+   "name": "LEEDS BRADFORD",
+   "at": [53.866026, -1.660768],
+   "elevation": 682,
+   "variation": 0.6,
+   "transition": 5000,
+   "radio": [
+    ["118.030", "INFORMATION"],
+    ["120.305", "TOWER"],
+    ["121.805", "TOWER"],
+    ["134.580", "APPROACH"],
+    ["125.380", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "14": {
+     "threshold": [53.871431, -1.669079],
+     "elevation": 674,
+     "course": 137.734,
+     "length": 2250,
+     "ils": {
+      "ident": "ILBF",
+      "mhz": 110.9,
+      "localizer": [53.858097, -1.648591],
+      "slope": 3.5,
+      "rdh": 46,
+      "glide": [53.869136, -1.667286]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME Y",
+       "for": "AB",
+       "from": ["LBA"],
+       "out": {"AB": 329},
+       "in": 137,
+       "final": [5.1, 2600],
+       "distances": [1.0, 4.0, 5.1, 7.0],
+       "heights": [[5.0, 2580], [4.0, 2210], [3.0, 1840], [2.0, 1460], [1.0, 1090]],
+       "minima": {"A": 827, "B": 837},
+       "missed": "Climb straight ahead to 2000 then climbing turn right to return to NDB(L) LBA at 3000."
+      },
+      {
+       "name": "ILS/DME Z",
+       "for": "CD",
+       "from": ["LBA"],
+       "out": {"CD": 332},
+       "in": 137,
+       "final": [6.1, 3000],
+       "distances": [1.0, 4.0, 6.1, 9.0],
+       "heights": [[5.0, 2580], [4.0, 2210], [3.0, 1840], [2.0, 1460], [1.0, 1090]],
+       "minima": {"C": 848, "D": 858},
+       "missed": "Climb straight ahead to 2000 then climbing turn right to return to NDB(L) LBA at 3000."
+      }
+     ]
+    },
+    "32": {
+     "threshold": [53.860365, -1.652067],
+     "elevation": 662,
+     "course": 317.748,
+     "length": 2250,
+     "ils": {
+      "ident": "ILF",
+      "mhz": 110.9,
+      "localizer": [53.874445, -1.673715],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [53.863006, -1.65393]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["LBA"],
+       "out": {"AB": 150, "CD": 153},
+       "in": 317,
+       "final": [5.0, 2300],
+       "distances": [1.0, 4.0, 5.0, 7.0, 7.2, 9.0],
+       "heights": [[6.0, 2620], [5.0, 2310], [4.0, 1990], [3.0, 1670], [2.0, 1350], [1.0, 1030]],
+       "minima": {"A": 871, "B": 881, "C": 892, "D": 901},
+       "missed": "Climb straight ahead to 2000 then climbing turn right to return to NDB(L) LBA at 3000."
+      }
+     ]
+    }
+   }
+  },
+  "EGNO": {
+   "name": "WARTON",
+   "at": [53.745023, -2.883436],
+   "elevation": 55,
+   "variation": 0.2,
+   "transition": 3000,
+   "radio": [
+    ["121.730", "INFORMATION"],
+    ["130.805", "TOWER"],
+    ["129.530", "RADAR"],
+    ["129.730", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "07": {"threshold": [53.741603, -2.900339], "elevation": 30, "course": 71.15, "length": 2420},
+    "25": {
+     "threshold": [53.748441, -2.86653],
+     "elevation": 54,
+     "course": 251.18,
+     "length": 2420,
+     "ils": {
+      "ident": "IWQ",
+      "mhz": 109.9,
+      "localizer": [53.740582, -2.905381],
+      "slope": 3.0,
+      "rdh": 46,
+      "glide": [53.746885, -2.870562],
+      "dme": [53.744344, -2.881677]
+     }
+    }
+   }
+  },
+  "EGNR": {
+   "name": "HAWARDEN",
+   "at": [53.178122, -2.977648],
+   "elevation": 45,
+   "variation": 0.2,
+   "transition": 5000,
+   "radio": [
+    ["125.430", "INFORMATION"],
+    ["124.955", "TOWER"],
+    ["120.055", "RADAR"],
+    ["130.015", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "04": {
+     "threshold": [53.173245, -2.984704],
+     "elevation": 32,
+     "course": 40.996,
+     "length": 2093,
+     "ils": {
+      "ident": "IHWD",
+      "mhz": 110.35,
+      "localizer": [53.17878, -2.979073],
+      "slope": 3.5,
+      "rdh": 42,
+      "glide": [53.175787, -2.983998]
+     },
+     "approaches": [
+      {
+       "name": "OFFSET ILS/DME/NDB(L)",
+       "for": "ABC",
+       "from": ["HAW"],
+       "out": {"AB": 227, "C": 234},
+       "in": 38,
+       "final": [8.2, 3100],
+       "distances": [4.0, 8.2, 10.2, 11.2],
+       "heights": [[8.0, 3030], [7.0, 2660], [6.0, 2290], [5.0, 1920], [4.0, 1550], [3.0, 1180], [2.0, 810]],
+       "minima": {"A": 530, "B": 530, "C": 530},
+       "missed": "Climb straight ahead to 1500. At I-HWD DME 0 inbound turn right continuing climb onto track 059°. At 1500 turn right to NDB(L) HAW climbing to 2500 or as directed."
+      }
+     ]
+    },
+    "22": {
+     "threshold": [53.183011, -2.970572],
+     "elevation": 17,
+     "course": 221.008,
+     "length": 2093,
+     "ils": {
+      "ident": "IHDN",
+      "mhz": 110.35,
+      "localizer": [53.169883, -2.989567],
+      "slope": 3.0,
+      "rdh": 52,
+      "glide": [53.181828, -2.97526]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABC",
+       "from": ["HAW"],
+       "out": {"AB": 51, "C": 64},
+       "in": 221,
+       "final": [4.5, 1510],
+       "distances": [1.0, 4.0, 4.5, 7.5],
+       "heights": [[4.0, 1350], [3.0, 1030], [2.0, 710], [1.0, 390]],
+       "minima": {"A": 380, "B": 390, "C": 400},
+       "missed": "Climb straight ahead to 2500, then turn right to NDB(L) HAW at 2500 or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGNS": {
+   "name": "ISLE OF MAN",
+   "at": [54.083353, -4.623293],
+   "elevation": 53,
+   "variation": -0.5,
+   "transition": 3000,
+   "radio": [
+    ["123.880", "INFORMATION"],
+    ["119.005", "TOWER"],
+    ["135.905", "APPROACH"],
+    ["120.855", "RADAR"],
+    ["125.305", "RADAR"]
+   ],
+   "runways": {
+    "03": {"threshold": [54.078527, -4.631036], "elevation": 24, "course": 27.961, "length": 1199},
+    "08": {
+     "threshold": [54.081935, -4.634581],
+     "elevation": 30,
+     "course": 77.944,
+     "length": 2110,
+     "ils": {
+      "ident": "IRH",
+      "mhz": 111.15,
+      "localizer": [54.082668, -4.619956],
+      "slope": 3.5,
+      "rdh": 53,
+      "glide": [54.081505, -4.629956]
+     },
+     "approaches": [
+      {
+       "name": "OFF-SET ILS/DME",
+       "for": "ABCD",
+       "from": ["RWY"],
+       "out": {"AB": 252, "CD": 232},
+       "in": 82,
+       "final": [5.2, 2000],
+       "distances": [1.0, 4.0, 5.2, 8.2],
+       "heights": [[5.0, 1940], [4.0, 1570], [3.0, 1190], [2.0, 820], [1.0, 450]],
+       "minima": {"A": 322, "B": 322, "C": 322, "D": 323},
+       "missed": "Continuous climb to 3000, initially straight ahead to 2000 then right turn to NDB(L) RWY at 3000 or as directed."
+      }
+     ]
+    },
+    "21": {"threshold": [54.087293, -4.62312], "elevation": 53, "course": 207.967, "length": 1199},
+    "26": {
+     "threshold": [54.084791, -4.61182],
+     "elevation": 33,
+     "course": 257.963,
+     "length": 2110,
+     "ils": {
+      "ident": "IRY",
+      "mhz": 111.15,
+      "localizer": [54.081171, -4.640681],
+      "slope": 3.0,
+      "rdh": 53,
+      "glide": [54.083234, -4.616474]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "from": ["RWY"],
+       "out": {"AB": 89, "CD": 109},
+       "in": 258,
+       "final": [6.0, 2000],
+       "distances": [1.0, 4.0, 6.0, 8.0],
+       "heights": [[6.0, 2000], [5.0, 1680], [4.0, 1360], [3.0, 1040], [2.0, 720], [1.0, 400]],
+       "minima": {"A": 173, "B": 181, "C": 190, "D": 202},
+       "missed": "Continuous climb to 3000, initially straight ahead to 2000 then turn left to NDB(L) RWY at 3000 or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGNT": {
+   "name": "NEWCASTLE",
+   "at": [55.037923, -1.689803],
+   "elevation": 266,
+   "variation": 0.5,
+   "transition": 6000,
+   "radio": [
+    ["118.380", "INFORMATION"],
+    ["121.730", "GROUND"],
+    ["119.705", "TOWER"],
+    ["124.380", "APPROACH"],
+    ["125.830", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "07": {
+     "threshold": [55.033987, -1.704633],
+     "elevation": 263,
+     "course": 65.19,
+     "length": 2330,
+     "ils": {
+      "ident": "INC",
+      "mhz": 111.5,
+      "localizer": [55.04293, -1.670932],
+      "slope": 3.0,
+      "rdh": 51,
+      "glide": [55.034187, -1.699035],
+      "dme": [55.036951, -1.689144]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["NT"],
+       "out": {"AB": 253, "CD": 257},
+       "in": 65,
+       "final": [5.9, 2200],
+       "distances": [1.0, 4.0, 5.9, 8.9],
+       "heights": [[5.0, 1910], [4.0, 1590], [3.0, 1270], [2.0, 950], [1.0, 630]],
+       "minima": {"A": 431, "B": 439, "C": 447, "D": 458},
+       "missed": "Climb straight ahead to NDB(L) NT to hold at 2500, or as directed. Aircraft unable to achieve 2000 by NDB(L) NT, climb straight ahead to 2000 then turn right to NDB(L) NT climbing to 2500 or as directed."
+      }
+     ]
+    },
+    "25": {
+     "threshold": [55.041793, -1.675212],
+     "elevation": 239,
+     "course": 245.2141,
+     "length": 2330,
+     "ils": {
+      "ident": "INWC",
+      "mhz": 111.5,
+      "localizer": [55.033166, -1.707724],
+      "slope": 3.0,
+      "rdh": 51,
+      "glide": [55.03944, -1.679423],
+      "dme": [55.036951, -1.689144]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["NT"],
+       "out": {"AB": 78, "CD": 85},
+       "in": 245,
+       "final": [5.4, 2000],
+       "distances": [1.2, 4.0, 5.4, 8.4],
+       "heights": [[5.0, 1880], [4.0, 1560], [3.0, 1250], [2.0, 930], [1.0, 610]],
+       "minima": {"A": 388, "B": 396, "C": 406, "D": 416},
+       "missed": "Climb straight ahead to 2500 or I-NWC D4, whichever is later, then turn right to NDB(L) NT at 2500 or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGNV": {
+   "name": "TEESSIDE INTERNATIONAL",
+   "at": [54.509187, -1.429406],
+   "elevation": 120,
+   "variation": 0.6,
+   "transition": 6000,
+   "radio": [
+    ["132.380", "INFORMATION"],
+    ["119.805", "TOWER"],
+    ["118.855", "APPROACH"],
+    ["128.855", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "05": {
+     "threshold": [54.502231, -1.442427],
+     "elevation": 115,
+     "course": 47.436,
+     "length": 2291,
+     "ils": {
+      "ident": "ITSE",
+      "mhz": 108.5,
+      "localizer": [54.517874, -1.413145],
+      "slope": 3.0,
+      "rdh": 52,
+      "glide": [54.504729, -1.44049]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["TD"],
+       "out": {"AB": 234, "CD": 239},
+       "in": 47,
+       "final": [4.8, 1700],
+       "distances": [1.0, 4.0, 4.8, 6.5],
+       "heights": [[5.0, 1700], [4.0, 1440], [3.0, 1120], [2.0, 800], [1.0, 490]],
+       "minima": {"A": 272, "B": 282, "C": 292, "D": 305},
+       "missed": "Climb to 2500 straight ahead to NDB(L) TD to hold at 2500 or as directed."
+      }
+     ]
+    },
+    "23": {
+     "threshold": [54.516139, -1.416392],
+     "elevation": 116,
+     "course": 227.458,
+     "length": 2291,
+     "ils": {
+      "ident": "ITD",
+      "mhz": 108.5,
+      "localizer": [54.500495, -1.445675],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [54.513448, -1.41844]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["TD"],
+       "out": {"ABCD": 47},
+       "in": 227,
+       "final": [5.5, 1900],
+       "distances": [1.0, 3.93, 5.5, 8.0],
+       "heights": [[5.0, 1760], [4.0, 1440], [3.0, 1120], [2.0, 800], [1.0, 480]],
+       "minima": {"A": 261, "B": 271, "C": 283, "D": 297},
+       "missed": "Climb straight ahead to 1000 or I-TD D3 outbound whichever is later then turn right to return to NDB(L) TD to enter hold at 2500 or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGNW": {
+   "name": "WICKENBY",
+   "at": [53.31694, -0.34889],
+   "elevation": 84,
+   "variation": 1.1,
+   "radio": [["122.455", "RADIO"]],
+   "runways": {
+    "03": {"threshold": [53.314789, -0.350489], "elevation": 83, "course": 25.25, "length": 530},
+    "15": {"threshold": [53.319186, -0.352067], "elevation": 71, "course": 150.23, "length": 497},
+    "21": {"threshold": [53.319081, -0.347108], "elevation": 75, "course": 205.25, "length": 530},
+    "33": {"threshold": [53.315331, -0.348383], "elevation": 79, "course": 330.23, "length": 497}
+   }
+  },
+  "EGNX": {
+   "name": "EAST MIDLANDS",
+   "at": [52.831008, -1.32775],
+   "elevation": 306,
+   "variation": 0.8,
+   "transition": 6000,
+   "radio": [
+    ["122.680", "INFORMATION"],
+    ["121.905", "GROUND"],
+    ["124.005", "TOWER"],
+    ["120.130", "RADAR"],
+    ["126.180", "RADAR"],
+    ["134.180", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "09": {
+     "threshold": [52.830657, -1.346906],
+     "elevation": 306,
+     "course": 88.2608,
+     "length": 2894,
+     "ils": {
+      "ident": "IEMW",
+      "mhz": 109.35,
+      "localizer": [52.831473, -1.302054],
+      "slope": 3.0,
+      "rdh": 56,
+      "glide": [52.831835, -1.341972],
+      "dme": [52.832776, -1.327843]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L) Z",
+       "for": "ABCD",
+       "from": ["EMW"],
+       "out": {"ABCD": 267},
+       "in": 87,
+       "final": [5.2, 2000],
+       "distances": [3.9, 5.2, 8.2],
+       "heights": [[5.0, 1960], [4.0, 1640], [3.0, 1320], [2.0, 1000], [1.0, 680]],
+       "minima": {"A": 462, "B": 472, "C": 484, "D": 498},
+       "missed": "Climb straight ahead to 3000, or I-EMW D4.6 whichever is earlier then turn left to NDB(L) EMW at 3000 or as directed."
+      },
+      {
+       "name": "ILS/NDB(L) Y",
+       "for": "ABCD",
+       "from": ["EMW"],
+       "out": {"ABCD": 267},
+       "in": 87,
+       "final": [3.9, 1600],
+       "distances": [1.0, 2.0, 3.0, 3.9, 5.0, 6.0, 7.0, 8.0, 9.0],
+       "minima": {"A": 462, "B": 472, "C": 484, "D": 498},
+       "missed": "Climb straight ahead to 3000 then turn left to NDB(L) EMW at 3000 or as directed."
+      }
+     ]
+    },
+    "27": {
+     "threshold": [52.831355, -1.308594],
+     "elevation": 282,
+     "course": 268.2913,
+     "length": 2894,
+     "ils": {
+      "ident": "IEME",
+      "mhz": 109.35,
+      "localizer": [52.830482, -1.356378],
+      "slope": 3.0,
+      "rdh": 54,
+      "glide": [52.832362, -1.313091],
+      "dme": [52.832776, -1.327843]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L) Z",
+       "for": "ABCD",
+       "from": ["EME"],
+       "out": {"ABCD": 87},
+       "in": 267,
+       "final": [5.2, 2000],
+       "distances": [4.1, 5.2, 8.2],
+       "heights": [[5.0, 1930], [4.0, 1610], [3.0, 1290], [2.0, 970], [1.0, 650]],
+       "minima": {"A": 437, "B": 448, "C": 460, "D": 473},
+       "missed": "Climb straight ahead to 3000, or I-EME D8.8 whichever is earlier then turn right to NDB(L) EME at 3000 or as directed."
+      },
+      {
+       "name": "ILS/NDB(L) Y",
+       "for": "ABCD",
+       "from": ["EME"],
+       "out": {"ABCD": 87},
+       "in": 267,
+       "final": [4.1, 1640],
+       "distances": [1.0, 2.0, 3.0, 4.1, 5.0, 6.0, 7.0, 8.0, 9.0],
+       "minima": {"A": 437, "B": 448, "C": 460, "D": 473},
+       "missed": "Climb straight ahead to 3000 then turn right to NDB(L) EME at 3000 or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGPA": {
+   "name": "KIRKWALL",
+   "at": [58.958011, -2.900504],
+   "elevation": 58,
+   "variation": -0.4,
+   "transition": 3000,
+   "radio": [["118.305", "INFORMATION"], ["124.130", "INFORMATION"]],
+   "runways": {
+    "09": {
+     "threshold": [58.957786, -2.910122],
+     "elevation": 39,
+     "course": 87.4,
+     "length": 1424,
+     "ils": {
+      "ident": "IORK",
+      "mhz": 110.1,
+      "localizer": [58.958401, -2.8838],
+      "slope": 3.5,
+      "rdh": 50,
+      "glide": [58.956704, -2.906416],
+      "dme": [58.958997, -2.899281]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/VOR",
+       "for": "ABC",
+       "from": ["KWL"],
+       "out": {"AB": 257, "C": 246},
+       "in": 88,
+       "final": [6.3, 2400],
+       "distances": [6.3, 8.5, 9.5],
+       "heights": [[5.0, 1920], [4.0, 1560], [3.0, 1190], [2.0, 820], [1.0, 460]],
+       "minima": {"A": 184, "B": 193, "C": 202},
+       "missed": "Climb straight ahead. At 1500 or, I-ORK DME 3 (KWL DME 3.2) whichever is later, climbing turn left to return to VOR KWL at 2600 or as directed. Note: Pilots should take account of the climb performance of their aircraft to arrange their flight to reach VOR KWL at 2600."
+      }
+     ]
+    },
+    "14": {"threshold": [58.960504, -2.909216], "elevation": 38, "course": 140.39, "length": 677},
+    "27": {
+     "threshold": [58.958286, -2.888752],
+     "elevation": 39,
+     "course": 267.42,
+     "length": 1424,
+     "ils": {
+      "ident": "IKIR",
+      "mhz": 110.1,
+      "localizer": [58.957685, -2.914392],
+      "slope": 3.5,
+      "rdh": 41,
+      "glide": [58.959176, -2.892937],
+      "dme": [58.958997, -2.899281]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/VOR",
+       "for": "ABC",
+       "from": ["KWL"],
+       "out": {"AB": 76, "C": 66},
+       "in": 268,
+       "final": [5.0, 1900],
+       "distances": [5.0, 7.5, 8.0],
+       "heights": [[4.0, 1540], [3.0, 1170], [2.0, 810], [1.0, 440]],
+       "dme_at_threshold": 0.05,
+       "minima": {"A": 215, "B": 222, "C": 230},
+       "missed": "Climb straight ahead. At 2000 or, I-KIR DME 3 (KWL DME 3.5) whichever is later, climbing turn left to return to VOR KWL at 2600 or as directed."
+      }
+     ]
+    },
+    "32": {"threshold": [58.956645, -2.903036], "elevation": 51, "course": 320.39, "length": 677}
+   }
+  },
+  "EGPB": {
+   "name": "SUMBURGH",
+   "at": [59.881477, -1.293829],
+   "elevation": 24,
+   "variation": 0.2,
+   "transition": 6000,
+   "radio": [["118.255", "INFORMATION"], ["125.855", "INFORMATION"], ["123.155", "RADAR"], ["131.300", "RADAR"]],
+   "runways": {
+    "09": {
+     "threshold": [59.880827, -1.305285],
+     "elevation": 20,
+     "course": 83.5528,
+     "length": 1498,
+     "ils": {"ident": "SUB", "mhz": 108.5, "localizer": [59.88254, -1.289423], "dme": [59.882421, -1.293902]}
+    },
+    "15": {"threshold": [59.880522, -1.298491], "elevation": 7, "course": 143.412, "length": 1424},
+    "27": {
+     "threshold": [59.882141, -1.282108],
+     "elevation": 21,
+     "course": 263.5729,
+     "length": 1498,
+     "ils": {
+      "ident": "ISG",
+      "mhz": 108.5,
+      "localizer": [59.880115, -1.303464],
+      "slope": 3.0,
+      "rdh": 54,
+      "glide": [59.882443, -1.289199],
+      "dme": [59.882421, -1.293902]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/VOR or NDB(L)",
+       "for": "ABC",
+       "from": ["SUM"],
+       "out": {"ABC": 81},
+       "in": 261,
+       "final": [6.4, 2100],
+       "distances": [1.0, 4.0, 6.4, 9.4],
+       "heights": [[6.0, 1990], [5.0, 1670], [4.0, 1350], [3.0, 1030], [2.0, 710], [1.0, 400]],
+       "minima": {"A": 267, "B": 267, "C": 267},
+       "missed": "Continuous climb to 3000. Initially straight ahead to until abeam VOR SUM then turn left to establish on SUM VOR R246 (NDB(L) SBH QDM 244°). On reaching 1500 turn left to VOR SUM or NDB(L) SBH climbing to 3000 or as directed."
+      }
+     ]
+    },
+    "33": {"threshold": [59.872943, -1.287301], "elevation": 8, "course": 323.4217, "length": 1424}
+   }
+  },
+  "EGPC": {
+   "name": "WICK",
+   "at": [58.458756, -3.092964],
+   "elevation": 126,
+   "variation": -0.4,
+   "transition": 3000,
+   "radio": [["119.705", "INFORMATION"]],
+   "runways": {
+    "13": {"threshold": [58.462368, -3.102114], "elevation": 114, "course": 126.9688, "length": 1831},
+    "31": {"threshold": [58.455453, -3.084591], "elevation": 114, "course": 306.9837, "length": 1831}
+   }
+  },
+  "EGPD": {
+   "name": "ABERDEEN/DYCE",
+   "at": [57.202427, -2.198158],
+   "elevation": 215,
+   "variation": 0.1,
+   "transition": 6000,
+   "radio": [
+    ["121.855", "INFORMATION"],
+    ["121.705", "GROUND"],
+    ["118.105", "TOWER"],
+    ["119.055", "APPROACH"],
+    ["128.305", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "05": {"threshold": [57.204105, -2.201645], "elevation": 204, "course": 46.472, "length": 477},
+    "14": {"threshold": [57.203134, -2.200883], "elevation": 203, "course": 139.126, "length": 581},
+    "16": {
+     "threshold": [57.21057, -2.204168],
+     "elevation": 205,
+     "course": 158.167,
+     "length": 1953,
+     "ils": {
+      "ident": "IAX",
+      "mhz": 109.9,
+      "localizer": [57.19026, -2.189182],
+      "slope": 3.0,
+      "rdh": 51,
+      "glide": [57.208017, -2.199718]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "from": ["ADN"],
+       "out": {"ABCD": 338},
+       "in": 158,
+       "final": [7.1, 2500],
+       "distances": [1.0, 4.0, 7.1, 10.0],
+       "heights": [[6.0, 2170], [5.0, 1850], [4.0, 1530], [3.0, 1210], [2.0, 900], [1.0, 580]],
+       "minima": {"A": 369, "B": 376, "C": 385, "D": 395},
+       "missed": "Climb straight ahead to 3000, then continue as directed.",
+       "silent": "Climb straight ahead to 2500, then turn left to VOR ADN at 2500."
+      }
+     ]
+    },
+    "23": {"threshold": [57.207055, -2.195928], "elevation": 189, "course": 226.477, "length": 477},
+    "32": {"threshold": [57.19919, -2.194595], "elevation": 197, "course": 319.131, "length": 581},
+    "34": {
+     "threshold": [57.194285, -2.19215],
+     "elevation": 215,
+     "course": 338.177,
+     "length": 1953,
+     "ils": {
+      "ident": "IABD",
+      "mhz": 109.9,
+      "localizer": [57.213696, -2.206478],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [57.197792, -2.192477]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "from": ["ATF"],
+       "out": {"ABCD": 158},
+       "in": 338,
+       "final": [7.0, 2500],
+       "distances": [1.0, 4.0, 7.0],
+       "heights": [[6.0, 2180], [5.0, 1860], [4.0, 1540], [3.0, 1220], [2.0, 900], [1.0, 580]],
+       "minima": {"A": 370, "B": 378, "C": 389, "D": 399},
+       "missed": "Climb straight ahead to 3000, then continue as directed.",
+       "silent": "Climb straight ahead to 2500, then turn right to NDB(L) ATF/DOWNI at 2500."
+      }
+     ]
+    },
+    "36": {"threshold": [57.204544, -2.201733], "elevation": 202, "course": 359.0, "length": 260}
+   }
+  },
+  "EGPE": {
+   "name": "INVERNESS",
+   "at": [57.542496, -4.047545],
+   "elevation": 31,
+   "variation": -0.7,
+   "transition": 3000,
+   "radio": [["133.730", "INFORMATION"], ["118.405", "TOWER"], ["122.605", "RADAR"]],
+   "runways": {
+    "05": {
+     "threshold": [57.537373, -4.058676],
+     "elevation": 30,
+     "course": 49.4391,
+     "length": 1888,
+     "ils": {
+      "ident": "ILN",
+      "mhz": 108.5,
+      "localizer": [57.550935, -4.029191],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [57.538393, -4.053252],
+      "dme": [57.541797, -4.046239]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/VOR",
+       "for": "AB",
+       "from": ["INS"],
+       "out": {"AB": 240},
+       "in": 50,
+       "final": [6.4, 2100],
+       "distances": [6.4, 8.4],
+       "heights": [[5.0, 1680], [4.0, 1360], [3.0, 1040], [2.0, 720], [1.0, 400]],
+       "minima": {"A": 190, "B": 199},
+       "missed": "Climb straight ahead to 2000 then climbing turn right to VOR INS at 3000 to hold (see note 4) or as directed."
+      },
+      {
+       "name": "ILS/DME/VOR",
+       "for": "C",
+       "from": ["INS"],
+       "out": {"C": 250},
+       "in": 50,
+       "final": [8.3, 2700],
+       "distances": [8.3, 11.4],
+       "heights": [[7.0, 2320], [6.0, 2000], [5.0, 1680], [4.0, 1360], [3.0, 1040], [2.0, 720], [1.0, 400]],
+       "minima": {"C": 209},
+       "missed": "MAX 210KIAS. Climb straight ahead to 2000 then climbing turn right to VOR INS at 3000 to hold (see note 4) or as directed."
+      }
+     ]
+    },
+    "11": {"threshold": [57.544639, -4.059858], "elevation": 31, "course": 109.5877, "length": 701},
+    "23": {
+     "threshold": [57.548011, -4.035554],
+     "elevation": 21,
+     "course": 229.4586,
+     "length": 1888,
+     "ils": {
+      "ident": "IDX",
+      "mhz": 108.5,
+      "localizer": [57.535675, -4.062368],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [57.545259, -4.038198],
+      "dme": [57.541797, -4.046239]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/VOR",
+       "for": "ABC",
+       "from": ["INS"],
+       "out": {"AB": 39, "C": 25},
+       "in": 230,
+       "final": [6.1, 2000],
+       "distances": [6.1, 8.1, 9.1],
+       "heights": [[5.0, 1670], [4.0, 1350], [3.0, 1030], [2.0, 710], [1.0, 390]],
+       "minima": {"A": 177, "B": 187, "C": 199},
+       "missed": "Climb straight ahead to 2000 then climbing turn right to VOR INS at 3000 to hold (see note 4) or as directed."
+      }
+     ]
+    },
+    "29": {"threshold": [57.542527, -4.048827], "elevation": 26, "course": 289.597, "length": 701}
+   }
+  },
+  "EGPF": {
+   "name": "GLASGOW",
+   "at": [55.872062, -4.433024],
+   "elevation": 26,
+   "variation": -0.7,
+   "transition": 6000,
+   "radio": [
+    ["129.580", "INFORMATION"],
+    ["121.705", "GROUND"],
+    ["118.805", "TOWER"],
+    ["119.105", "APPROACH"],
+    ["125.255", "RADAR"],
+    ["128.755", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "05": {
+     "threshold": [55.863481, -4.449053],
+     "elevation": 26,
+     "course": 46.3981,
+     "length": 2661,
+     "ils": {
+      "ident": "IUU",
+      "mhz": 110.1,
+      "localizer": [55.881036, -4.416274],
+      "slope": 3.0,
+      "rdh": 52,
+      "glide": [55.866607, -4.446886]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/VOR OR NDB(L)",
+       "for": "ABCD",
+       "from": ["GLW", "GOW"],
+       "out": {"AB": 217, "CD": 204},
+       "in": 47,
+       "final": [7.3, 2400],
+       "distances": [1.0, 4.0, 7.3, 10.3],
+       "heights": [[7.0, 2310], [6.0, 1990], [5.0, 1670], [4.0, 1350], [3.0, 1030], [2.0, 710], [1.0, 400]],
+       "minima": {"A": 253, "B": 262, "C": 272, "D": 282},
+       "missed": "Continuous climb to 3000. Initially, straight ahead to 3000 or I-UU DME 5 (GOW 5.9) whichever is earlier, then right turn to NDB(L) GLW or VOR GOW at 3000 or as directed. Note: Aircraft which have not achieved 2000 by I-UU DME 5 (GOW D5.9), turn right (at I-UU D5) onto track 095 until passing 2000 then turn right to NDB(L) GLW or VOR GOW at 3000 or as directed."
+      }
+     ]
+    },
+    "23": {
+     "threshold": [55.878075, -4.421785],
+     "elevation": 21,
+     "course": 226.4207,
+     "length": 2661,
+     "ils": {
+      "ident": "IOO",
+      "mhz": 110.1,
+      "localizer": [55.86063, -4.454399],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [55.877306, -4.426873]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/VOR OR NDB(L)",
+       "for": "ABCD",
+       "from": ["GLW", "GOW"],
+       "out": {"ABCD": 47},
+       "in": 227,
+       "final": [8.9, 2900],
+       "distances": [1.0, 4.0, 8.9, 12.1],
+       "heights": [[8.0, 2620], [7.0, 2300], [6.0, 1980], [5.0, 1660], [4.0, 1340], [3.0, 1030], [2.0, 710], [1.0, 390]],
+       "minima": {"A": 164, "B": 175, "C": 193, "D": 217},
+       "missed": "Continuous climb to 3000. Initially, straight ahead to 2500 or I-OO DME 2.6 (GOW DME 3) whichever is later, then climbing left turn to hold at VOR GOW or NDB(L) GLW at 3000 or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGPG": {
+   "name": "CUMBERNAULD",
+   "at": [55.974657, -3.975433],
+   "elevation": 348,
+   "variation": -0.5,
+   "transition": 6000,
+   "radio": [["120.605", "RADIO"]],
+   "runways": {
+    "07": {"threshold": [55.973552, -3.981693], "elevation": 348, "course": 72.5291, "length": 819},
+    "25": {"threshold": [55.975761, -3.969173], "elevation": 329, "course": 252.5394, "length": 819}
+   }
+  },
+  "EGPH": {
+   "name": "EDINBURGH",
+   "at": [55.94994, -3.372617],
+   "elevation": 112,
+   "variation": -0.2,
+   "transition": 6000,
+   "radio": [
+    ["131.355", "INFORMATION"],
+    ["121.755", "GROUND"],
+    ["121.980", "GROUND"],
+    ["118.705", "TOWER"],
+    ["121.205", "APPROACH"],
+    ["128.980", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "06": {
+     "threshold": [55.944997, -3.387194],
+     "elevation": 110,
+     "course": 58.851,
+     "length": 2558,
+     "ils": {
+      "ident": "IVG",
+      "mhz": 108.9,
+      "localizer": [55.957106, -3.351468],
+      "slope": 3.0,
+      "rdh": 54,
+      "glide": [55.947919, -3.383163]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["UW"],
+       "out": {"ABCD": 239},
+       "in": 59,
+       "final": [12.0, 4000],
+       "distances": [4.6, 12.0, 15.0],
+       "heights": [
+        [10.0, 3350],
+        [9.0, 3030],
+        [8.0, 2710],
+        [7.0, 2390],
+        [6.0, 2070],
+        [5.0, 1760],
+        [4.0, 1440],
+        [3.0, 1120],
+        [2.0, 800],
+        [1.0, 480]
+       ],
+       "minima": {"A": 250, "B": 256, "C": 266, "D": 276},
+       "missed": "Climb straight ahead to 3000, then continue as directed.",
+       "silent": "Climb straight ahead to 3000, then turn left to NDB(L) UW at 4000."
+      }
+     ]
+    },
+    "24": {
+     "threshold": [55.954906, -3.35796],
+     "elevation": 100,
+     "course": 238.875,
+     "length": 2558,
+     "ils": {
+      "ident": "ITH",
+      "mhz": 108.9,
+      "localizer": [55.941449, -3.39765],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [55.954636, -3.363601]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["EDN"],
+       "out": {"ABCD": 59},
+       "in": 239,
+       "final": [9.0, 3000],
+       "distances": [1.0, 4.0, 9.0, 12.0],
+       "heights": [[8.0, 2700], [7.0, 2380], [6.0, 2060], [5.0, 1740], [4.0, 1420], [3.0, 1110], [2.0, 790], [1.0, 470]],
+       "minima": {"A": 245, "B": 253, "C": 261, "D": 272},
+       "missed": "Climb straight ahead to 3000, then continue as directed.",
+       "silent": "Climb straight ahead to 3000, then turn right to NDB(L) EDN at 3000."
+      }
+     ]
+    }
+   }
+  },
+  "EGPI": {
+   "name": "ISLAY",
+   "at": [55.683426, -6.259697],
+   "elevation": 56,
+   "variation": -1.4,
+   "transition": 3000,
+   "radio": [["123.155", "INFORMATION"]],
+   "runways": {
+    "07": {"threshold": [55.682462, -6.25881], "elevation": 33, "course": 70.492, "length": 635},
+    "12": {"threshold": [55.686342, -6.268331], "elevation": 23, "course": 120.867, "length": 1550},
+    "25": {"threshold": [55.684191, -6.250175], "elevation": 54, "course": 250.499, "length": 635},
+    "30": {"threshold": [55.680509, -6.251063], "elevation": 39, "course": 300.881, "length": 1550}
+   }
+  },
+  "EGPK": {
+   "name": "PRESTWICK",
+   "at": [55.50939, -4.59458],
+   "elevation": 65,
+   "variation": -0.7,
+   "transition": 6000,
+   "radio": [
+    ["121.130", "INFORMATION"],
+    ["118.155", "TOWER"],
+    ["127.155", "TOWER"],
+    ["129.455", "APPROACH"],
+    ["124.630", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "02": {"threshold": [55.48838, -4.587393], "elevation": 48, "course": 23.738, "length": 1906},
+    "12": {
+     "threshold": [55.515228, -4.611475],
+     "elevation": 38,
+     "course": 121.3298,
+     "length": 2987,
+     "ils": {
+      "ident": "IPP",
+      "mhz": 110.3,
+      "localizer": [55.500053, -4.567585],
+      "slope": 3.0,
+      "rdh": 53,
+      "glide": [55.514485, -4.606022],
+      "dme": [55.507808, -4.594024]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["PIK"],
+       "out": {"AB": 292, "CD": 276},
+       "in": 122,
+       "final": [6.0, 2000],
+       "distances": [4.0, 6.0, 9.0],
+       "heights": [[6.0, 2000], [5.0, 1680], [4.0, 1360], [3.0, 1050], [2.0, 730], [1.0, 410]],
+       "minima": {"A": 220, "B": 229, "C": 239, "D": 251},
+       "missed": "MAX 210KIAS. Continuous climb to 3000: Initially straight ahead to 2500, then right turn to NDB(L) PIK to hold at 3000 or as directed."
+      }
+     ]
+    },
+    "20": {"threshold": [55.503386, -4.575766], "elevation": 60, "course": 203.7476, "length": 1906},
+    "30": {
+     "threshold": [55.502411, -4.574397],
+     "elevation": 65,
+     "course": 301.3604,
+     "length": 2987,
+     "ils": {
+      "ident": "IKK",
+      "mhz": 110.3,
+      "localizer": [55.517148, -4.61703],
+      "slope": 3.5,
+      "rdh": 57,
+      "glide": [55.505004, -4.577944],
+      "dme": [55.507808, -4.594024]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L) Z",
+       "for": "ABCD",
+       "from": ["PIK"],
+       "out": {"AB": 115, "CD": 108},
+       "in": 302,
+       "final": [9.1, 3500],
+       "distances": [0.7, 4.0, 9.1, 12.1],
+       "heights": [[7.0, 2720], [6.0, 2350], [5.0, 1980], [4.0, 1610], [3.0, 1240], [2.0, 870], [1.0, 490]],
+       "minima": {"A": 294, "B": 307, "C": 322, "D": 332},
+       "missed": "Continuous climb to 3500. Initially, straight ahead to I-KK D0.7 outbound, then climbing turn left onto track 286° continuing climb to 2500, then climbing turn left to NDB(L) PIK to hold at 3500 or as directed."
+      },
+      {
+       "name": "ILS/DME/NDB(L) Y",
+       "for": "AB",
+       "from": ["PIK"],
+       "out": {"AB": 112},
+       "in": 302,
+       "final": [5.3, 2100],
+       "distances": [0.7, 4.0, 5.3, 8.5],
+       "heights": [[5.0, 1980], [4.0, 1610], [3.0, 1240], [2.0, 870], [1.0, 490]],
+       "minima": {"A": 294, "B": 307},
+       "missed": "Continuous climb to 3000. Initially, straight ahead to I-KK D0.7 outbound, then climbing turn left onto track 286° continuing climb to 2500, then climbing turn left to NDB(L) PIK to hold at 3000 or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGPL": {
+   "name": "BENBECULA",
+   "at": [57.480623, -7.363931],
+   "elevation": 19,
+   "variation": -2.1,
+   "transition": 3000,
+   "radio": [["119.205", "INFORMATION"], ["129.885", "INFORMATION"], ["121.605", "FIRE"]],
+   "runways": {
+    "06": {"threshold": [57.477021, -7.373636], "elevation": 16, "course": 55.452, "length": 1837},
+    "24": {"threshold": [57.485755, -7.350076], "elevation": 13, "course": 235.471, "length": 1837}
+   }
+  },
+  "EGPN": {
+   "name": "DUNDEE",
+   "at": [56.45241, -3.025826],
+   "elevation": 17,
+   "variation": -0.2,
+   "transition": 3000,
+   "radio": [["119.330", "INFORMATION"], ["122.905", "TOWER"]],
+   "runways": {
+    "09": {
+     "threshold": [56.452468, -3.03718],
+     "elevation": 17,
+     "course": 90.5194,
+     "length": 1400,
+     "ils": {
+      "ident": "IDDE",
+      "mhz": 108.1,
+      "localizer": [56.45234, -3.011818],
+      "slope": 3.0,
+      "rdh": 41,
+      "glide": [56.453347, -3.033188],
+      "dme": [56.451601, -3.025843]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABC",
+       "from": ["DND"],
+       "out": {"AB": 253, "C": 238},
+       "in": 91,
+       "final": [6.7, 2200],
+       "distances": [1.0, 2.6, 4.0, 6.7, 8.0],
+       "heights": [[6.0, 1970], [5.0, 1650], [4.0, 1330], [3.0, 1010], [2.0, 690], [1.0, 380]],
+       "minima": {"A": 297, "B": 307, "C": 317},
+       "missed": "Continuous climb to 3000. Initially straight ahead to 2000, then turn left to NDB(L) DND at 3000 or as directed. (See Note 7)"
+      }
+     ]
+    },
+    "27": {"threshold": [56.452352, -3.014471], "elevation": 14, "course": 270.5383, "length": 1400}
+   }
+  },
+  "EGPO": {
+   "name": "STORNOWAY",
+   "at": [58.21557, -6.331061],
+   "elevation": 26,
+   "variation": -1.8,
+   "transition": 3000,
+   "radio": [["119.480", "INFORMATION"]],
+   "runways": {
+    "06": {"threshold": [58.211892, -6.336896], "elevation": 26, "course": 59.8683, "length": 1000},
+    "18": {
+     "threshold": [58.22438, -6.332736],
+     "elevation": 16,
+     "course": 174.2744,
+     "length": 2088,
+     "ils": {"ident": "STW", "mhz": 110.9, "localizer": [58.203673, -6.328802]}
+    },
+    "24": {"threshold": [58.216395, -6.322189], "elevation": 21, "course": 239.8808, "length": 1000},
+    "36": {
+     "threshold": [58.205737, -6.329195],
+     "elevation": 15,
+     "course": 354.2774,
+     "length": 2088,
+     "ils": {"ident": "SOY", "mhz": 110.9, "localizer": [58.225653, -6.332979]}
+    }
+   }
+  },
+  "EGPR": {
+   "name": "BARRA",
+   "at": [57.023616, -7.441538],
+   "elevation": 5,
+   "variation": -2.1,
+   "transition": 3000,
+   "radio": [["118.080", "INFORMATION"]],
+   "runways": {
+    "07": {"threshold": [57.024725, -7.446785], "elevation": 4, "course": 66.0631, "length": 799},
+    "10": {"threshold": [57.02463, -7.448333], "elevation": 4, "course": 100.6779, "length": 680},
+    "14": {"threshold": [57.025329, -7.447049], "elevation": 4, "course": 139.4752, "length": 846},
+    "25": {"threshold": [57.027632, -7.434771], "elevation": 1, "course": 246.0732, "length": 799},
+    "28": {"threshold": [57.023694, -7.439233], "elevation": 1, "course": 280.6856, "length": 680},
+    "32": {"threshold": [57.020367, -7.439276], "elevation": 1, "course": 319.4817, "length": 846}
+   }
+  },
+  "EGPT": {
+   "name": "PERTH/SCONE",
+   "at": [56.441125, -3.373906],
+   "elevation": 395,
+   "variation": -0.3,
+   "transition": 3000,
+   "radio": [["121.080", "RADIO"]],
+   "runways": {
+    "03": {"threshold": [56.437753, -3.377189], "elevation": 390, "course": 28.337, "length": 853},
+    "09": {"threshold": [56.437628, -3.374661], "elevation": 392, "course": 88.285, "length": 609},
+    "15": {"threshold": [56.442353, -3.370878], "elevation": 394, "course": 149.482, "length": 622},
+    "21": {"threshold": [56.444497, -3.370622], "elevation": 386, "course": 208.342, "length": 853},
+    "27": {"threshold": [56.437753, -3.367111], "elevation": 388, "course": 268.291, "length": 609},
+    "33": {"threshold": [56.437536, -3.365753], "elevation": 386, "course": 329.487, "length": 622}
+   }
+  },
+  "EGPU": {
+   "name": "TIREE",
+   "at": [56.499223, -6.869094],
+   "elevation": 38,
+   "variation": -1.7,
+   "transition": 3000,
+   "radio": [["122.705", "INFORMATION"]],
+   "runways": {
+    "05": {"threshold": [56.494712, -6.87787], "elevation": 30, "course": 47.096, "length": 1481},
+    "11": {"threshold": [56.502156, -6.879298], "elevation": 38, "course": 107.059, "length": 799},
+    "23": {"threshold": [56.503024, -6.861695], "elevation": 20, "course": 227.109, "length": 1481},
+    "29": {"threshold": [56.500026, -6.86675], "elevation": 25, "course": 287.069, "length": 799}
+   }
+  },
+  "EGSC": {
+   "name": "CAMBRIDGE",
+   "at": [52.205026, 0.175029],
+   "elevation": 48,
+   "variation": 1.4,
+   "transition": 6000,
+   "radio": [["134.605", "INFORMATION"], ["125.905", "TOWER"], ["120.965", "APPROACH"], ["121.605", "FIRE"]],
+   "runways": {
+    "05": {"threshold": [52.200589, 0.16646], "elevation": 36, "course": 49.87, "length": 1964},
+    "23": {
+     "threshold": [52.209876, 0.184398],
+     "elevation": 47,
+     "course": 229.89,
+     "length": 1964,
+     "ils": {
+      "ident": "ICMG",
+      "mhz": 111.3,
+      "localizer": [52.198875, 0.163152],
+      "slope": 3.0,
+      "rdh": 40,
+      "glide": [52.207295, 0.18184],
+      "dme": [52.207282, 0.181766]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["CAM"],
+       "out": {"A": 57, "B": 60, "CD": 66},
+       "in": 228,
+       "final": [5.0, 1700],
+       "distances": [1.0, 4.0, 5.0, 8.0],
+       "heights": [[4.0, 1360], [3.0, 1040], [2.0, 720], [1.0, 400]],
+       "minima": {"A": 247, "B": 247, "C": 247, "D": 256},
+       "missed": "Climb straight ahead to 2000 then turn left to return to NDB(L) CAM at 2000 or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGSG": {
+   "name": "STAPLEFORD",
+   "at": [51.6525, 0.15611],
+   "elevation": 185,
+   "variation": 1.4,
+   "transition": 6000,
+   "radio": [["122.805", "RADIO"]],
+   "runways": {
+    "03L": {"threshold": [51.648736, 0.151008], "elevation": 185, "course": 35.49, "length": 900},
+    "03R": {"threshold": [51.648528, 0.151444], "elevation": 185, "course": 35.5, "length": 1077},
+    "21L": {"threshold": [51.655161, 0.159047], "elevation": 115, "course": 215.51, "length": 1077},
+    "21R": {"threshold": [51.65535, 0.158592], "elevation": 115, "course": 215.5, "length": 900}
+   }
+  },
+  "EGSH": {
+   "name": "NORWICH",
+   "at": [52.675933, 1.282664],
+   "elevation": 118,
+   "variation": 1.7,
+   "transition": 5000,
+   "radio": [
+    ["128.630", "INFORMATION"],
+    ["124.255", "TOWER"],
+    ["119.355", "APPROACH"],
+    ["128.330", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "09": {"threshold": [52.67583, 1.269055], "elevation": 117, "course": 89.28, "length": 1842},
+    "27": {
+     "threshold": [52.676034, 1.296273],
+     "elevation": 106,
+     "course": 269.3,
+     "length": 1842,
+     "ils": {
+      "ident": "INH",
+      "mhz": 110.9,
+      "localizer": [52.675798, 1.265004],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [52.677259, 1.292015]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["NWI"],
+       "out": {"ABCD": 88},
+       "in": 268,
+       "final": [5.8, 2000],
+       "distances": [1.0, 4.0, 5.8, 8.8],
+       "heights": [[5.0, 1750], [4.0, 1430], [3.0, 1110], [2.0, 790], [1.0, 470]],
+       "minima": {"A": 254, "B": 262, "C": 273, "D": 283},
+       "missed": "Climb straight ahead to 1600 then climbing turn right to NDB(L) NWI to hold at 2000 or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGSL": {
+   "name": "ANDREWSFIELD",
+   "at": [51.895, 0.44917],
+   "elevation": 286,
+   "variation": 1.5,
+   "transition": 6000,
+   "radio": [["130.555", "RADIO"]],
+   "runways": {
+    "09L": {"threshold": [51.894733, 0.444833], "elevation": 275, "course": 85.11, "length": 799},
+    "09R": {"threshold": [51.894444, 0.444722], "elevation": 275, "course": 85.11, "length": 799},
+    "27L": {"threshold": [51.895, 0.455278], "elevation": 278, "course": 265.12, "length": 799},
+    "27R": {"threshold": [51.895283, 0.455233], "elevation": 278, "course": 265.12, "length": 799}
+   }
+  },
+  "EGSR": {
+   "name": "EARLS COLNE",
+   "at": [51.91444, 0.6825],
+   "elevation": 229,
+   "variation": 1.6,
+   "transition": 6000,
+   "radio": [["122.430", "RADIO"]],
+   "runways": {
+    "06": {"threshold": [51.912622, 0.677817], "elevation": 227, "course": 60.4772, "length": 926},
+    "24": {"threshold": [51.916053, 0.687614], "elevation": 224, "course": 240.4849, "length": 926}
+   }
+  },
+  "EGSS": {
+   "name": "LONDON STANSTED",
+   "at": [51.885119, 0.234978],
+   "elevation": 348,
+   "variation": 1.4,
+   "transition": 6000,
+   "radio": [
+    ["127.180", "INFORMATION"],
+    ["121.730", "GROUND"],
+    ["121.955", "GROUND"],
+    ["125.550", "GROUND"],
+    ["123.805", "TOWER"],
+    ["120.625", "RADAR"],
+    ["132.050", "RADAR"],
+    ["136.200", "DIRECTOR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "04": {
+     "threshold": [51.87704, 0.222862],
+     "elevation": 332,
+     "course": 42.866,
+     "length": 3049,
+     "ils": {
+      "ident": "ISED",
+      "mhz": 110.5,
+      "localizer": [51.897742, 0.253921],
+      "slope": 3.0,
+      "rdh": 53,
+      "glide": [51.879872, 0.224651],
+      "dme": [51.886907, 0.235022]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "in": 42,
+       "final": [6.6, 2500],
+       "distances": [1.0, 4.0, 6.6],
+       "heights": [[6.0, 2300], [5.0, 1980], [4.0, 1660], [3.0, 1340], [2.0, 1020], [1.0, 700]],
+       "minima": {"A": 482, "B": 495, "C": 509, "D": 525},
+       "missed": "Climb straight ahead not above 3000. At I-SED DME 2 (VOR BKY R115) turn left to establish on VOR BKY R101 (QDM 281°). Cross BKY DME 5 at 3000* then continue to BKY VOR at 3000 or as directed. * Missed approach climb gradient of 4.9% may be required to ensure CAS containment."
+      }
+     ]
+    },
+    "04C": {"threshold": [51.882644, 0.231266], "elevation": 337, "course": 42.8687, "length": 0},
+    "22": {
+     "threshold": [51.895158, 0.250044],
+     "elevation": 348,
+     "course": 222.887,
+     "length": 3049,
+     "ils": {
+      "ident": "ISX",
+      "mhz": 110.5,
+      "localizer": [51.872554, 0.216136],
+      "slope": 3.0,
+      "rdh": 49,
+      "glide": [51.893956, 0.245542],
+      "dme": [51.886907, 0.235022]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "in": 222,
+       "final": [6.6, 2500],
+       "distances": [1.0, 4.0, 6.6],
+       "heights": [[6.0, 2310], [5.0, 1990], [4.0, 1670], [3.0, 1350], [2.0, 1030], [1.0, 710]],
+       "minima": {"A": 498, "B": 508, "C": 520, "D": 533},
+       "missed": "Climb straight ahead not above 3000. At I-SX DME 3.1 (VOR BKY R155) turn right to establish on VOR BKY R171 (QDM 351°) by BKY DME 8 continuing climb as necessary to BKY VOR at 3000 or as directed."
+      }
+     ]
+    },
+    "22C": {"threshold": [51.889556, 0.241635], "elevation": 334, "course": 222.8769, "length": 0}
+   }
+  },
+  "EGSU": {
+   "name": "DUXFORD",
+   "at": [52.090519, 0.131503],
+   "elevation": 126,
+   "variation": 1.4,
+   "transition": 6000,
+   "radio": [["122.080", "INFORMATION"], ["121.605", "FIRE"]],
+   "runways": {
+    "06L": {"threshold": [52.089294, 0.124186], "elevation": 117, "course": 58.017, "length": 1020},
+    "06R": {"threshold": [52.087075, 0.122544], "elevation": 124, "course": 58.024, "length": 1448},
+    "24L": {"threshold": [52.093503, 0.139261], "elevation": 106, "course": 238.037, "length": 1448},
+    "24R": {"threshold": [52.09415, 0.136811], "elevation": 104, "course": 238.026, "length": 1020}
+   }
+  },
+  "EGSV": {
+   "name": "OLD BUCKENHAM",
+   "at": [52.497581, 1.052034],
+   "elevation": 195,
+   "variation": 1.7,
+   "radio": [["124.405", "RADIO"]],
+   "runways": {
+    "02": {"threshold": [52.498076, 1.051221], "elevation": 177, "course": 19.8669, "length": 428},
+    "07": {"threshold": [52.496041, 1.046727], "elevation": 155, "course": 64.5624, "length": 798},
+    "07L": {"threshold": [52.497879, 1.051078], "elevation": 176, "course": 64.478, "length": 407},
+    "20": {"threshold": [52.501204, 1.053073], "elevation": 181, "course": 199.8684, "length": 428},
+    "25": {"threshold": [52.499119, 1.057331], "elevation": 195, "course": 244.5708, "length": 798},
+    "25R": {"threshold": [52.499456, 1.056491], "elevation": 192, "course": 244.4823, "length": 407}
+   }
+  },
+  "EGSY": {
+   "name": "ST ATHAN",
+   "at": [51.404756, -3.435735],
+   "elevation": 164,
+   "variation": 0.2,
+   "transition": 6000,
+   "radio": [
+    ["130.560", "INFORMATION"],
+    ["122.865", "TOWER"],
+    ["119.155", "APPROACH"],
+    ["125.855", "APPROACH"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "07": {"threshold": [51.402928, -3.445322], "elevation": 161, "course": 73.047, "length": 1828},
+    "25": {
+     "threshold": [51.407552, -3.421058],
+     "elevation": 133,
+     "course": 253.0659,
+     "length": 1828,
+     "ils": {
+      "ident": "ISAT",
+      "mhz": 111.15,
+      "localizer": [51.402128, -3.449522],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [51.406054, -3.42502]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME",
+       "for": "ABCD",
+       "in": 253,
+       "final": [7.3, 2500],
+       "distances": [4.0, 7.3, 12.0],
+       "heights": [[7.0, 2410], [6.0, 2090], [5.0, 1780], [4.0, 1460], [3.0, 1140], [2.0, 820]],
+       "minima": {"A": 633, "B": 633, "C": 633, "D": 633},
+       "missed": "Climb straight ahead to 4000 then as directed by ATC.",
+       "silent": "Climb to 5000, initially straight ahead to 4000 or I-SAT D4 whichever is later then turn left to NDB CDF to hold at 5000. MAX 230KIAS."
+      }
+     ]
+    }
+   }
+  },
+  "EGTB": {
+   "name": "WYCOMBE AIR PARK/BOOKER",
+   "at": [51.611746, -0.80821],
+   "elevation": 516,
+   "variation": 1.1,
+   "transition": 6000,
+   "radio": [["126.555", "RADIO"]],
+   "runways": {
+    "06": {"threshold": [51.610227, -0.812882], "elevation": 513, "course": 62.42, "length": 730},
+    "06G": {"threshold": [51.609929, -0.811131], "elevation": 511, "course": 62.439, "length": 631},
+    "24": {"threshold": [51.613264, -0.803539], "elevation": 513, "course": 242.427, "length": 730},
+    "24G": {"threshold": [51.612556, -0.803045], "elevation": 509, "course": 242.445, "length": 631}
+   }
+  },
+  "EGTC": {
+   "name": "CRANFIELD",
+   "at": [52.0721, -0.616702],
+   "elevation": 360,
+   "variation": 1.1,
+   "transition": 6000,
+   "radio": [["121.880", "INFORMATION"], ["122.855", "TOWER"], ["134.930", "TOWER"], ["121.600", "FIRE"]],
+   "runways": {
+    "03": {"threshold": [52.066796, -0.622023], "elevation": 358, "course": 31.732, "length": 1799},
+    "21": {"threshold": [52.078977, -0.609797], "elevation": 358, "course": 211.742, "length": 1799}
+   }
+  },
+  "EGTE": {
+   "name": "EXETER",
+   "at": [50.73429, -3.413844],
+   "elevation": 102,
+   "variation": 0.3,
+   "transition": 3000,
+   "radio": [
+    ["119.330", "INFORMATION"],
+    ["119.805", "TOWER"],
+    ["128.980", "APPROACH"],
+    ["123.580", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "08": {
+     "threshold": [50.732064, -3.428006],
+     "elevation": 100,
+     "course": 76.1122,
+     "length": 2076,
+     "ils": {
+      "ident": "IET",
+      "mhz": 109.9,
+      "localizer": [50.73692, -3.39701],
+      "slope": 3.0,
+      "rdh": 50,
+      "glide": [50.731542, -3.422959],
+      "dme": [50.731541, -3.422958]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["EX"],
+       "out": {"AB": 249, "CD": 243},
+       "in": 76,
+       "final": [6.4, 2200],
+       "distances": [1.0, 2.0, 4.0, 6.4, 8.5, 9.5],
+       "heights": [[6.0, 2060], [5.0, 1740], [4.0, 1420], [3.0, 1100], [2.0, 790], [1.0, 470]],
+       "minima": {"A": 240, "B": 249, "C": 259, "D": 272},
+       "missed": "Climb straight ahead to hold at NDB(L) EX at 2500. If unable to achieve 2500 by NDB(L) EX turn right onto track 256° and continue climb to 2500 then turn right to NDB(L) EX or as directed."
+      }
+     ]
+    },
+    "26": {
+     "threshold": [50.736456, -3.399994],
+     "elevation": 102,
+     "course": 256.1339,
+     "length": 2076,
+     "ils": {
+      "ident": "IXR",
+      "mhz": 109.9,
+      "localizer": [50.731727, -3.430157],
+      "slope": 3.5,
+      "rdh": 58,
+      "glide": [50.73702, -3.404916],
+      "dme": [50.736981, -3.405011]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABCD",
+       "from": ["EX"],
+       "out": {"AB": 105, "CD": 111},
+       "in": 256,
+       "final": [5.5, 2200],
+       "distances": [4.1, 5.5, 7.0, 8.0],
+       "heights": [[5.0, 2020], [4.0, 1650], [3.0, 1280], [2.0, 900], [1.0, 530]],
+       "minima": {"A": 259, "B": 266, "C": 274, "D": 283},
+       "missed": "Climb straight ahead to 1100 or I-XR DME 2.7 whichever is later, then climbing turn right to NDB(L) EX at 2500 or as directed.",
+       "notes": ["minimum for A: the chart has 297(157), 259 would agree"]
+      }
+     ]
+    }
+   }
+  },
+  "EGTF": {
+   "name": "FAIROAKS",
+   "at": [51.348029, -0.55871],
+   "elevation": 80,
+   "variation": 1.2,
+   "transition": 6000,
+   "radio": [["123.430", "RADIO"]],
+   "runways": {
+    "06": {"threshold": [51.346347, -0.562999], "elevation": 78, "course": 57.9071, "length": 810},
+    "24": {"threshold": [51.349907, -0.553934], "elevation": 76, "course": 237.9142, "length": 810}
+   }
+  },
+  "EGTH": {
+   "name": "OLD WARDEN",
+   "at": [52.086792, -0.318522],
+   "elevation": 127,
+   "variation": 1.2,
+   "transition": 6000,
+   "radio": [["130.705", "INFORMATION"]],
+   "runways": {
+    "02": {"threshold": [52.082403, -0.321839], "elevation": 127, "course": 25.0631, "length": 799},
+    "02X": {"threshold": [52.080767, -0.323081], "elevation": 129, "course": 25.0614, "length": 1000},
+    "20": {"threshold": [52.088908, -0.3169], "elevation": 101, "course": 205.067, "length": 799},
+    "20X": {"threshold": [52.088908, -0.3169], "elevation": 101, "course": 205.0663, "length": 1000}
+   }
+  },
+  "EGTK": {
+   "name": "OXFORD",
+   "at": [51.836966, -1.319954],
+   "elevation": 263,
+   "variation": 0.9,
+   "transition": 6000,
+   "radio": [
+    ["121.955", "GROUND"],
+    ["133.430", "TOWER"],
+    ["125.090", "APPROACH"],
+    ["119.980", "RADAR"],
+    ["121.605", "FIRE"]
+   ],
+   "runways": {
+    "01": {"threshold": [51.831139, -1.321728], "elevation": 249, "course": 10.681, "length": 1526},
+    "19": {
+     "threshold": [51.842792, -1.31818],
+     "elevation": 258,
+     "course": 190.683,
+     "length": 1526,
+     "ils": {
+      "ident": "IOXF",
+      "mhz": 108.35,
+      "localizer": [51.82922, -1.322302],
+      "slope": 3.0,
+      "rdh": 41,
+      "glide": [51.840928, -1.320226]
+     },
+     "approaches": [
+      {
+       "name": "ILS/DME/NDB(L)",
+       "for": "ABC",
+       "from": ["OX"],
+       "out": {"AB": 358, "C": 351},
+       "in": 190,
+       "final": [4.7, 1800],
+       "distances": [4.7, 6.5],
+       "heights": [[4.0, 1580], [3.0, 1260], [2.0, 940], [1.0, 620]],
+       "minima": {"A": 563, "B": 573, "C": 583},
+       "missed": "Climb straight ahead to NDB(L) OX, on passing NDB(L) OX continue climb on QDR 165°. At I-OXF DME 4 turn left to hold at 2500, or as directed."
+      }
+     ]
+    }
+   }
+  },
+  "EGTO": {
+   "name": "ROCHESTER",
+   "at": [51.35194, 0.50278],
+   "elevation": 420,
+   "variation": 1.5,
+   "transition": 6000,
+   "radio": [["122.255", "INFORMATION"]],
+   "runways": {
+    "02L": {"threshold": [51.349322, 0.502872], "elevation": 417, "course": 21.3168, "length": 828},
+    "02R": {"threshold": [51.349058, 0.503206], "elevation": 419, "course": 21.1451, "length": 684},
+    "20L": {"threshold": [51.354786, 0.506772], "elevation": 394, "course": 201.1479, "length": 684},
+    "20R": {"threshold": [51.356256, 0.507189], "elevation": 389, "course": 201.3202, "length": 828}
+   }
+  },
+  "EGTR": {
+   "name": "ELSTREE",
+   "at": [51.655826, -0.325853],
+   "elevation": 332,
+   "variation": 1.3,
+   "transition": 6000,
+   "radio": [["122.405", "INFORMATION"]],
+   "runways": {
+    "08": {"threshold": [51.655302, -0.330474], "elevation": 330, "course": 79.66, "length": 651},
+    "26": {"threshold": [51.656351, -0.321223], "elevation": 301, "course": 259.67, "length": 651}
+   }
+  },
+  "EGTU": {
+   "name": "DUNKESWELL",
+   "at": [50.859956, -3.234795],
+   "elevation": 839,
+   "variation": 0.4,
+   "radio": [["123.480", "RADIO"]],
+   "runways": {
+    "04": {"threshold": [50.856681, -3.239313], "elevation": 839, "course": 41.1205, "length": 967},
+    "22": {"threshold": [50.863231, -3.230277], "elevation": 826, "course": 221.1275, "length": 967}
+   }
+  }
+ },
+ "beacons": [
+  {
+   "ident": "ADN",
+   "name": "ABERDEEN",
+   "kind": "VOR/DME",
+   "frequency": 114.3,
+   "channel": "90X",
+   "at": [57.31045, -2.267247],
+   "miles": 200
+  },
+  {"ident": "ALD", "name": "ALDERNEY", "kind": "NDB", "frequency": 383.0, "at": [49.70887, -2.199764], "miles": 50},
+  {
+   "ident": "ATF",
+   "name": "ABERDEEN/DYCE",
+   "kind": "NDB",
+   "frequency": 348.0,
+   "at": [57.077512, -2.105704],
+   "miles": 25
+  },
+  {
+   "ident": "BBA",
+   "name": "BENBECULA",
+   "kind": "NDB",
+   "frequency": 401.0,
+   "at": [57.476179, -7.369255],
+   "miles": 40
+  },
+  {"ident": "BCL", "name": "BENBECULA", "kind": "DME", "channel": "18X", "at": [57.475094, -7.370251]},
+  {
+   "ident": "BCN",
+   "name": "BRECON",
+   "kind": "VOR/DME",
+   "frequency": 117.45,
+   "channel": "121Y",
+   "at": [51.725525, -3.263033],
+   "miles": 65
+  },
+  {
+   "ident": "BEL",
+   "name": "BELFAST",
+   "kind": "VOR/DME",
+   "frequency": 117.2,
+   "channel": "119X",
+   "at": [54.661144, -6.229906],
+   "miles": 200
+  },
+  {
+   "ident": "BEN",
+   "name": "BENBECULA",
+   "kind": "VOR/DME",
+   "frequency": 113.95,
+   "channel": "86Y",
+   "at": [57.477937, -7.3653],
+   "miles": 60
+  },
+  {
+   "ident": "BHD",
+   "name": "BERRY HEAD",
+   "kind": "VOR/DME",
+   "frequency": 112.05,
+   "channel": "57Y",
+   "at": [50.3986, -3.493689],
+   "miles": 85
+  },
+  {
+   "ident": "BHX",
+   "name": "BIRMINGHAM",
+   "kind": "NDB",
+   "frequency": 406.0,
+   "at": [52.454547, -1.752386],
+   "miles": 25
+  },
+  {
+   "ident": "BIA",
+   "name": "BOURNEMOUTH",
+   "kind": "NDB",
+   "frequency": 339.0,
+   "at": [50.77767, -1.842486],
+   "miles": 20
+  },
+  {
+   "ident": "BIG",
+   "name": "BIGGIN",
+   "kind": "VOR/DME",
+   "frequency": 115.1,
+   "channel": "98X",
+   "at": [51.330875, 0.034811],
+   "miles": 45
+  },
+  {
+   "ident": "BKY",
+   "name": "BARKWAY",
+   "kind": "VOR/DME",
+   "frequency": 116.25,
+   "channel": "109Y",
+   "at": [51.989769, 0.061908],
+   "miles": 30
+  },
+  {
+   "ident": "BLK",
+   "name": "BLACKBUSHE",
+   "kind": "NDB",
+   "frequency": 328.0,
+   "at": [51.32329, -0.844794],
+   "miles": 15
+  },
+  {
+   "ident": "BNN",
+   "name": "BOVINGDON",
+   "kind": "VOR/DME",
+   "frequency": 113.75,
+   "channel": "84Y",
+   "at": [51.726164, -0.54975],
+   "miles": 40
+  },
+  {
+   "ident": "BPK",
+   "name": "BROOKMANS PARK",
+   "kind": "VOR/DME",
+   "frequency": 117.5,
+   "channel": "122X",
+   "at": [51.749736, -0.106736],
+   "miles": 65
+  },
+  {
+   "ident": "BPL",
+   "name": "BLACKPOOL",
+   "kind": "NDB",
+   "frequency": 318.0,
+   "at": [53.773152, -3.02794],
+   "miles": 15
+  },
+  {"ident": "BRI", "name": "BRISTOL", "kind": "NDB", "frequency": 414.0, "at": [51.38144, -2.717539], "miles": 40},
+  {"ident": "BRR", "name": "BARRA", "kind": "NDB", "frequency": 316.0, "at": [57.025891, -7.449167], "miles": 15},
+  {"ident": "BUR", "name": "BURNHAM", "kind": "NDB", "frequency": 421.0, "at": [51.519011, -0.67719], "miles": 30},
+  {"ident": "CAL", "name": "CAMPBELTOWN", "kind": "DME", "channel": "82X", "at": [55.441707, -5.697816]},
+  {
+   "ident": "CAM",
+   "name": "CAMBRIDGE",
+   "kind": "NDB",
+   "frequency": 332.5,
+   "at": [52.210715, 0.183059],
+   "miles": 15
+  },
+  {
+   "ident": "CBL",
+   "name": "CAMPBELTOWN",
+   "kind": "NDB",
+   "frequency": 380.0,
+   "at": [55.435634, -5.688068],
+   "miles": 15
+  },
+  {"ident": "CDF", "name": "CARDIFF", "kind": "NDB", "frequency": 388.5, "at": [51.393378, -3.337908], "miles": 40},
+  {
+   "ident": "CHT",
+   "name": "CHILTERN",
+   "kind": "NDB",
+   "frequency": 277.0,
+   "at": [51.623143, -0.518576],
+   "miles": 25
+  },
+  {
+   "ident": "CIT",
+   "name": "CRANFIELD",
+   "kind": "NDB",
+   "frequency": 850.0,
+   "at": [52.130155, -0.556881],
+   "miles": 15
+  },
+  {
+   "ident": "CLN",
+   "name": "CLACTON",
+   "kind": "VOR/DME",
+   "frequency": 114.55,
+   "channel": "92Y",
+   "at": [51.848472, 1.147589],
+   "miles": 150
+  },
+  {
+   "ident": "CPT",
+   "name": "COMPTON",
+   "kind": "VOR/DME",
+   "frequency": 114.35,
+   "channel": "90Y",
+   "at": [51.491572, -1.219692],
+   "miles": 150
+  },
+  {"ident": "DCS", "name": "DEAN CROSS", "kind": "DME", "channel": "99X", "at": [54.721911, -3.340639]},
+  {
+   "ident": "DET",
+   "name": "DETLING",
+   "kind": "VOR/DME",
+   "frequency": 117.3,
+   "channel": "120X",
+   "at": [51.304003, 0.597275],
+   "miles": 45
+  },
+  {"ident": "DFO", "name": "MADFORD", "kind": "DME", "channel": "45Y", "at": [50.858689, -3.24068]},
+  {"ident": "DND", "name": "DUNDEE", "kind": "NDB", "frequency": 394.0, "at": [56.455067, -3.114925], "miles": 25},
+  {
+   "ident": "DTY",
+   "name": "DAVENTRY",
+   "kind": "VOR/DME",
+   "frequency": 116.4,
+   "channel": "111X",
+   "at": [52.180142, -1.113789],
+   "miles": 55
+  },
+  {"ident": "DUD", "name": "DUNDONALD", "kind": "DME", "channel": "101Y", "at": [55.558806, -4.601539]},
+  {"ident": "DUF", "name": "GREAT DUN FELL", "kind": "DME", "channel": "99Y", "at": [54.683501, -2.451017]},
+  {
+   "ident": "DVR",
+   "name": "DOVER",
+   "kind": "VOR/DME",
+   "frequency": 114.95,
+   "channel": "96Y",
+   "at": [51.162622, 1.359086],
+   "miles": 60
+  },
+  {
+   "ident": "EAS",
+   "name": "SOUTHAMPTON",
+   "kind": "NDB",
+   "frequency": 391.5,
+   "at": [50.955027, -1.356097],
+   "miles": 15
+  },
+  {
+   "ident": "EDN",
+   "name": "EDINBURGH",
+   "kind": "NDB",
+   "frequency": 341.0,
+   "at": [55.978485, -3.285454],
+   "miles": 35
+  },
+  {
+   "ident": "EGT",
+   "name": "LONDONDERRY/EGLINTON",
+   "kind": "NDB",
+   "frequency": 328.5,
+   "at": [55.045546, -7.156029],
+   "miles": 25
+  },
+  {
+   "ident": "EME",
+   "name": "EAST MIDLANDS",
+   "kind": "NDB",
+   "frequency": 353.5,
+   "at": [52.832692, -1.194563],
+   "miles": 20
+  },
+  {
+   "ident": "EMW",
+   "name": "EAST MIDLANDS",
+   "kind": "NDB",
+   "frequency": 393.0,
+   "at": [52.828664, -1.45444],
+   "miles": 10
+  },
+  {"ident": "EPM", "name": "EPSOM", "kind": "NDB", "frequency": 316.0, "at": [51.319565, -0.371979], "miles": 25},
+  {"ident": "EX", "name": "EXETER", "kind": "NDB", "frequency": 337.0, "at": [50.752152, -3.295049], "miles": 25},
+  {
+   "ident": "GAM",
+   "name": "GAMSTON",
+   "kind": "VOR/DME",
+   "frequency": 112.8,
+   "channel": "75X",
+   "at": [53.281467, -0.947164],
+   "miles": 40
+  },
+  {"ident": "GLO", "name": "GREEN LOWTHER", "kind": "DME", "channel": "33Y", "at": [55.390122, -3.736533]},
+  {"ident": "GLW", "name": "GLASGOW", "kind": "NDB", "frequency": 331.0, "at": [55.869771, -4.433629], "miles": 25},
+  {
+   "ident": "GOW",
+   "name": "GLASGOW",
+   "kind": "VOR/DME",
+   "frequency": 115.4,
+   "channel": "101X",
+   "at": [55.870503, -4.445722],
+   "miles": 45
+  },
+  {"ident": "GST", "name": "GLOUCESTERSHIRE", "kind": "NDB", "frequency": 331.0, "at": [51.891953, -2.167903]},
+  {
+   "ident": "GUR",
+   "name": "GUERNSEY",
+   "kind": "VOR/DME",
+   "frequency": 109.4,
+   "channel": "31X",
+   "at": [49.437098, -2.60381],
+   "miles": 50
+  },
+  {
+   "ident": "GWC",
+   "name": "GOODWOOD",
+   "kind": "VOR/DME",
+   "frequency": 114.75,
+   "channel": "94Y",
+   "at": [50.855219, -0.756736],
+   "miles": 55
+  },
+  {"ident": "HAW", "name": "HAWARDEN", "kind": "NDB", "frequency": 340.0, "at": [53.179167, -2.97954], "miles": 25},
+  {
+   "ident": "HB",
+   "name": "BELFAST/CITY",
+   "kind": "NDB",
+   "frequency": 420.0,
+   "at": [54.621135, -5.871909],
+   "miles": 15
+  },
+  {"ident": "HEN", "name": "HENTON", "kind": "NDB", "frequency": 433.5, "at": [51.759742, -0.790292], "miles": 30},
+  {
+   "ident": "HON",
+   "name": "HONILEY",
+   "kind": "VOR/DME",
+   "frequency": 113.65,
+   "channel": "83Y",
+   "at": [52.356678, -1.663725],
+   "miles": 100
+  },
+  {"ident": "IABD", "name": "ABERDEEN/DYCE", "kind": "DME", "channel": "36X", "at": [57.197805, -2.192451]},
+  {"ident": "IAG", "name": "BELFAST ALDERGROVE", "kind": "DME", "channel": "36X", "at": [54.660457, -6.200391]},
+  {"ident": "IAX", "name": "ABERDEEN/DYCE", "kind": "DME", "channel": "36X", "at": [57.201211, -2.20065]},
+  {"ident": "IBH", "name": "BOURNEMOUTH", "kind": "DME", "channel": "42X", "at": [50.782147, -1.841071]},
+  {"ident": "IBIR", "name": "BIRMINGHAM", "kind": "DME", "channel": "38X", "at": [52.453843, -1.751747]},
+  {"ident": "IBM", "name": "BIRMINGHAM", "kind": "DME", "channel": "38X", "at": [52.453843, -1.751747]},
+  {"ident": "IBMH", "name": "BOURNEMOUTH", "kind": "DME", "channel": "42X", "at": [50.782147, -1.841071]},
+  {"ident": "IBPL", "name": "BLACKPOOL", "kind": "DME", "channel": "18Y", "at": [53.770257, -3.028433]},
+  {"ident": "ICR", "name": "CRANFIELD", "kind": "DME", "channel": "26X", "at": [52.073478, -0.617463]},
+  {"ident": "IEGN", "name": "LONDONDERRY/EGLINTON", "kind": "DME", "channel": "20X", "at": [55.044211, -7.162088]},
+  {"ident": "IEGT", "name": "LONDONDERRY/EGLINTON", "kind": "DME", "channel": "20X", "at": [55.044211, -7.162088]},
+  {"ident": "IFT", "name": "BELFAST ALDERGROVE", "kind": "DME", "channel": "46X", "at": [54.655228, -6.229056]},
+  {"ident": "IGG", "name": "LONDON GATWICK", "kind": "DME", "channel": "46X", "at": [51.147212, -0.189008]},
+  {"ident": "IGOS", "name": "GLOUCESTERSHIRE", "kind": "DME", "channel": "36Y", "at": [51.892193, -2.167928]},
+  {"ident": "IHDN", "name": "HAWARDEN", "kind": "DME", "channel": "40Y", "at": [53.181899, -2.975498]},
+  {"ident": "IHWD", "name": "HAWARDEN", "kind": "DME", "channel": "40Y", "at": [53.175865, -2.984018]},
+  {"ident": "ILBF", "name": "LEEDS BRADFORD", "kind": "DME", "channel": "46X", "at": [53.866883, -1.658742]},
+  {"ident": "ILF", "name": "LEEDS BRADFORD", "kind": "DME", "channel": "46X", "at": [53.866883, -1.658742]},
+  {"ident": "ILQ", "name": "LIVERPOOL", "kind": "DME", "channel": "54Y", "at": [53.332461, -2.84921]},
+  {"ident": "ILSR", "name": "LONDON CITY", "kind": "DME", "channel": "48Y", "at": [51.505562, 0.064197]},
+  {"ident": "ILST", "name": "LONDON CITY", "kind": "DME", "channel": "48Y", "at": [51.506125, 0.046266]},
+  {"ident": "ILVR", "name": "LIVERPOOL", "kind": "DME", "channel": "54Y", "at": [53.332461, -2.84921]},
+  {"ident": "IMC", "name": "MANCHESTER", "kind": "DME", "channel": "52Y", "at": [53.332939, -2.305761]},
+  {"ident": "IMM", "name": "MANCHESTER", "kind": "DME", "channel": "32X", "at": [53.353166, -2.273058]},
+  {"ident": "INH", "name": "NORWICH", "kind": "DME", "channel": "46X", "at": [52.674165, 1.283038]},
+  {"ident": "INN", "name": "MANCHESTER", "kind": "DME", "channel": "32X", "at": [53.353166, -2.273058]},
+  {
+   "ident": "INS",
+   "name": "INVERNESS",
+   "kind": "VOR/DME",
+   "frequency": 109.2,
+   "channel": "29X",
+   "at": [57.542637, -4.041108]
+  },
+  {
+   "ident": "IOM",
+   "name": "ISLE OF MAN",
+   "kind": "VOR/DME",
+   "frequency": 112.2,
+   "channel": "59X",
+   "at": [54.066978, -4.763472],
+   "miles": 75
+  },
+  {"ident": "IOO", "name": "GLASGOW", "kind": "DME", "channel": "38X", "at": [55.86965, -4.433963]},
+  {"ident": "IOXF", "name": "OXFORD", "kind": "DME", "channel": "20Y", "at": [51.837177, -1.321828]},
+  {"ident": "IRH", "name": "ISLE OF MAN", "kind": "DME", "channel": "48Y", "at": [54.081006, -4.622806]},
+  {"ident": "IRY", "name": "ISLE OF MAN", "kind": "DME", "channel": "48Y", "at": [54.081006, -4.622806]},
+  {"ident": "ISAT", "name": "ST ATHAN", "kind": "DME", "channel": "48Y", "at": [51.406069, -3.425075]},
+  {"ident": "ISN", "name": "SOUTHAMPTON", "kind": "DME", "channel": "44Y", "at": [50.955199, -1.356042]},
+  {"ident": "ISY", "name": "ISLAY", "kind": "DME", "channel": "36Y", "at": [55.682966, -6.249413]},
+  {"ident": "ITD", "name": "TEESSIDE INTERNATIONAL", "kind": "DME", "channel": "22X", "at": [54.508331, -1.428044]},
+  {"ident": "ITH", "name": "EDINBURGH", "kind": "DME", "channel": "26X", "at": [55.951733, -3.372986]},
+  {
+   "ident": "ITSE",
+   "name": "TEESSIDE INTERNATIONAL",
+   "kind": "DME",
+   "channel": "22X",
+   "at": [54.508331, -1.428044]
+  },
+  {"ident": "IUU", "name": "GLASGOW", "kind": "DME", "channel": "38X", "at": [55.86965, -4.433963]},
+  {"ident": "IVG", "name": "EDINBURGH", "kind": "DME", "channel": "26X", "at": [55.951733, -3.372986]},
+  {
+   "ident": "IVR",
+   "name": "INVERNESS",
+   "kind": "NDB",
+   "frequency": 328.0,
+   "at": [57.54151, -4.045967],
+   "miles": 25
+  },
+  {"ident": "IWW", "name": "LONDON GATWICK", "kind": "DME", "channel": "46X", "at": [51.147212, -0.189008]},
+  {
+   "ident": "JSY",
+   "name": "JERSEY",
+   "kind": "VOR/DME",
+   "frequency": 112.2,
+   "channel": "59X",
+   "at": [49.221106, -2.046145],
+   "miles": 60
+  },
+  {"ident": "JW", "name": "JERSEY", "kind": "NDB", "frequency": 329.0, "at": [49.205914, -2.219925], "miles": 25},
+  {
+   "ident": "KIM",
+   "name": "HUMBERSIDE",
+   "kind": "NDB",
+   "frequency": 365.0,
+   "at": [53.574026, -0.353781],
+   "miles": 15
+  },
+  {"ident": "KW", "name": "KIRKWALL", "kind": "NDB", "frequency": 395.0, "at": [58.959266, -2.899299], "miles": 40},
+  {
+   "ident": "KWL",
+   "name": "KIRKWALL",
+   "kind": "VOR/DME",
+   "frequency": 108.6,
+   "channel": "23X",
+   "at": [58.959654, -2.893905],
+   "miles": 25
+  },
+  {
+   "ident": "LAM",
+   "name": "LAMBOURNE",
+   "kind": "VOR/DME",
+   "frequency": 115.6,
+   "channel": "103X",
+   "at": [51.646025, 0.151703],
+   "miles": 40
+  },
+  {"ident": "LAY", "name": "ISLAY", "kind": "NDB", "frequency": 395.0, "at": [55.682864, -6.249479], "miles": 20},
+  {
+   "ident": "LBA",
+   "name": "LEEDS BRADFORD",
+   "kind": "NDB",
+   "frequency": 402.5,
+   "at": [53.864991, -1.652884],
+   "miles": 25
+  },
+  {
+   "ident": "LCY",
+   "name": "LONDON CITY",
+   "kind": "NDB",
+   "frequency": 322.0,
+   "at": [51.504349, 0.067503],
+   "miles": 10
+  },
+  {
+   "ident": "LND",
+   "name": "LAND'S END",
+   "kind": "VOR/DME",
+   "frequency": 114.2,
+   "channel": "89X",
+   "at": [50.136261, -5.636961],
+   "miles": 200
+  },
+  {
+   "ident": "LON",
+   "name": "LONDON",
+   "kind": "VOR/DME",
+   "frequency": 113.6,
+   "channel": "83X",
+   "at": [51.487247, -0.466539],
+   "miles": 40
+  },
+  {
+   "ident": "LPL",
+   "name": "LIVERPOOL",
+   "kind": "NDB",
+   "frequency": 349.5,
+   "at": [53.339598, -2.725131],
+   "miles": 25
+  },
+  {"ident": "LUT", "kind": "NDB", "frequency": 345.0, "at": [51.894722, -0.2525]},
+  {"ident": "LYD", "name": "LYDD", "kind": "DME", "channel": "87Y", "at": [50.999686, 0.878661]},
+  {"ident": "LZD", "name": "LYDD", "kind": "NDB", "frequency": 397.0, "at": [50.958808, 0.93929], "miles": 20},
+  {"ident": "MAC", "name": "MACHRIHANISH", "kind": "DME", "channel": "107X", "at": [55.430022, -5.650413]},
+  {
+   "ident": "MAY",
+   "name": "MAYFIELD",
+   "kind": "VOR/DME",
+   "frequency": 117.9,
+   "channel": "126X",
+   "at": [51.017183, 0.116122],
+   "miles": 35
+  },
+  {
+   "ident": "MCT",
+   "name": "MANCHESTER",
+   "kind": "VOR/DME",
+   "frequency": 113.55,
+   "channel": "82Y",
+   "at": [53.357026, -2.26229],
+   "miles": 25
+  },
+  {
+   "ident": "MID",
+   "name": "MIDHURST",
+   "kind": "VOR/DME",
+   "frequency": 114.0,
+   "channel": "87X",
+   "at": [51.053953, -0.625003],
+   "miles": 35
+  },
+  {"ident": "NEW", "name": "NEWCASTLE", "kind": "DME", "channel": "89Y", "at": [55.038447, -1.698371]},
+  {"ident": "NQY", "name": "NEWQUAY", "kind": "NDB", "frequency": 347.0, "at": [50.442543, -4.996676], "miles": 50},
+  {
+   "ident": "NT",
+   "name": "NEWCASTLE",
+   "kind": "NDB",
+   "frequency": 352.0,
+   "at": [55.050382, -1.642681],
+   "miles": 40
+  },
+  {"ident": "NWI", "name": "NORWICH", "kind": "NDB", "frequency": 342.5, "at": [52.677541, 1.291503], "miles": 50},
+  {"ident": "OBA", "name": "OBAN", "kind": "DME", "channel": "42Y", "at": [56.46095, -5.402147]},
+  {"ident": "OBN", "name": "OBAN", "kind": "NDB", "frequency": 404.0, "at": [56.460686, -5.4022]},
+  {
+   "ident": "OCK",
+   "name": "OCKHAM",
+   "kind": "VOR/DME",
+   "frequency": 115.3,
+   "channel": "100X",
+   "at": [51.305047, -0.447183],
+   "miles": 35
+  },
+  {
+   "ident": "OTR",
+   "name": "OTTRINGHAM",
+   "kind": "VOR/DME",
+   "frequency": 113.9,
+   "channel": "86X",
+   "at": [53.698192, -0.103781],
+   "miles": 200
+  },
+  {"ident": "OX", "name": "OXFORD", "kind": "NDB", "frequency": 367.5, "at": [51.83341, -1.323457], "miles": 25},
+  {
+   "ident": "OY",
+   "name": "BELFAST ALDERGROVE",
+   "kind": "NDB",
+   "frequency": 332.0,
+   "at": [54.692647, -6.08536],
+   "miles": 15
+  },
+  {
+   "ident": "PIK",
+   "name": "PRESTWICK",
+   "kind": "NDB",
+   "frequency": 355.0,
+   "at": [55.506089, -4.577254],
+   "miles": 30
+  },
+  {
+   "ident": "POL",
+   "name": "POLE HILL",
+   "kind": "VOR/DME",
+   "frequency": 112.1,
+   "channel": "58X",
+   "at": [53.743778, -2.103286],
+   "miles": 150
+  },
+  {"ident": "PTH", "name": "PERTH", "kind": "VOR", "frequency": 110.4, "at": [56.442397, -3.3686], "miles": 60},
+  {
+   "ident": "RWY",
+   "name": "ISLE OF MAN",
+   "kind": "NDB",
+   "frequency": 359.0,
+   "at": [54.081082, -4.62289],
+   "miles": 20
+  },
+  {
+   "ident": "SAB",
+   "name": "SAINT ABBS",
+   "kind": "VOR/DME",
+   "frequency": 112.5,
+   "channel": "72X",
+   "at": [55.907511, -2.206336],
+   "miles": 200
+  },
+  {
+   "ident": "SAM",
+   "name": "SOUTHAMPTON",
+   "kind": "VOR/DME",
+   "frequency": 113.35,
+   "channel": "80Y",
+   "at": [50.95525, -1.345056],
+   "miles": 40
+  },
+  {
+   "ident": "SAY",
+   "name": "STORNOWAY",
+   "kind": "NDB",
+   "frequency": 431.0,
+   "at": [58.215478, -6.32908],
+   "miles": 40
+  },
+  {
+   "ident": "SBH",
+   "name": "SUMBURGH",
+   "kind": "NDB",
+   "frequency": 351.0,
+   "at": [59.882378, -1.294832],
+   "miles": 25
+  },
+  {
+   "ident": "SBL",
+   "name": "SHERBURN-IN-ELMET",
+   "kind": "NDB",
+   "frequency": 323.0,
+   "at": [53.789745, -1.2085],
+   "miles": 10
+  },
+  {
+   "ident": "SFD",
+   "name": "SEAFORD",
+   "kind": "VOR/DME",
+   "frequency": 117.0,
+   "channel": "117X",
+   "at": [50.760689, 0.121914],
+   "miles": 120
+  },
+  {
+   "ident": "SHM",
+   "name": "SHOREHAM",
+   "kind": "NDB",
+   "frequency": 332.0,
+   "at": [50.835511, -0.295386],
+   "miles": 10
+  },
+  {"ident": "SND", "name": "SOUTHEND", "kind": "NDB", "frequency": 362.5, "at": [51.576009, 0.700146], "miles": 30},
+  {"ident": "SOY", "name": "STORNOWAY", "kind": "DME", "channel": "46X", "at": [58.215157, -6.329103]},
+  {"ident": "SRH", "name": "SHOREHAM", "kind": "DME", "channel": "36Y", "at": [50.836106, -0.293483]},
+  {
+   "ident": "STM",
+   "name": "SCILLY ISLES/ST MARY'S",
+   "kind": "NDB",
+   "frequency": 321.0,
+   "at": [49.914094, -6.291107],
+   "miles": 15
+  },
+  {
+   "ident": "STN",
+   "name": "STORNOWAY",
+   "kind": "VOR/DME",
+   "frequency": 115.1,
+   "channel": "98X",
+   "at": [58.20695, -6.183047],
+   "miles": 200
+  },
+  {
+   "ident": "STU",
+   "name": "STRUMBLE",
+   "kind": "VOR/DME",
+   "frequency": 113.1,
+   "channel": "78X",
+   "at": [51.994686, -5.040194],
+   "miles": 200
+  },
+  {"ident": "STW", "name": "STORNOWAY", "kind": "DME", "channel": "46X", "at": [58.215157, -6.329103]},
+  {
+   "ident": "SUM",
+   "name": "SUMBURGH",
+   "kind": "VOR/DME",
+   "frequency": 117.35,
+   "channel": "120Y",
+   "at": [59.878729, -1.286531],
+   "miles": 200
+  },
+  {
+   "ident": "TD",
+   "name": "TEESSIDE INTERNATIONAL",
+   "kind": "NDB",
+   "frequency": 347.5,
+   "at": [54.560521, -1.33364],
+   "miles": 25
+  },
+  {
+   "ident": "TIR",
+   "name": "TIREE",
+   "kind": "VOR/DME",
+   "frequency": 117.7,
+   "channel": "124X",
+   "at": [56.493225, -6.875631],
+   "miles": 200
+  },
+  {
+   "ident": "TLA",
+   "name": "TALLA",
+   "kind": "VOR/DME",
+   "frequency": 113.8,
+   "channel": "85X",
+   "at": [55.499122, -3.352803],
+   "miles": 120
+  },
+  {
+   "ident": "TNT",
+   "name": "TRENT",
+   "kind": "VOR/DME",
+   "frequency": 115.7,
+   "channel": "104X",
+   "at": [53.053953, -1.669972],
+   "miles": 40
+  },
+  {
+   "ident": "TRN",
+   "name": "TURNBERRY",
+   "kind": "VOR/DME",
+   "frequency": 117.5,
+   "channel": "122X",
+   "at": [55.313411, -4.783864],
+   "miles": 45
+  },
+  {
+   "ident": "UW",
+   "name": "EDINBURGH",
+   "kind": "NDB",
+   "frequency": 368.0,
+   "at": [55.905154, -3.502513],
+   "miles": 25
+  },
+  {"ident": "VNR", "name": "VENTNOR", "kind": "DME", "channel": "19Y", "at": [50.603831, -1.197988]},
+  {
+   "ident": "WAL",
+   "name": "WALLASEY",
+   "kind": "VOR/DME",
+   "frequency": 114.1,
+   "channel": "88X",
+   "at": [53.391936, -3.134461],
+   "miles": 120
+  },
+  {"ident": "WCK", "name": "WICK", "kind": "NDB", "frequency": 344.0, "at": [58.446697, -3.063119], "miles": 30},
+  {
+   "ident": "WHI",
+   "name": "WHITEGATE",
+   "kind": "NDB",
+   "frequency": 368.5,
+   "at": [53.184869, -2.623072],
+   "miles": 25
+  },
+  {
+   "ident": "WIK",
+   "name": "WICK",
+   "kind": "VOR/DME",
+   "frequency": 113.6,
+   "channel": "83X",
+   "at": [58.458816, -3.100372],
+   "miles": 160
+  },
+  {"ident": "WIN", "name": "WINSTONE", "kind": "DME", "channel": "104Y", "at": [51.790639, -2.050214]},
+  {"ident": "WL", "name": "WALNEY", "kind": "NDB", "frequency": 385.0, "at": [54.127421, -3.264449], "miles": 25},
+  {"ident": "WOD", "name": "WOODLEY", "kind": "NDB", "frequency": 352.0, "at": [51.452783, -0.8788], "miles": 25},
+  {"ident": "WPL", "name": "WELSHPOOL", "kind": "DME", "channel": "106Y", "at": [52.629958, -3.153814]},
+  {
+   "ident": "WPL",
+   "name": "WELSHPOOL",
+   "kind": "NDB",
+   "frequency": 323.0,
+   "at": [52.629928, -3.153861],
+   "miles": 10
+  },
+  {"ident": "WTN", "name": "WARTON", "kind": "NDB", "frequency": 337.0, "at": [53.751648, -2.852322], "miles": 15},
+  {"ident": "YVL", "name": "YEOVIL/WESTLAND", "kind": "DME", "channel": "27Y", "at": [50.940729, -2.65402]},
+  {
+   "ident": "YVL",
+   "name": "YEOVIL/WESTLAND",
+   "kind": "NDB",
+   "frequency": 343.0,
+   "at": [50.941339, -2.664425],
+   "miles": 20
+  }
+ ]
+}

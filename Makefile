@@ -3,6 +3,7 @@
 #   make             build the Mac tools and both Amiga versions
 #                    (the Mac tools and "make test" also work on Linux)
 #   make world       the EGPK scenery pack, build/world/egpk.world, from the data in cache/
+#   make gazetteer   data/uk/gazetteer.json from the UK's AIP and its charts (COUNTRY=uk)
 #   make fetch       download that data (180 MB; only what is missing)
 #   make test        unit tests on the Mac (-j runs the parts of any test side by side)
 #   make test-amiga  render the test views on both Amiga versions in FS-UAE, and
@@ -61,7 +62,7 @@ AMI_CFLAGS   = -std=gnu99 -O2 -fbbb=abcfhilmnprsz0 -fomit-frame-pointer -m$(1) -
 HOST_CORE := $(CORE:src/%.c=build/host/%.o) build/host/sintab.o $(HOST_LOOPS)
 
 TESTS := maths matrix clip fill frames panel papi nav gps approach atc traffic world flight
-.PHONY: all world fetch test $(TESTS:%=test-%) test-amiga test-030 test-060 test-flights-030 test-flights-060 test-input bench shot shot-030 shot-060 run release test-icon clean
+.PHONY: all world fetch gazetteer test $(TESTS:%=test-%) test-amiga test-030 test-060 test-flights-030 test-flights-060 test-input bench shot shot-030 shot-060 run release test-icon clean
 all: build/amifs-host build/test_core build/amifs.030 build/amifs.060 world build/sendkeys
 
 $(SINTAB): tools/gen_sintab.py
@@ -136,6 +137,12 @@ WORLD := build/world/egpk.world
 world: $(WORLD)
 
 fetch: ; tools/fetch.sh
+
+# kept in git: only for a new edition of the country's AIP
+COUNTRY := uk
+gazetteer: .venv/ready
+	tools/fetch.sh
+	.venv/bin/python tools/gazetteer.py $(COUNTRY)
 
 .venv/ready: tools/requirements.txt
 	python3.11 -m venv .venv

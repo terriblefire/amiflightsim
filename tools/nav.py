@@ -57,14 +57,32 @@ def read_runways(aip):
     return out
 
 
-def _range(navaids, kind):
-    """The furthest it is promised to reach, in miles, out of the remarks."""
+def _range(navaids):
+    """The furthest it is promised to reach, in miles, out of the remarks; None if they do not say."""
     for n in navaids:
         text = json.dumps(n.get("annotation", ""))
         text = re.split(r"(?<!/)DME DOC", text)[0]
         if "DOC" in text and (miles := re.findall(r"(\d+) NM", text)):
             return max(map(int, miles))
-    return RANGE[kind]
+        if miles := re.findall(r"Range (\d+) NM", text):
+            return max(map(int, miles))
+    return None
+
+
+def equipment(aip, navaid):
+    """{kind: feature} of what a beacon or an ILS is made of."""
+    data, parts = read_features(aip), {}
+    for c in navaid.get("navaidEquipment", []):
+        part = first(c, "NavaidComponent", "theNavaidEquipment")
+        for k in ("VOR", "NDB", "DME", "Localizer", "Glidepath"):
+            if part in data[k]:
+                parts[k] = data[k][part]
+    return parts
+
+
+def reach_miles(navaid, parts):
+    """How far a VOR or NDB is good for, if that is known."""
+    return _range([navaid] + [parts[k] for k in ("VOR", "NDB") if k in parts])
 
 
 def read_stations(aip, project, ground, reach):
@@ -78,12 +96,7 @@ def read_stations(aip, project, ground, reach):
 
     found = []
     for i, n in data["Navaid"].items():
-        parts = {}
-        for c in n.get("navaidEquipment", []):
-            part = first(c, "NavaidComponent", "theNavaidEquipment")
-            for k in ("VOR", "NDB", "DME", "Localizer", "Glidepath"):
-                if part in data[k]:
-                    parts[k] = data[k][part]
+        parts = equipment(aip, n)
         main = next((parts[k] for k in ("Localizer", "VOR", "NDB") if k in parts), None)
         if not main:
             continue                    # a DME alone: there is no radio for it
@@ -109,8 +122,7 @@ def read_stations(aip, project, ground, reach):
             s["glide"] = s["at"]
         dme = parts.get("DME")
         s["dme"] = (*place(dme)[2], float(first(dme, "location", "ElevatedPoint", "elevation", default=0)) * FOOT) if dme else None
-        s["miles"] = RANGE[ILS] if kind == ILS else _range(
-            [n] + [v for v in (parts.get("VOR"), parts.get("NDB")) if v], kind)
+        s["miles"] = kind != ILS and reach_miles(n, parts) or RANGE[kind]
         found.append(s)
     out = []
     for s in sorted(found, key=lambda s: (-s["kind"], math.hypot(*s["at"][:2]))):
