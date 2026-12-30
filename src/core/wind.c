@@ -2,7 +2,7 @@
 
 #include "core/wind.h"
 
-#define KNOT 33715                      /* 16.16 m/s */
+#define KNOT WIND_KNOT
 #define METRES(feet) ((feet) * 39 / 128)
 
 const int16_t wind_feet[WIND_LAYERS] = { 0, 1000, 2000, 5000, 10000 };
@@ -118,6 +118,11 @@ static void profile(const wind_t *w, int32_t metres, int32_t height, int32_t v[2
 		blend(v, up, height - METRES((int32_t)w->shear) + 15, 30);
 	else
 		blend(v, up, height, METRES((int32_t)wind_feet[1]));
+}
+
+void wind_aloft(const wind_t *w, int32_t feet, int32_t v[2])
+{
+	profile(w, METRES(feet), METRES(feet), v);
 }
 
 static void microburst(const wind_t *w, const vec3 *pos, int32_t height, int32_t air[3])

@@ -2,7 +2,7 @@
 #ifndef CORE_ATC_H
 #define CORE_ATC_H
 
-#include "core/gps.h"
+#include "core/plan.h"
 #include "core/traffic.h"
 
 enum { ATC_NOBODY, ATC_ATIS, ATC_TOWER, ATC_APPROACH, ATC_GROUND, ATC_RADIO };
@@ -50,9 +50,19 @@ typedef struct {
 	int who;
 	uint32_t until;
 	int atis;                       /* part of its message to come */
+
+	struct {                        /* the IFR flight plan that they have */
+		int filed;              /* there is one, */
+		int given, cleared;     /* and its clearance has been given; and read back */
+		char to[8], name[24], first[40];        /* first: the point to fly to, "" = straight there */
+		char departure[8];      /* the point it ends at, "" = none */
+		int32_t feet;           /* as filed, or what the route allows */
+		int squawk;             /* as it is written: octal */
+	} ifr;
 } atc_t;
 
 void atc_open(atc_t *a, const flight_t *f);             /* also when a flight starts again */
+void atc_file(atc_t *a, const plan_t *plan);            /* and then this, if there is a plan. VFR ones they do not have */
 /* t: the other aircraft, or NULL */
 void atc_update(atc_t *a, traffic_t *t, const gps_t *g, const scene_t *s, const flight_t *f, uint32_t ms);
 /* What can be said now, up to ATC_ITEMS; and to say one of them. */

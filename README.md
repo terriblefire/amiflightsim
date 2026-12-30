@@ -23,8 +23,8 @@ instruments. The airport has its buildings, runway markings and lights, and work
     make run CPU=68030   fly it in FS-UAE
     make release         build/release/amifs.lha, the drawer for an Amiga
 
-On the Amiga, `egpk.world` and `egpk.nav` go in the same drawer as the program; without them there is
-only a small made-up test scene.
+On the Amiga, `egpk.world`, `egpk.nav` and `egpk.plans` go in the same drawer as the program; without the first
+two there is only a small made-up test scene, and without the last no planning of flights.
 
 It needs `m68k-amigaos-gcc`, `vasmm68k_mot`, Python 3.11, and `~/git/aimatic` for the emulator.
 
@@ -40,6 +40,7 @@ It needs `m68k-amigaos-gcc`, `vasmm68k_mot`, Python 3.11, and `~/git/aimatic` fo
 | B | brakes |
 | M | the GPS and radios, on and off |
 | P | the GPS with its approaches |
+| L | the GPS with the flight plan |
 | N | the GPS with the airspace near and ahead, when it says MSG |
 | O | on an approach: go round |
 | Space | what to say on the talking radio; then the number of it |
@@ -49,7 +50,27 @@ It needs `m68k-amigaos-gcc`, `vasmm68k_mot`, Python 3.11, and `~/git/aimatic` fo
 | I | needles show the GPS or the navigation radio |
 | F6 | swap the standby frequency into use |
 | Return | back to the holding point |
-| Esc | quit |
+| Esc | the main menu, while the flight waits; it closes the GPS or the radio first |
+
+The menu has new flights, saving and loading them, and quitting; Esc again goes on with the flight. Saved flights are
+files in the drawer `flights` beside the program. They have all of it: where you are, the weather, the radios, the
+clearance, the others and the plan. They fit only the version and the scenery that saved them.
+
+For a new flight choose where from and where to, by typing a part of the name or the code. All of the UK can be
+planned, but only flown from where there is scenery. Then the rules, the height and the route, with left and right.
+IFR routes are those NATS publishes between the two airports, for the level that you will fly; where there are none
+it says so, and goes straight. Some need RNAV1, which this aircraft does not have, and it says that too. VFR goes out and in
+by the lanes of the airports, or by reference points if they have no lanes, the shortest first, and the last one is
+straight there. In yellow is the airspace on the way that needs a clearance.
+
+The planned way is in the GPS when you begin, and it leads from point to point. L shows it: Return flies along the leg to
+the chosen point, D straight there.
+
+An IFR flight needs its clearance before it takes off. Press Space and choose OPEN IFR FLIGHT PLAN, with the ground
+controller or the tower. They clear you to the destination, with the way out, the level and a code for the
+transponder. READ BACK, and then you may ask for departure. If the route begins with a published departure that this
+aircraft can fly, the GPS has it from then on. CANCEL IFR makes it a VFR flight. Nobody checks yet that you keep to
+the route and the level.
 
 You start at the holding point of the runway in use, behind its yellow lines and flashing lights,
 without a clearance: ask the tower for one before you cross them.
@@ -86,11 +107,17 @@ view while it is up, and the aircraft keeps flying. Its other keys are written b
 | Return | the line's frequency to standby |
 | Return, on the map | a pointer: see below |
 | DEL or Backspace | back; on the map, less of it |
-| D | choose a place, and again to go straight there; on a loaded approach, straight to its point |
+| D | choose a place, and again to go straight there; with the map's pointer on a reference point, straight to that; on a loaded approach, straight to its point |
 
 The map has airspace in green, traffic zones dotted, and airways in grey. DEL takes things off it in three
-steps, shown after the range: first airways and the zones for transponders and radios, then controlled
-airspace, then all but the land and you. Nothing that only starts at FL195 or above is shown.
+steps, shown after the range: first airways, lanes and the zones for transponders and radios, then controlled
+airspace and reference points, then all but the land and you. Nothing that only starts at FL195 or above is shown.
+
+Yellow diamonds are visual reference points: places to find by eye, where the tower sends light aircraft
+on their way in and out. They are on the map up to 10 miles. A dashed yellow line, up to 5 miles, is the middle of
+an entry and exit lane; you fly with it on your left. Put the pointer on a diamond for its name, bearing and
+distance, and press D to go straight there. The lanes are not a clearance, and air traffic control does not know of
+either yet.
 
 To see what an airspace is, press Return for a pointer, move it with F7 F8 and - =, and press Return again:
 its page has its class, limits, and who controls it. There - = goes through those that lie over one another,
@@ -134,7 +161,7 @@ To take off: hold A for full power, pull gently at 55 knots, and climb at about 
 `amifs BENCH` shows the test views five times and writes the timings to `amifs.log`.
 
 The scenery is made by `tools/make_world.py` from Copernicus elevation, ESA WorldCover land cover,
-NATS's UK beacons, frequencies, waypoints and procedures, FlightGear's airport layouts, and
+NATS's UK beacons, frequencies, waypoints, visual reference points and procedures, FlightGear's airport layouts, and
 OpenStreetMap's buildings (few have a height there, so most heights are guesses). NATS does not allow its
 data sets to be passed on as they are, so `tools/fetch.sh` downloads them. What is made from them is only in
 `egpk.nav`, and [its terms](https://nats-uk.ead-it.com/cms-nats/opencms/en/agb/) allow that, at your own
@@ -158,6 +185,19 @@ The same command makes `data/<country>/airspace.json`: control zones and areas, 
 prohibited and restricted areas, and the airways with their points. `make_world.py` puts what is within 60
 miles of the airport into the scenery for the GPS's map, unless it only starts at FL195 or above. Areas for
 drones, gas, kites and gliders, and those used only to plan flights, are not in the file.
+
+It also makes `data/<country>/routes.json`, from NATS's Standard Route Document: the routes between two airports of the
+country that it publishes, with their levels. `tools/make_plans.py` packs those of all countries for the planning,
+with all their airports, into `egpk.plans`.
+
+It also makes `data/<country>/visual.json`, the visual reference points of the whole country (the UK has 404),
+from a list that NATS brings out when something in it changes; its date is in `tools/fetch.sh` too.
+`data/<country>/lanes.json` has the entry and exit lanes and is kept by hand, so far for Prestwick and Glasgow. To add an
+aerodrome, read paragraph 7 or so of AD 2.22 in its part of the AIP, trace the lines from OpenStreetMap, and run
+`.venv/bin/python tools/visual.py`: it checks that each begins at the zone's edge and at its reference point, and ends at
+the traffic zone or another lane. A lane has two heights. The AIP's ceiling is a limit for poor visibility, not what
+is cleared; `cleared` is, with who says so, and is null where nobody has. `make_world.py` packs both files like the airspace.
+The lines are from OpenStreetMap, (c) its contributors, under the ODbL.
 
 ## Flying it from a script
 

@@ -51,7 +51,7 @@ def start(args):
     at = args[args.index("--at") + 1].replace(",", " ") if "--at" in args else ""
     shutil.copy(ROOT / f"build/amifs.{cpu[2:]}", HD / "amifs")
     shutil.copy(ROOT / "build/sendkeys", HD)
-    for kind in ("world", "nav"):
+    for kind in ("world", "nav", "plans"):
         shutil.copy(ROOT / f"build/world/egpk.{kind}", HD)
     (HD / "s/startup-sequence").write_text(f"run >NIL: sendkeys FOLLOW\namifs >out.txt REPORT {at}\n")
     aimatic = Path(os.environ.get("AIMATIC", Path.home() / "git/aimatic"))

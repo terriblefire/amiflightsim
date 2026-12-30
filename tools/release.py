@@ -23,8 +23,8 @@ GUIDE = """\
 AmiFS, a flight simulator for accelerated Amigas
 ================================================
 {version}
-This is a TEST RELEASE. So far it has only been run in an emulator, never on
-a real Amiga, so please say how it goes:
+This is a TEST RELEASE. It has been run on a real Amiga with a 68060, but never
+on a real 68030, so please say how it goes:
 https://github.com/terriblefire/amiflightsim/issues
 
 You need a 68030 at 50 MHz or better, the AGA chips, a PAL screen, Kickstart
@@ -36,8 +36,9 @@ double-click
     AmiFS-030   on a 68030 or 68040
     AmiFS-060   on a 68060, with its 68060.library in place as usual
 
-Esc ends it. It writes nothing to your disk. To get rid of it, delete the
-drawer.
+Esc brings up the menu, and QUIT there ends it. It writes nothing to your disk
+but the flights you save, in the drawer "flights" beside it. To get rid of it,
+delete the drawer.
 
 There is no sound yet. The scenery is 104 km square round Glasgow Prestwick,
 from real data that is simplified and goes out of date. NEVER USE IT FOR REAL
@@ -81,7 +82,7 @@ def main():
     (drawer / "ReadMe.txt").write_text(guide, encoding="latin-1")
     (drawer / "ReadMe.txt.info").write_bytes(icon(PROJECT, leaf(), 215, 22, 8192, "SYS:Utilities/MultiView"))
     shutil.copyfile(ROOT / "COPYING", drawer / "COPYING")
-    for kind in ("world", "nav"):
+    for kind in ("world", "nav", "plans"):
         shutil.copyfile(BUILD / f"world/egpk.{kind}", drawer / f"egpk.{kind}")
     credits = (BUILD / "world/egpk.credits.txt").read_text()
     (drawer / "Credits.txt").write_text(credits, encoding="latin-1")

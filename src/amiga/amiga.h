@@ -6,7 +6,7 @@
 #include <intuition/intuition.h>
 
 #include "core/flight.h"
-#include "core/gps.h"
+#include "core/menu.h"
 
 /* video_aga.c: shows chunky frames of SCREEN_W by SCREEN_H. The open returns NULL or what went wrong. */
 const char *video_open(void);
@@ -24,9 +24,17 @@ void input_poll(void);                          /* read the window's messages */
 #define KEY_1      0x01
 #define KEY_M      0x37                 /* the GPS on the screen, and off */
 int input_knob(knob *k);                        /* the GPS's next one turned; 0 = no more */
+int input_key(void);                            /* the next one typed, as the menu has it; 0 = no more */
+void input_forget(void);                        /* what was pressed so far */
 int input_course(void);                         /* turning the course knob: -1, 0, 1 */
 int input_pressed(int rawkey);                  /* since last asked */
 void input_controls(controls_t *c);
+
+/* files.c */
+#define FILES_PATH 48
+int files_list(char (**names)[MENU_NAME + 1]);  /* the saved flights, by name; how many. *names is its own, or NULL */
+const char *files_path(const char *name, char path[FILES_PATH]);
+void files_make_drawer(void);
 
 /* timer.c */
 int timer_open(void);

@@ -1,5 +1,6 @@
 /* Keyboard from the window's messages, digital joystick from the hardware. */
 #include <stddef.h>
+#include <string.h>
 
 #include <devices/inputevent.h>
 #include <hardware/cia.h>
@@ -37,11 +38,12 @@ void input_poll(void)
 	while ((msg = (struct IntuiMessage *)GetMsg(video_window->UserPort))) {
 		if (msg->Class == IDCMP_RAWKEY) {
 			int key = msg->Code & 127, down = !(msg->Code & IECODE_UP_PREFIX);
+			const int once = held[key] && (key == KEY_RETURN || key == KEY_ESC);
 
 			if (down && !held[key])         /* not a repeat */
 				pressed[key] = 1;
 			held[key] = (UBYTE)down;
-			if (down) {
+			if (down && !once) {    /* what Return and Esc do in the menu must not go on after it */
 				typed[typed_in++ % sizeof typed] = (UBYTE)key;
 				if (typed_in - typed_out > sizeof typed)
 					typed_out++;    /* full: forget the oldest */
@@ -67,6 +69,7 @@ int input_knob(knob *k)
 		{ 0x0b, KNOB_LESS }, { 0x0c, KNOB_MORE }, { KEY_RETURN, KNOB_ENTER }, { 0x22, KNOB_DIRECT },
 		{ 0x17, KNOB_SOURCE }, { 0x33, KNOB_COURSE }, { 0x19, KNOB_PROC }, { 0x18, KNOB_OBS },
 		{ 0x11, KNOB_WIND }, { 0x41, KNOB_CLEAR }, { 0x46, KNOB_CLEAR }, { 0x36, KNOB_MESSAGE },
+		{ 0x28, KNOB_PLAN },
 	};
 	size_t i;
 
@@ -80,6 +83,46 @@ int input_knob(knob *k)
 			}
 	}
 	return 0;
+}
+
+int input_key(void)
+{
+	/* from raw key 0, by the letters on British and American ones */
+	static const char keys[] = " 1234567890-=   QWERTYUIOP[]    ASDFGHJKL        ZXCVBNM,./     ";
+	int key;
+
+	while (typed_out != typed_in) {
+		key = typed[typed_out++ % sizeof typed];
+		if (key > 0 && key < 0x40 && keys[key] != ' ')
+			return keys[key];
+		switch (key) {
+		case KEY_SPACE:
+			return ' ';
+		case 0x41:
+		case 0x46:
+			return MENU_RUBOUT;
+		case 0x43:
+		case KEY_RETURN:
+			return MENU_RETURN;
+		case KEY_ESC:
+			return MENU_ESC;
+		case KEY_UP:
+			return MENU_UP;
+		case KEY_DOWN:
+			return MENU_DOWN;
+		case KEY_RIGHT:
+			return MENU_RIGHT;
+		case KEY_LEFT:
+			return MENU_LEFT;
+		}
+	}
+	return 0;
+}
+
+void input_forget(void)
+{
+	memset(pressed, 0, sizeof pressed);
+	typed_out = typed_in;
 }
 
 int input_course(void)

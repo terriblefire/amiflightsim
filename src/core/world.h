@@ -4,7 +4,7 @@
 
 #include "core/scene.h"
 
-#define WORLD_VIEWS 38
+#define WORLD_VIEWS 41
 
 /* Load a pack, NAME.world, and the NAME.nav beside it. NULL = failed, and *error says why ("" = there is no such file); if it
  * worked, *error is NULL. */

@@ -2,8 +2,8 @@
 #
 #   make             build the Mac tools and both Amiga versions
 #                    (the Mac tools and "make test" also work on Linux)
-#   make world       the EGPK scenery pack, build/world/egpk.world, from the data in cache/
-#   make gazetteer   data/uk/gazetteer.json and airspace.json from the UK's AIP and its charts (COUNTRY=uk)
+#   make world       the EGPK scenery pack, build/world/egpk.world, and the routes, egpk.plans, from the data in cache/
+#   make gazetteer   data/uk/gazetteer.json, airspace.json, routes.json and visual.json from the UK's AIP and its charts (COUNTRY=uk)
 #   make fetch       download that data (180 MB; only what is missing)
 #   make test        unit tests on the Mac (-j runs the parts of any test side by side)
 #   make test-amiga  render the test views on both Amiga versions in FS-UAE, and
@@ -63,7 +63,7 @@ AMI_LDFLAGS  = -m$(1) -msoft-float -noixemul -Wl,-u,___stkinit
 
 HOST_CORE := $(CORE:src/%.c=build/host/%.o) build/host/sintab.o $(HOST_LOOPS)
 
-TESTS := maths matrix clip fill frames panel papi nav gps airspace approach atc traffic world flight
+TESTS := maths matrix clip fill frames panel papi nav gps airspace visual approach atc traffic world plan ifr flight
 .PHONY: all world fetch gazetteer test $(TESTS:%=test-%) test-amiga test-030 test-060 test-flights-030 test-flights-060 test-input bench shot shot-030 shot-060 run release test-icon clean
 all: build/amifs-host build/test_core build/amifs.030 build/amifs.060 world build/sendkeys
 
@@ -136,7 +136,9 @@ $(eval $(call AMIGA_VERSION,68060,060))
 
 # ---- scenery ------------------------------------------------------------------
 WORLD := build/world/egpk.world
-world: $(WORLD)
+PLANS := build/world/egpk.plans
+PACK  := $(WORLD) $(PLANS)
+world: $(PACK)
 
 fetch: ; tools/fetch.sh
 
@@ -151,14 +153,18 @@ gazetteer: .venv/ready
 	.venv/bin/pip install -q -r $<
 	touch $@
 
-$(WORLD): tools/make_world.py tools/mesh.py tools/airfield.py tools/apt.py tools/nav.py tools/approach.py tools/aixm.py tools/procedures.py tools/routes.py data/EGPK-routes.json tools/airspace.py $(wildcard data/*/airspace.json) tools/fetch.sh src/core/palette.h src/core/palette.c .venv/ready
+$(WORLD): tools/make_world.py tools/mesh.py tools/airfield.py tools/apt.py tools/nav.py tools/approach.py tools/aixm.py tools/procedures.py tools/routes.py data/EGPK-routes.json tools/airspace.py tools/visual.py $(wildcard data/*/airspace.json data/*/visual.json data/*/lanes.json) tools/fetch.sh src/core/palette.h src/core/palette.c .venv/ready
 	tools/fetch.sh
 	.venv/bin/python -W ignore tools/make_world.py EGPK --also EGPF --out $@
+
+$(PLANS): tools/make_plans.py tools/apt.py $(wildcard data/*/routes.json data/*/airspace.json data/*/gazetteer.json) tools/fetch.sh .venv/ready
+	tools/fetch.sh
+	.venv/bin/python tools/make_plans.py EGPK --out $@
 
 # ---- tests --------------------------------------------------------------------
 # each part fails if it has not finished in 60 seconds
 test: $(TESTS:%=test-%)
-$(TESTS:%=test-%): test-%: build/test_core $(WORLD)
+$(TESTS:%=test-%): test-%: build/test_core $(PACK)
 	$(GUARD) build/test_core $* 2>&1 | grep -v GuardMalloc; exit $${PIPESTATUS[0]}
 
 build/frames.host: build/amifs-host
@@ -178,10 +184,10 @@ build/sendkeys build/icons: build/%: tests/%.c
 	@mkdir -p $(dir $@)
 	$(CC68) $(call AMI_CFLAGS,68030) -o $@ $<
 
-test-input: build/amifs.030 build/sendkeys $(WORLD)
+test-input: build/amifs.030 build/sendkeys $(PACK)
 	tests/run_input.sh
 
-release: build/amifs.030 build/amifs.060 $(WORLD)
+release: build/amifs.030 build/amifs.060 $(PACK)
 	python3.11 tools/release.py $(VERSION)
 
 test-icon: release build/sendkeys build/icons
@@ -194,10 +200,10 @@ shot: shot-030 shot-060
 shot-030 shot-060: shot-%: build/amifs.%
 	tests/run_amiga.sh 68$* build/amifs.$* shot
 
-run: build/amifs.030 build/amifs.060 $(WORLD)
+run: build/amifs.030 build/amifs.060 $(PACK)
 	rm -rf build/hd && mkdir -p build/hd/s
 	cp build/amifs.$(CPU:68%=%) build/hd/amifs
-	cp $(WORLD) $(WORLD:.world=.nav) build/hd/
+	cp $(PACK) $(WORLD:.world=.nav) build/hd/
 	printf 'amifs\n' > build/hd/s/startup-sequence
 	AMIFS_CPU=$(CPU) AMIFS_PLAY=1 AIMATIC_FSUAE=$(CURDIR)/tests/fsuae.sh $(AIMATIC)/kit/run.sh a1200 build/hd
 

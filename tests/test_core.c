@@ -5,6 +5,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "core/menu.h"
 #include "core/flight.h"
 #include "core/palette.h"
 #include "core/testframes.h"
@@ -598,6 +599,159 @@ static void test_airspace(void)
 	}
 	test_alerts(s);
 	world_close();
+}
+
+static int find_visual(const scene_t *s, const char *name)
+{
+	uint32_t i;
+
+	for (i = 0; i < s->visuals; i++)
+		if (!strcmp(s->visual[i].name, name))
+			return (int)i;
+	CHECK(0, "there is no %s", name);
+	return 0;
+}
+
+/* A .nav with one of the numbers of a lane, or how many there are, spoilt. */
+static void damage_lanes(int32_t points, int32_t lanes, int32_t corners)
+{
+	/* bytes from the counts, and the lowest byte of what to put there */
+	const struct { long at; int32_t value; } harm[] = {
+		{ 0, -1 }, { 4, 0x7fffff }, { 8, 1 },
+		{ 12 + points * 60 + 16, 0 },           /* width */
+		{ 12 + points * 60 + 24, 30000 },       /* cleared above the ceiling */
+		{ 12 + points * 60 + 28, 2 },           /* which side */
+		{ 12 + points * 60 + 32, -1 }, { 12 + points * 60 + 32, 0x7fffffff }, { 12 + points * 60 + 36, 1 },
+	};
+	const char *error;
+	long size, wsize, at;
+	char *nav = read_all("build/world/egpk.nav", &size), *world = read_all("build/world/egpk.world", &wsize);
+	size_t i;
+
+	if (nav && world) {
+		write_all("build/world/lanes.world", world, wsize);
+		at = size - (12 + points * 60 + lanes * 40 + corners * 8);
+		for (i = 0; i < sizeof harm / sizeof *harm; i++) {
+			char *p = nav + at + harm[i].at, kept[4];
+			int k;
+
+			memcpy(kept, p, 4);
+			for (k = 0; k < 4; k++)
+				p[k] = (char)((uint32_t)harm[i].value >> (24 - k * 8));
+			write_all("build/world/lanes.nav", nav, size);
+			memcpy(p, kept, 4);
+			CHECK(!world_open("build/world/lanes.world", &error), "damage %d to the lanes was accepted", (int)i);
+			world_close();
+		}
+		remove("build/world/lanes.world");
+		remove("build/world/lanes.nav");
+	}
+	free(nav);
+	free(world);
+}
+
+/* Reference points and lanes: where they are by the AIP, about the middle of runway 12/30 at Prestwick. */
+static void test_visual(void)
+{
+	static const struct { const char *name; int east, north; } want[] = {
+		{ "IRVINE HARBOUR", -6553, 11298 }, { "DOONFOOT (MILLENNIUM BRIDGE)", -3558, -7694 },
+		{ "HEADS OF AYR", -7497, -8524 }, { "ERSKINE BRIDGE", 8243, 45753 },
+	};
+	static const struct { const char *airport; int points, lanes, cleared, east, north; } fields[] = {
+		{ "EGPK", 11, 2, 2000, 0, 0 }, { "EGPF", 13, 3, 0, 10062, 40350 },
+	};
+	const char *error;
+	const scene_t *s = world_open("build/world/egpk.world", &error);
+	vec3 pos = { 0, 0, FIX8(300) };
+	nav_reading r;
+	place_t p;
+	gps_t g;
+	uint32_t i;
+	size_t k;
+	int n;
+
+	CHECK(s, "no scenery");
+	if (!s)
+		return;
+	for (k = 0; k < sizeof want / sizeof *want; k++) {
+		const visual_t *v = &s->visual[find_visual(s, want[k].name)];
+
+		CHECK(labs(v->at.x - FIX8(want[k].east)) < FIX8(20) && labs(v->at.y - FIX8(want[k].north)) < FIX8(20), "%s is at %d, %d", v->name,
+		      v->at.x >> 8, v->at.y >> 8);
+	}
+	for (k = 0; k < sizeof fields / sizeof *fields; k++) {
+		int points = 0, lanes = 0;
+
+		for (i = 0; i < s->visuals; i++)
+			for (n = 0; n < 3; n++)
+				points += !strncmp(s->visual[i].airport[n], fields[k].airport, 4);
+		CHECK(points == fields[k].points, "%s has %d reference points", fields[k].airport, points);
+		for (i = 0; i < s->lanes; i++) {
+			const lane_t *l = &s->lane[i];
+			const vec2 *end = &l->at[l->corners - 1];
+
+			if (strncmp(l->airport, fields[k].airport, 4))
+				continue;
+			lanes++;
+			CHECK(l->width == 3 * 1852 && l->ceiling == 3000 && l->cleared == fields[k].cleared && l->left, "%s: %d m, %d and %d ft", l->name,
+			      l->width, l->ceiling, l->cleared);
+			if (strcmp(l->name, "BRANCH"))  /* that one ends at another lane */
+				CHECK(fabs(hypot(end->x / 256.0 - fields[k].east, end->y / 256.0 - fields[k].north) - 2.5 * 1852) < 100,
+				      "%s ends at %d, %d", l->name, end->x >> 8, end->y >> 8);
+		}
+		CHECK(lanes == fields[k].lanes, "%s has %d lanes", fields[k].airport, lanes);
+	}
+
+	/* on the map: the points up to 10 miles, the lanes to 5, and DEL takes first the lanes away */
+	gps_open(&g, s, &pos);
+	CHECK(gps_visuals_drawn(&g) && gps_lanes_drawn(&g), "not on the map at 5 miles");
+	turn(&g, KNOB_CLEAR, 1, s, &pos);
+	CHECK(gps_visuals_drawn(&g) && !gps_lanes_drawn(&g), "after CLR");
+	turn(&g, KNOB_CLEAR, 1, s, &pos);
+	CHECK(!gps_visuals_drawn(&g) && !gps_lanes_drawn(&g), "after CLR twice");
+	turn(&g, KNOB_CLEAR, 2, s, &pos);
+	turn(&g, KNOB_MORE, 1, s, &pos);
+	CHECK(gps_visuals_drawn(&g) && !gps_lanes_drawn(&g), "at 10 miles");
+	turn(&g, KNOB_MORE, 1, s, &pos);
+	CHECK(!gps_visuals_drawn(&g), "at 20 miles");
+
+	/* every one can be pointed at: from 4 miles south of it, looking north, at 10 miles */
+	turn(&g, KNOB_LESS, 1, s, &pos);
+	turn(&g, KNOB_ENTER, 1, s, &pos);
+	turn(&g, KNOB_MORE, 6, s, &pos);        /* 10 of 24 parts ahead */
+	for (i = 0; i < s->visuals; i++) {
+		pos.x = s->visual[i].at.x + FIX8(rnd(-380, 380));
+		pos.y = s->visual[i].at.y - FIX8(7717) + FIX8(rnd(-380, 380));
+		n = gps_pointed_visual(&g, s, &pos);
+		CHECK(n >= 0 && hypot(s->visual[n].at.x - s->visual[i].at.x, s->visual[n].at.y - s->visual[i].at.y) < FIX8(1100), "%s: pointing at %d",
+		      s->visual[i].name, n);
+	}
+	/* and D flies there */
+	i = (uint32_t)find_visual(s, "IRVINE HARBOUR");
+	pos.x = s->visual[i].at.x;
+	pos.y = s->visual[i].at.y - FIX8(7717);
+	turn(&g, KNOB_DIRECT, 1, s, &pos);
+	gps_read(&r, &g, s, &pos, 0);
+	CHECK(g.page == GPS_NAV && !g.pointing && g.use_gps && gps_goal(&g, s, &p) && p.kind == GPS_VISUAL && !strcmp(p.ident, "IRVINE HARBOUR"),
+	      "D goes to page %d", g.page);
+	CHECK(r.kind == NAV_GPS && !strcmp(r.name, "IRVINE ") && abs(r.miles10 - 42) <= 1 && labs((int16_t)r.course) < 100 && !r.needle,
+	      "to %s, %d tenths, course %d", r.name, (int)r.miles10, r.course);
+	/* with nothing under the pointer it asks, as ever; and the list of the nearest is without them */
+	pos.y = FIX8(-50000);
+	pos.x = FIX8(-50000);
+	g.page = GPS_MAP;
+	turn(&g, KNOB_ENTER, 1, s, &pos);
+	CHECK(gps_pointed_visual(&g, s, &pos) < 0, "pointing at one in the sea");
+	turn(&g, KNOB_DIRECT, 1, s, &pos);
+	CHECK(g.page == GPS_NEAREST && !g.pointing, "D goes to page %d, not to the list", g.page);
+	for (n = 0; gps_nearest(s, &pos, n) >= 0; n++)
+		CHECK(gps_nearest(s, &pos, n) < gps_places(s), "%d is in the list of the nearest", n);
+	{
+		const int32_t points = (int32_t)s->visuals, lanes = (int32_t)s->lanes, corners = (int32_t)s->lane_corners;
+
+		world_close();
+		damage_lanes(points, lanes, corners);
+	}
 }
 
 static int find_station(const scene_t *s, const char *name)
@@ -1937,6 +2091,337 @@ static void test_traffic(void)
 	world_close();
 }
 
+/* ---- planning, the menu and saved flights */
+
+static void keys(menu_t *m, const char *typed)
+{
+	for (; *typed; typed++)
+		CHECK(menu_key(m, *typed) == MENU_STAY, "the menu wants something at %s", typed);
+}
+
+static void test_plan(void)
+{
+	static const char file[] = "build/test.flight";
+	static flying_t y, z;
+	static menu_t m;
+	const char *error;
+	const scene_t *s = world_open("build/world/egpk.world", &error);
+	const plans_t *p = plans_open("build/world/egpk.plans", &error);
+	const camera_t start = { { 0, 0, 0 }, 0, 0, 0 };
+	char runway[4], (*saved)[MENU_NAME + 1];
+	leg_t all;
+	int16_t *found;
+	int32_t i;
+	int n, k, pairs = 0;
+	FILE *f;
+
+	CHECK(p != NULL, "no routes: %s", error);
+	if (!s || !p)
+		return;
+	flying_begin(&y, s, &start);
+
+	/* airports by code and by name */
+	found = malloc((size_t)p->fields * sizeof *found);
+	n = plan_find(p, "EGPK", &p->field[0].pos, found);
+	CHECK(n == 1 && !strcmp(p->field[found[0]].ident, "EGPK"), "EGPK: %d found", n);
+	n = plan_find(p, "PRESTWICK", &p->field[0].pos, found);
+	CHECK(n == 1 && !strcmp(p->field[found[0]].ident, "EGPK"), "Prestwick: %d found", n);
+	n = plan_find(p, "", &p->field[plan_field(p, "EGPK")].pos, found);
+	CHECK(n == p->fields && !strcmp(p->field[found[0]].ident, "EGPK"), "%d of %ld airports", n, (long)p->fields);
+	n = plan_find(p, "EGP", &p->field[plan_field(p, "EGPK")].pos, found);
+	for (k = 1; k < n; k++)
+		CHECK(strncmp(p->field[found[k]].ident, "EGP", 3) || !strncmp(p->field[found[k - 1]].ident, "EGP", 3), "codes do not come first");
+	free(found);
+
+	/* the published way to Glasgow */
+	memset(&m, 0, sizeof m);
+	strcpy(m.plan.from, "EGPK");
+	strcpy(m.plan.to, "EGPF");
+	m.plan.ifr = 1;
+	plan_suggest(&m.plan, p, s, "30");
+	CHECK(m.plan.routes == 1 && m.plan.points == 4 && !strcmp(m.plan.point[1].name, "TRN") && !strcmp(m.plan.point[2].name, "ROBBO"),
+	      "%d routes, of %d points", m.plan.routes, m.plan.points);
+	CHECK(m.plan.feet >= 1000 && m.plan.feet <= 8500, "at %ld feet", (long)m.plan.feet);
+	plan_total(&all, &m.plan, &y.f.weather);
+	CHECK(all.seconds > 0 && labs(all.metres * 36 / all.seconds * 100 - PLAN_KNOTS * 1852) < 4000, "calm: %ld m in %ld s", (long)all.metres,
+	      (long)all.seconds);
+	/* none back, and never one that is made up */
+	strcpy(m.plan.from, "EGPF");
+	strcpy(m.plan.to, "EGPK");
+	plan_suggest(&m.plan, p, s, "");
+	CHECK(m.plan.routes == 0 && m.plan.route == -1 && m.plan.points == 2, "a route from Glasgow: %d", m.plan.routes);
+
+	/* by eye: out by a lane of Prestwick and in by one of Glasgow, the shortest first, not above what is cleared */
+	strcpy(m.plan.from, "EGPK");
+	strcpy(m.plan.to, "EGPF");
+	m.plan.ifr = 0;
+	plan_suggest(&m.plan, p, s, "");
+	CHECK(m.plan.routes == 2 * 3 + 1 && m.plan.feet == 2000 && m.plan.high == 2000, "%d ways by eye, at %ld ft", m.plan.routes, (long)m.plan.feet);
+	{
+		int32_t last = 0;
+		const int routes = m.plan.routes;
+
+		for (k = 0; k < routes; k++) {
+			plan_choose(&m.plan, p, s, "", k);
+			plan_total(&all, &m.plan, &y.f.weather);
+			CHECK(m.plan.routes == routes && m.plan.route == k && (k == routes - 1 ? m.plan.points == 2 : m.plan.points > 10 && all.metres >= last),
+			      "way %d: %d points, %ld m after %ld", k, m.plan.points, (long)all.metres, (long)last);
+			last = all.metres;
+			/* no corner is far from the one before, but for between the two zones */
+			for (n = 1, i = 0; n < m.plan.points; n++) {
+				leg_t leg;
+
+				plan_leg(&leg, &m.plan, n - 1, &y.f.weather);
+				i += leg.metres > 8000;
+			}
+			CHECK(i == 1, "way %d has %ld long legs", k, (long)i);
+			if (k < routes - 1)
+				printf("plan: by eye %d: %ld m, %s%s ... %s\n", k + 1, (long)all.metres, m.plan.point[2].way, m.plan.point[1].name, m.plan.point[m.plan.points - 2].way);
+		}
+	}
+	/* there are reference points but no lanes at Edinburgh */
+	strcpy(m.plan.to, "EGPH");
+	plan_suggest(&m.plan, p, s, "");
+	CHECK(m.plan.routes > 3 && m.plan.point[m.plan.points - 2].name[0] && !m.plan.point[m.plan.points - 2].way[0], "no point on the way to Edinburgh");
+	m.plan.ifr = 1;
+
+	/* every pair that has routes: each can be chosen, and its height is one that it allows */
+	for (i = 0; i < p->links; i++) {
+		const link_t *l = &p->link[i];
+
+		if ((i && l->from == l[-1].from && l->to == l[-1].to) || l->from == l->to)
+			continue;
+		strcpy(m.plan.from, p->field[l->from].ident);
+		strcpy(m.plan.to, p->field[l->to].ident);
+		plan_suggest(&m.plan, p, s, "");
+		pairs += m.plan.routes > 0;
+		CHECK(!m.plan.routes || (m.plan.feet >= m.plan.low && m.plan.feet <= m.plan.high), "%s to %s: %ld feet, but %ld to %ld",
+		      m.plan.from, m.plan.to, (long)m.plan.feet, (long)m.plan.low, (long)m.plan.high);
+		plan_total(&all, &m.plan, &y.f.weather);
+		CHECK(all.metres > 0 && all.seconds > 0 && all.metres < 3000000, "%s to %s: %ld m", m.plan.from, m.plan.to, (long)all.metres);
+	}
+	CHECK(pairs > 1000, "only %d pairs with a route low enough", pairs);
+	printf("plan: %d pairs of airports have a route we can fly\n", pairs);
+
+	/* through the menu: to Glasgow by IFR */
+	CHECK(menu_open(&m, s, p, &y), "no menu");
+	menu_show(&m);
+	keys(&m, "\4\r");
+	CHECK(m.screen == SCREEN_PLAN && !strcmp(m.plan.from, "EGPK") && m.line == PLAN_TO, "a new flight from %s, line %d", m.plan.from, m.line);
+	keys(&m, "GLASGOW\r");
+	CHECK(m.screen == SCREEN_PLAN && !strcmp(m.plan.to, "EGPF") && m.line == PLAN_RULES, "to %s", m.plan.to);
+	CHECK(!m.plan.ifr && m.spaces > 0, "VFR, and no airspace on the way");
+	keys(&m, "\2");
+	CHECK(m.plan.ifr && m.plan.route == 0, "not IFR by a route");
+	keys(&m, "\4\4\4");
+	CHECK(m.line == PLAN_FLY && menu_key(&m, MENU_RETURN) == MENU_FLY, "it does not fly");
+	flying_planned(&y, s, &m.plan);
+	CHECK(y.f.on_ground && y.plan.points == 4 && !strcmp(y.plan.to, "EGPF"), "the plan is not flown");
+	flying_runway(&y, s, "EGPK", runway);
+	CHECK(runway[0], "no runway in use");
+	/* from where there is no scenery it says so */
+	menu_show(&m);
+	keys(&m, "\4\r\rEGLL\r\4\4\4\4\r");
+	CHECK(m.line == PLAN_FLY && m.message, "Heathrow without scenery can be flown from");
+
+	/* a flight comes back as it was, and goes on the same */
+	y.f.weather.at[0].knots = 12;
+	atc_open(&y.atc, &y.f);
+	for (k = 0; k < 600; k++) {
+		const controls_t c = { .throttle = 1 };
+
+		flight_run(&y.f, &c, s, 2);
+		traffic_update(&y.traffic, s, &y.f, 40);
+		atc_update(&y.atc, &y.traffic, &y.gps, s, &y.f, 40);
+	}
+	error = flying_save(&y, s, file);
+	CHECK(!error, "saving: %s", error);
+	memset(&z, 0x55, sizeof z);
+	error = flying_load(&z, s, file);
+	CHECK(!error, "loading: %s", error);
+	CHECK(!memcmp(&y, &z, sizeof y), "it has changed");
+	CHECK(z.traffic.scene == s && z.traffic.airport == y.traffic.airport && z.traffic.airport, "its airport is lost");
+	/* damaged and foreign ones are refused, and leave the flight alone */
+	for (k = 0; k < 40; k++) {
+		const long at = k < 10 ? k * 4 : (long)(sizeof y / 40) * k;
+		int c;
+
+		f = fopen(file, "r+b");
+		fseek(f, at, SEEK_SET);
+		c = getc(f);
+		fseek(f, at, SEEK_SET);
+		putc(c ^ 0x10, f);
+		fclose(f);
+		CHECK(flying_load(&z, s, file) && !memcmp(&y, &z, sizeof y), "damaged at %ld, and loaded", at);
+		f = fopen(file, "r+b");
+		fseek(f, at, SEEK_SET);
+		putc(c, f);
+		fclose(f);
+	}
+	f = fopen(file, "wb");
+	fclose(f);
+	CHECK(flying_load(&z, s, file) != NULL, "an empty file loaded");
+	remove(file);
+	CHECK(flying_load(&z, s, file) != NULL, "no file, and loaded");
+	CHECK(flying_save(&y, s, "build/no/such/place") != NULL, "saved nowhere");
+
+	/* replacing a saved one takes a second Return */
+	saved = calloc(1, sizeof *saved);
+	strcpy(saved[0], "EGPK-EGPF");
+	m.saved = saved;
+	m.saves = 1;
+	menu_show(&m);
+	keys(&m, "\4\4\r\r");
+	CHECK(m.message && !strcmp(m.text, "EGPK-EGPF") && menu_key(&m, MENU_RETURN) == MENU_SAVE, "%s is replaced unasked", m.text);
+	menu_show(&m);
+	keys(&m, "\3");
+	CHECK(m.line == MAIN_QUIT && menu_key(&m, MENU_RETURN) == MENU_QUIT, "up from the top does not quit");
+	free(saved);
+	menu_close(&m);
+	plans_close();
+	world_close();
+}
+
+/* ---- an IFR flight: its clearance, and the plan in the GPS */
+
+static void start_ifr(flying_t *y, const scene_t *s, const plans_t *p, const char *from, const char *to, int32_t feet)
+{
+	const camera_t start = { { 0, 0, 0 }, 0, 0, 0 };
+	char runway[4];
+	plan_t plan;
+
+	memset(&plan, 0, sizeof plan);
+	strcpy(plan.from, from);
+	strcpy(plan.to, to);
+	plan.ifr = 1;
+	flying_begin(y, s, &start);
+	flying_runway(y, s, from, runway);
+	plan_suggest(&plan, p, s, runway);
+	if (feet)
+		plan.feet = feet;
+	flying_planned(y, s, &plan);
+	run_radio(&y->atc, &y->gps, s, &y->f, 1, NULL);
+}
+
+/* Straight along the plan, or the departure and then the plan, at 110 knots: how far it gets. */
+static void follow(flying_t *y, const scene_t *s)
+{
+	int i;
+
+	y->f.on_ground = 0;
+	y->f.pos.z = FIX8(1500);
+	for (i = 0; i < 20000 && (y->gps.leg >= 0 || y->gps.stop < y->gps.stops - 1); i++) {
+		place_t to;
+		angle_t way;
+
+		if (!gps_goal(&y->gps, s, &to))
+			break;
+		way = nav_bearing(&y->f.pos, &to.pos);
+		y->f.pos.x += fx_sin(way) * 57 / 64;
+		y->f.pos.y += fx_cos(way) * 57 / 64;
+		y->f.v[0] = fx_sin(way) * 57 * 4;
+		y->f.v[1] = fx_cos(way) * 57 * 4;
+		y->f.cam.heading = way;
+		gps_update(&y->gps, s, &y->f);
+	}
+	printf("ifr: %s to %s flown in %d s, at stop %d of %d\n", y->plan.from, y->plan.to, i, y->gps.stop, y->gps.stops);
+	CHECK(y->gps.stop == y->gps.stops - 1 && y->gps.leg < 0, "stuck at stop %d, leg %d", y->gps.stop, y->gps.leg);
+}
+
+static void test_ifr(void)
+{
+	static flying_t y;
+	const char *error, *item[ATC_ITEMS];
+	const scene_t *s = world_open("build/world/egpk.world", &error);
+	const plans_t *p = plans_open("build/world/egpk.plans", &error);
+	char hint[ATC_TEXT] = "";
+	int32_t i;
+	int n, k, found = 0;
+
+	CHECK(s && p, "no scenery or routes");
+	if (!s || !p)
+		return;
+
+	/* Prestwick to Glasgow, filed higher than its route goes */
+	start_ifr(&y, s, p, "EGPK", "EGPF", 12000);
+	CHECK(y.gps.stops == 4 && y.gps.stop == 1 && !strcmp(y.gps.fix[1].name, "TRN") && y.gps.use_gps, "the plan is not in the GPS: %d stops", y.gps.stops);
+	CHECK(gps_destination(&y.gps, s) >= 0 && !strncmp(s->airport[gps_destination(&y.gps, s)].ident, "EGPF", 4), "it does not lead to Glasgow");
+	y.gps.com = 118155;
+	run_radio(&y.atc, &y.gps, s, &y.f, 1, NULL);
+	CHECK(atc_hint(&y.atc, &y.gps, hint) && strstr(hint, "OPEN YOUR IFR FLIGHT PLAN"), "the hint is \"%s\"", hint);
+	n = atc_menu(&y.atc, &y.gps, &y.f, item);
+	CHECK(n > 2 && !strcmp(item[0], "OPEN IFR FLIGHT PLAN"), "first on the menu: %s", item[0]);
+	for (k = 0; k < n; k++)
+		CHECK(!strstr(item[k], "CIRCUITS"), "circuits by IFR");
+	call(&y.atc, NULL, &y.gps, s, &y.f, "READY FOR DEPARTURE");
+	run_radio(&y.atc, &y.gps, s, &y.f, 12, "NO IFR CLEARANCE");
+	CHECK(!y.atc.may_take_off, "off without a clearance");
+	call(&y.atc, NULL, &y.gps, s, &y.f, "OPEN IFR FLIGHT PLAN");
+	run_radio(&y.atc, &y.gps, s, &y.f, 12, "CLEARED TO GLASGOW");
+	CHECK(strstr(y.atc.order, "DIRECT TRN") && strstr(y.atc.order, "CLIMB FL085") && strstr(y.atc.order, "SQUAWK 4"), "cleared: %s", y.atc.order);
+	printf("ifr: %s\n", y.atc.order);
+	CHECK(!y.atc.ifr.cleared, "cleared without the read back");
+	call(&y.atc, NULL, &y.gps, s, &y.f, "READ BACK");
+	run_radio(&y.atc, &y.gps, s, &y.f, 25, "READBACK CORRECT, REPORT READY");
+	CHECK(y.atc.ifr.cleared && !y.atc.read_back, "not cleared after it");
+	CHECK(!atc_hint(&y.atc, &y.gps, hint), "still a hint: %s", hint);
+	call(&y.atc, NULL, &y.gps, s, &y.f, "READY FOR DEPARTURE");
+	run_radio(&y.atc, &y.gps, s, &y.f, 15, "CLEARED FOR TAKE-OFF");
+	follow(&y, s);
+	/* and back to the holding point: it starts again, uncleared */
+	flying_again(&y, s);
+	CHECK(y.atc.ifr.filed && !y.atc.ifr.cleared && y.gps.stop == 1, "it does not start again");
+	/* by VFR after all */
+	run_radio(&y.atc, &y.gps, s, &y.f, 1, NULL);
+	call(&y.atc, NULL, &y.gps, s, &y.f, "CANCEL IFR");
+	run_radio(&y.atc, &y.gps, s, &y.f, 10, "CANCELLED");
+	call(&y.atc, NULL, &y.gps, s, &y.f, "READY FOR DEPARTURE, LEAVING");
+	run_radio(&y.atc, &y.gps, s, &y.f, 15, "CLEARED FOR TAKE-OFF");
+
+	/* at Glasgow Ground does it, and sends us to the tower, which knows */
+	start_ifr(&y, s, p, "EGPF", "EGAA", 0);
+	y.gps.com = 121705;
+	run_radio(&y.atc, &y.gps, s, &y.f, 1, NULL);
+	CHECK(y.atc.kind == ATC_GROUND, "121.705 is %d", y.atc.kind);
+	call(&y.atc, NULL, &y.gps, s, &y.f, "CHECK IN");
+	run_radio(&y.atc, &y.gps, s, &y.f, 15, "I HAVE YOUR FLIGHT PLAN");
+	call(&y.atc, NULL, &y.gps, s, &y.f, "OPEN IFR FLIGHT PLAN");
+	run_radio(&y.atc, &y.gps, s, &y.f, 15, "CLEARED TO ");
+	printf("ifr: %s\n", y.atc.order);
+	call(&y.atc, NULL, &y.gps, s, &y.f, "READ BACK");
+	run_radio(&y.atc, &y.gps, s, &y.f, 25, "CONTACT GLASGOW TOWER");
+	call(&y.atc, NULL, &y.gps, s, &y.f, "READ BACK");
+	run_radio(&y.atc, &y.gps, s, &y.f, 8, NULL);
+	gps_turn(&y.gps, KNOB_SWAP, s, &y.f.pos);
+	run_radio(&y.atc, &y.gps, s, &y.f, 1, NULL);
+	CHECK(y.atc.kind == ATC_TOWER && y.atc.ifr.cleared, "not with the tower, or not cleared there");
+	call(&y.atc, NULL, &y.gps, s, &y.f, "READY FOR DEPARTURE");
+	run_radio(&y.atc, &y.gps, s, &y.f, 15, "CLEARED FOR TAKE-OFF");
+
+	/* every route from both: the clearance fits, and those with a departure that we can fly have it in the GPS */
+	for (i = 0; i < p->links; i++) {
+		const link_t *l = &p->link[i];
+		const char *from = p->field[l->from].ident;
+
+		if ((strcmp(from, "EGPK") && strcmp(from, "EGPF")) || (i && l->from == l[-1].from && l->to == l[-1].to))
+			continue;
+		start_ifr(&y, s, p, from, p->field[l->to].ident, 0);
+		y.gps.com = !strcmp(from, "EGPK") ? 118155 : 121705;
+		run_radio(&y.atc, &y.gps, s, &y.f, 1, NULL);
+		call(&y.atc, NULL, &y.gps, s, &y.f, "OPEN IFR FLIGHT PLAN");
+		CHECK(strstr(y.atc.order, "SQUAWK 4") && strlen(y.atc.order) + 30 < ATC_TEXT, "%s to %s: %s", from, y.plan.to, y.atc.order);
+		run_radio(&y.atc, &y.gps, s, &y.f, 14, NULL);
+		call(&y.atc, NULL, &y.gps, s, &y.f, "READ BACK");
+		CHECK((y.gps.leg >= 0) == (strstr(y.atc.queue[0].text, " DEPARTURE,") != NULL), "%s to %s: the GPS has another way", from, y.plan.to);
+		if (y.gps.leg >= 0 && !found++)
+			printf("ifr: %s\n", y.atc.queue[0].text);
+		follow(&y, s);
+	}
+	printf("ifr: %d with a departure\n", found);
+	plans_close();
+	world_close();
+}
+
 static void test_flying(void)
 {
 	failures += test_flight();
@@ -1946,7 +2431,7 @@ int main(int argc, char **argv)
 {
 	static const struct { const char *name; void (*run)(void); } parts[] = {
 		{ "maths", test_maths }, { "matrix", test_matrix }, { "clip", test_clip },
-		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "nav", test_nav }, { "gps", test_gps }, { "airspace", test_airspace }, { "approach", test_approach }, { "atc", test_atc }, { "traffic", test_traffic }, { "world", test_world }, { "flight", test_flying },
+		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "nav", test_nav }, { "gps", test_gps }, { "airspace", test_airspace }, { "visual", test_visual }, { "approach", test_approach }, { "atc", test_atc }, { "traffic", test_traffic }, { "world", test_world }, { "plan", test_plan }, { "ifr", test_ifr }, { "flight", test_flying },
 	};
 	size_t i;
 
@@ -1960,6 +2445,6 @@ int main(int argc, char **argv)
 				printf("%s: passed\n", argv[1]);
 			return failures != 0;
 		}
-	printf("usage: test_core maths|matrix|clip|fill|frames|panel|papi|nav|gps|approach|atc|traffic|world|flight\n");
+	printf("usage: test_core maths|matrix|clip|fill|frames|panel|papi|nav|gps|airspace|visual|approach|atc|traffic|world|plan|ifr|flight\n");
 	return 2;
 }

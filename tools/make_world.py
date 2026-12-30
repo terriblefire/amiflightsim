@@ -28,9 +28,10 @@ from scipy.spatial import Delaunay
 sys.path.insert(0, str(Path(__file__).parent))
 from airfield import SHOULDER, airport_objects, read_buildings, read_holds, shoulder_sides  # noqa: E402
 from approach import Ground, read_approaches  # noqa: E402
-from apt import read_airport  # noqa: E402
+from apt import flat_map, read_airport  # noqa: E402
 from nav import FOOT, read_airfields, read_stations  # noqa: E402
 import airspace  # noqa: E402
+import visual  # noqa: E402
 import procedures  # noqa: E402
 from routes import pack as pack_routes  # noqa: E402
 from mesh import FACE_SKIRT, LODS, RAMPS, Mesh, quarter, rgb, shade  # noqa: E402
@@ -48,7 +49,7 @@ LAKE_KM2 = (0.06, 0.3, 1.5, 6.0)        # smallest water kept
 COVER_BLUR = (200, 400, 800, 1600)      # land cover patches smaller than this merge
 SKIRT = (25, 60, 130, 250)              # how far skirts hang down
 BEACONS = 111000                        # metres from the airport (60 nautical miles)
-VERSION = 10                            # of both files, as in src/core/world.c
+VERSION = 11                            # of both files, as in src/core/world.c
 MAP_CELL = 160                          # metres, of the picture for the moving map
 WATER = 80                              # WorldCover class
 
@@ -476,11 +477,7 @@ def main():
     if args.tiles % 2 == 0:
         raise SystemExit("--tiles must be odd")
 
-    airport = read_airport(args.cache / "apt.dat.gz", args.icao)
-    main_ends = max(airport.runways, key=lambda r: math.dist(r[2][0][1:3], r[2][1][1:3]))[2]
-    lat, lon = (sum(e[i] for e in main_ends) / 2 for i in (1, 2))
-    crs = pyproj.CRS(f"+proj=tmerc +lat_0={lat} +lon_0={lon} +k=1 +x_0=0 +y_0=0 +ellps=WGS84")
-    project = pyproj.Transformer.from_crs("EPSG:4326", crs, always_xy=True).transform
+    (lat, lon), crs, project = flat_map(args.cache / "apt.dat.gz", args.icao)
     print(f"centre {lat:.5f}, {lon:.5f}")
     aip, ifp = (max(args.cache.glob(f"{kind}-*.zip")) for kind in ("aip", "ifp"))        # the latest
     fields.extend(read_field(args.cache, icao, project) for icao in [args.icao, *args.also])
@@ -539,6 +536,7 @@ def main():
         out.write(struct.pack(">3i", *(len(p) for p in places)) + b"".join(b"".join(p) for p in places))
         out.write(flown)
         out.write(airspace.pack(ROOT / "data", project, BEACONS))
+        out.write(visual.pack(ROOT / "data", project, BEACONS))
     counts = np.array([t[2] for t in tiles])
     for l in range(LODS):
         print(f"  level {l}: {counts[:, l, 1].mean():.0f} faces a tile, at most {counts[:, l, 1].max()}; "
@@ -568,8 +566,8 @@ Airport layout: FlightGear's apt.dat, (c) 2013 Robin A. Peel and the FlightGear 
 The names, ends and elevations of the runways in the landscape: OurAirports, https://ourairports.com,
 public domain.
 
-Radio beacons, airports and their frequencies, runway thresholds, waypoints, airspace, airways, and the
-departures, arrivals and GPS approaches: (c) NATS, from the UK AIP digital data sets, selected, converted and
+Radio beacons, airports and their frequencies, runway thresholds, waypoints, airspace, airways, visual
+reference points, and the departures, arrivals and GPS approaches: (c) NATS, from the UK AIP digital data sets, selected, converted and
 simplified. They are only in the file whose name ends in .nav, with the small airports that NATS
 does not list, which are from FlightGear's apt.dat. The set with the procedures is published for
 evaluation. NATS has not checked this scenery and does not endorse it. Its terms:
@@ -581,6 +579,9 @@ ones.
 Buildings and holding points: (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright. They are
 available under the Open Database License (ODbL) 1.0, and so is their simplified form in this pack.
 Few have a height there: most heights are guesses from the size of the building.
+
+The entry and exit lanes: described in the UK AIP, (c) NATS; their lines are traced from the coast, rivers,
+railway and roads of OpenStreetMap, (c) OpenStreetMap contributors, and are available under the ODbL 1.0.
 
 The routes of other aircraft: flight recordings by adsb.lol and its contributors, https://adsb.lol.
 They are available under the Open Database License (ODbL) 1.0, and so are the routes in this pack.

@@ -3,7 +3,7 @@
  *                    cursor keys or joystick = stick, A/Z power, comma/point pedals,
  *                    F/R flaps down/up, T/G trim nose down/up, B brakes,
  *                    M the GPS and radios (its keys are written on it), [ and ] VOR course,
- *                    Return back to the runway, Esc quits
+ *                    Return back to the runway, Esc the main menu: new flights, save, load, quit
  *   amifs BENCH [N]  show every test view N times (5) and write the timings to amifs.log
  *   amifs TEST FILE [WORLD]  write the test views to a file, without opening a screen
  *   amifs SHOW N     show test view N for ten seconds
@@ -13,6 +13,7 @@
 #include <dos/var.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
+#include <proto/graphics.h>
 #include <proto/intuition.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +27,7 @@
 #include "core/world.h"
 #include "render/atcview.h"
 #include "render/gpsview.h"
+#include "render/menuview.h"
 #include "render/panel.h"
 #include "render/render.h"
 
@@ -36,6 +38,7 @@ const char *__stdiowin = "NIL:";
 
 #define BENCH_ROUNDS 5
 #define WORLD_FILE   "egpk.world"
+#define PLANS_FILE   "egpk.plans"
 
 static UBYTE *frame;
 static const views_t *views;            /* of what is loaded */
@@ -101,8 +104,6 @@ static const char *cpu_name(void)
 	return f & 0x80 ? "68060" : f & AFF_68040 ? "68040" : f & AFF_68030 ? "68030" : "68020";
 }
 
-static traffic_t traffic;
-
 static void bench(int rounds, const scene_t *scene)
 {
 	nav_reading nav;
@@ -148,34 +149,82 @@ static void tell_state(const flight_t *f, const gps_t *g, const nav_reading *nav
 	SetVar((STRPTR)"amifs", (STRPTR)s, -1, GVF_GLOBAL_ONLY);
 }
 
+static flying_t y;                      /* ours */
+static const plans_t *plans;            /* or NULL */
+
+/* The flight waits for the main menu. 0 = to quit. */
+static int in_menu(menu_t *m, const scene_t *scene)
+{
+	char path[FILES_PATH];
+	menu_does does = MENU_STAY;
+	const char *error;
+
+	menu_show(m);
+	m->saves = files_list(&m->saved);
+	input_forget();
+	while (does != MENU_RESUME && does != MENU_QUIT) {
+		int key;
+
+		menu_draw(frame, m);
+		video_show(frame);
+		do {
+			WaitTOF();
+			input_poll();
+			key = input_key();
+		} while (!key);
+		does = menu_key(m, key);
+		if (does == MENU_FLY) {
+			flying_planned(&y, scene, &m->plan);
+			does = MENU_RESUME;
+		} else if (does == MENU_SAVE) {
+			files_make_drawer();
+			error = flying_save(&y, scene, files_path(m->text, path));
+			m->saves = files_list(&m->saved);
+			menu_show(m);
+			m->message = error ? error : "SAVED";
+		} else if (does == MENU_LOAD) {
+			error = flying_load(&y, scene, files_path(m->text, path));
+			if (error)
+				m->message = error;
+			else
+				does = MENU_RESUME;
+		}
+	}
+	free(m->saved);
+	m->saved = NULL;
+	input_forget();
+	return does != MENU_QUIT;
+}
+
 /* aloft: where to begin in the air (metres, feet, degrees), or NULL */
 static void fly(const scene_t *scene, int tell, char **aloft)
 {
 	totals_t t = { 0 };
 	camera_t start;
-	flight_t f;
-	gps_t gps;
-	atc_t atc;
 	nav_reading nav;
 	int menu = 0;                   /* of things to say, on the screen */
 	int i;
+	menu_t main_menu;
 	int open = 0;                   /* the GPS is on the screen */
 	ULONG drawn = 0, told = 0;
 	ULONG last = timer_ms(), since = last, shown = 0, fps10 = 0, due = 0;
 
 	views->start(&start);
-	flight_start(&f, &start, scene);
-	start_at_hold(&f, scene);
+	flying_begin(&y, scene, &start);
+	if (!menu_open(&main_menu, scene, plans, &y))
+		return;
 	if (aloft) {
 		vec3 pos;
 
 		pos.x = atol(aloft[0]) * 256;
 		pos.y = atol(aloft[1]) * 256;
 		pos.z = atol(aloft[2]) * 78;    /* 1 foot is 78.03 / 256 m */
-		flight_aloft(&f, &pos, (angle_t)(atol(aloft[3]) * 65536 / 360));
+		flight_aloft(&y.f, &pos, (angle_t)(atol(aloft[3]) * 65536 / 360));
 	}
-	gps_open(&gps, scene, &f.pos);
-	atc_open(&atc, &f);
+	if (aloft) {
+		gps_open(&y.gps, scene, &y.f.pos);
+		atc_open(&y.atc, &y.f);
+	}
 	panel_background(frame);
 	for (;;) {
 		controls_t c;
@@ -186,8 +235,14 @@ static void fly(const scene_t *scene, int tell, char **aloft)
 
 		input_poll();
 		if (input_pressed(KEY_ESC)) {
-			if (!open && !menu)
-				break;
+			if (!open && !menu) {
+				if (!in_menu(&main_menu, scene))
+					break;
+				panel_background(frame);
+				last = since = timer_ms();
+				shown = 0;
+				continue;
+			}
 			fresh = 1;
 			if (menu)
 				menu = 0;
@@ -198,71 +253,65 @@ static void fly(const scene_t *scene, int tell, char **aloft)
 			fresh = menu = !menu;
 		for (i = 0; i < ATC_ITEMS; i++)
 			if (input_pressed(KEY_1 + i) && menu) {
-				atc_say(&atc, &traffic, &gps, scene, &f, i);
+				atc_say(&y.atc, &y.traffic, &y.gps, scene, &y.f, i);
 				menu = 0;
 				fresh = 1;
 			}
 		if (input_pressed(KEY_M)) {
 			fresh = open = !open;
-			gps.back.closed = 0;
+			y.gps.back.closed = 0;
 		}
 		while (input_knob(&k)) {
 			/* out of sight, only what the line over the view shows */
-			if (k == KNOB_PROC || k == KNOB_WIND)
+			if (k == KNOB_PROC || k == KNOB_WIND || k == KNOB_PLAN)
 				open = 1;
 			if (k == KNOB_MESSAGE) {
-				open = gps_messages(&gps, open);
+				open = gps_messages(&y.gps, open);
 				fresh = 1;
 				continue;
 			}
 			if (k == KNOB_ENTER && !open) { /* it is Return */
-				const wind_t weather = f.weather;
-
-				flight_start(&f, &start, scene);
-				f.weather = weather;
-				start_at_hold(&f, scene);
-				traffic_open(&traffic); /* one of them may stand there */
-				atc_open(&atc, &f);
+				flying_again(&y, scene);
 			}
-			if (gps.page == GPS_WIND && k <= KNOB_RADIO) {
+			if (y.gps.page == GPS_WIND && k <= KNOB_RADIO) {
 				if (open)
-					gps_wind(&gps, &f.weather, k, scene, &f.pos);
+					gps_wind(&y.gps, &y.f.weather, k, scene, &y.f.pos);
 				fresh = 1;
 				continue;
 			}
 			if (open || k == KNOB_SWAP || k == KNOB_SOURCE || k == KNOB_COURSE || k == KNOB_OBS)
-				gps_turn(&gps, k, scene, &f.pos);
+				gps_turn(&y.gps, k, scene, &y.f.pos);
 			fresh = 1;
 		}
-		if (input_pressed(KEY_F) && f.flap_lever < 3)
-			f.flap_lever++;
-		if (input_pressed(KEY_R) && f.flap_lever > 0)
-			f.flap_lever--;
+		if (input_pressed(KEY_F) && y.f.flap_lever < 3)
+			y.f.flap_lever++;
+		if (input_pressed(KEY_R) && y.f.flap_lever > 0)
+			y.f.flap_lever--;
 		input_controls(&c);
 		due += now - last;
 		passed = now - last;
-		gps.course += (angle_t)(input_course() * (int)(now - last) * (int)DEG(20) / 1000);
+		y.gps.course += (angle_t)(input_course() * (int)(now - last) * (int)DEG(20) / 1000);
 		last = now;
-		flight_run(&f, &c, scene, (int)(due / (1000 / FLIGHT_HZ)));
+		flight_run(&y.f, &c, scene, (int)(due / (1000 / FLIGHT_HZ)));
 		due %= 1000 / FLIGHT_HZ;
-		gps_update(&gps, scene, &f);
-		traffic_update(&traffic, scene, &f, passed);
-		atc_update(&atc, &traffic, &gps, scene, &f, passed);
-		gps_read(&nav, &gps, scene, &f.pos, f.cam.heading);
+		gps_update(&y.gps, scene, &y.f);
+		traffic_update(&y.traffic, scene, &y.f, passed);
+		atc_update(&y.atc, &y.traffic, &y.gps, scene, &y.f, passed);
+		gps_read(&nav, &y.gps, scene, &y.f.pos, y.f.cam.heading);
 		if (tell && now - told >= 200) {
 			told = now;
-			tell_state(&f, &gps, &nav, &atc, &traffic);
+			tell_state(&y.f, &y.gps, &nav, &y.atc, &y.traffic);
 		}
-		traffic_show(&traffic, &f.cam.pos);
+		traffic_show(&y.traffic, &y.f.cam.pos);
 		if (!open)
-			one_frame(&f, &nav, &atc, &gps, menu, fps10, &t);
+			one_frame(&y.f, &nav, &y.atc, &y.gps, menu, fps10, &t);
 		else {                          /* it hides the view, and changes twice a second */
 			if (fresh || now - drawn >= 500) {
-				gps_draw(frame, &gps, scene, &f, &nav);
-				atc_draw(frame, &atc, &gps, &f, menu);
+				gps_draw(frame, &y.gps, scene, &y.f, &nav);
+				atc_draw(frame, &y.atc, &y.gps, &y.f, menu);
 				drawn = now;
 			}
-			panel_update(frame, &f, &nav, fps10);
+			panel_update(frame, &y.f, &nav, fps10);
 			video_show(frame);
 		}
 		shown++;
@@ -272,14 +321,15 @@ static void fly(const scene_t *scene, int tell, char **aloft)
 			shown = 0;
 		}
 	}
+	menu_close(&main_menu);
 	video_close();
 	report(stdout, &t);
-	printf("radio: com %ld, vloc %ld, needles %d %.4s, course %lu, ", (long)gps.com, (long)gps.vloc, nav.kind, nav.name,
+	printf("radio: com %ld, vloc %ld, needles %d %.4s, course %lu, ", (long)y.gps.com, (long)y.gps.vloc, nav.kind, nav.name,
 	       (unsigned long)nav.course * 360 >> 16);
 	printf("ended at heading %lu, pitch %ld, %ld feet, %ld knots, %s\n",
-	       (unsigned long)f.cam.heading * 360 >> 16, (long)(int16_t)f.cam.pitch * 360 / 65536,
-	       (long)flight_feet(&f), (long)flight_knots(&f),
-	       f.crashed ? "crashed" : f.on_ground ? "on the ground" : "flying");
+	       (unsigned long)y.f.cam.heading * 360 >> 16, (long)(int16_t)y.f.cam.pitch * 360 / 65536,
+	       (long)flight_feet(&y.f), (long)flight_knots(&y.f),
+	       y.f.crashed ? "crashed" : y.f.on_ground ? "on the ground" : "flying");
 }
 
 /* what went wrong, where whoever started us will see it */
@@ -307,7 +357,7 @@ int main(int argc, char **argv)
 		return 20;
 	}
 	palette_init();
-	traffic_open(&traffic);
+	traffic_open(&y.traffic);
 	frame = malloc(SCREEN_W * SCREEN_H);
 	/* TEST has the test scene unless a pack is named, so that it always means the same */
 	scene = world_open(test ? argc > 3 ? argv[3] : "" : WORLD_FILE, &error);
@@ -331,8 +381,13 @@ int main(int argc, char **argv)
 			Delay(500);
 		} else if (argc >= 2 && !stricmp(argv[1], "BENCH"))
 			bench(argc > 2 ? atoi(argv[2]) : BENCH_ROUNDS, scene);
-		else
+		else {
+			const char *missing;    /* the menu says so, when it is needed */
+
+			plans = plans_open(PLANS_FILE, &missing);
 			fly(scene, tell, tell && argc == 6 ? argv + 2 : NULL);
+			plans_close();
+		}
 	}
 	video_close();
 	timer_close();

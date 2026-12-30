@@ -26,7 +26,12 @@ get apt.dat.gz $fg/Airports/apt.dat.gz || bad=1
 airac=20261224
 nats=https://nats-uk.ead-it.com/cms-nats/export/sites/default/en/Publications/digital-datasets
 get aip-$airac.zip $nats/ICAO_AIP/EG_AIP_DS_${airac}_XML.zip || bad=1
+# the preferred routes: AIRAC-13-2026 is the 13th edition of the year
+get srd-$airac.zip $nats/SRD/AIRAC-13-2026.zip || bad=1
 get ifp-$airac.zip $nats/IFP/EG_IFP_DS_${airac}_XML.zip || bad=1
+# this one has no fixed interval: the same page has its date
+vrp=20260903
+get vrp-$vrp.zip $nats/VRP/EG_VRP_DS_AREA1_FULL_${vrp}_CSV.zip || bad=1
 # for tools/routes.py
 get runways.csv $oa/runways.csv || bad=1
 # the buildings of the airfields, from OpenStreetMap by way of the Overpass API

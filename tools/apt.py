@@ -1,6 +1,9 @@
 """Airport layouts from FlightGear's apt.dat (X-Plane 1000 format)."""
 import gzip
+import math
 from dataclasses import dataclass, field
+
+import pyproj
 
 CURVE_STEPS = 4
 
@@ -45,6 +48,15 @@ def _ring(nodes):
     for a, b in zip(nodes, nodes[1:] + nodes[:1]):
         out += _curve(a, b)
     return out
+
+
+def flat_map(path, icao):
+    """The middle of an airport's longest runway, and the flat metre map round it: (latitude, longitude), its
+    system, and what puts a longitude and latitude on it."""
+    longest = max(read_airport(path, icao).runways, key=lambda r: math.dist(r[2][0][1:3], r[2][1][1:3]))[2]
+    lat, lon = (sum(e[i] for e in longest) / 2 for i in (1, 2))
+    crs = pyproj.CRS(f"+proj=tmerc +lat_0={lat} +lon_0={lon} +k=1 +x_0=0 +y_0=0 +ellps=WGS84")
+    return (lat, lon), crs, pyproj.Transformer.from_crs("EPSG:4326", crs, always_xy=True).transform
 
 
 def read_airport(path, icao):

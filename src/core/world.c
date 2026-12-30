@@ -14,6 +14,8 @@
  *   long     procedures, points, and then all of each: procedure_t without its last, waypoint_t
  *   long     airspaces, corners, pieces of airway, and then all of each: airspace_t up to its corners,
  *            vec2, airway_t
+ *   long     visual reference points, lanes, corners, and then all of each: visual_t, lane_t up to its
+ *            corners, vec2
  */
 #include <stddef.h>
 #include <stdio.h>
@@ -21,32 +23,17 @@
 #include <string.h>
 
 #include "core/aircraft.h"
+#include "core/file.h"
 #include "core/world.h"
 
 #define MAGIC     0x41465357L
 #define NAV_MAGIC 0x4146534eL
-#define VERSION   10
+#define VERSION   11
 
 static scene_t scene;
 static camera_t start;
 
 #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-static void swap16(void *p, size_t n)
-{
-	uint16_t *w = p;
-
-	for (; n; n--, w++)
-		*w = __builtin_bswap16(*w);
-}
-
-static void swap32(void *p, size_t n)
-{
-	uint32_t *l = p;
-
-	for (; n; n--, l++)
-		*l = __builtin_bswap32(*l);
-}
-
 static void swap_faces(face_t *f, size_t n)
 {
 	for (; n; n--, f++) {
@@ -57,37 +44,16 @@ static void swap_faces(face_t *f, size_t n)
 	}
 }
 #else
-#define swap16(p, n)     ((void)0)
-#define swap32(p, n)     ((void)0)
 #define swap_faces(f, n) ((void)0)
 #endif
-
-static int get_longs(FILE *in, int32_t *to, size_t n)
-{
-	int ok = fread(to, 4, n, in) == n;
-
-	swap32(to, n);
-	return ok;
-}
-
-static void *get_array(FILE *in, size_t size, size_t n)
-{
-	void *p = malloc(n * size + 1);         /* + 1: never an empty block */
-
-	if (p && fread(p, size, n, in) != n) {
-		free(p);
-		p = NULL;
-	}
-	return p;
-}
 
 static int get_mesh(FILE *in, mesh_t *m)
 {
 	uint32_t faces = m->faces + m->decals, i, k;
 
-	m->vert = get_array(in, sizeof *m->vert, m->verts);
-	m->face = get_array(in, sizeof *m->face, faces);
-	m->index = get_array(in, sizeof *m->index, m->indices);
+	m->vert = file_array(in, sizeof *m->vert, m->verts);
+	m->face = file_array(in, sizeof *m->face, faces);
+	m->index = file_array(in, sizeof *m->index, m->indices);
 	if (!m->vert || !m->face || !m->index)
 		return 0;
 	swap16(m->vert, m->verts * 3);
@@ -114,9 +80,9 @@ static int get_stations(FILE *in)
 	int32_t n;
 	uint32_t i;
 
-	if (!get_longs(in, &n, 1) || n < 0)
+	if (!file_longs(in, &n, 1) || n < 0)
 		return 0;
-	scene.station = get_array(in, sizeof *scene.station, (size_t)n);
+	scene.station = file_array(in, sizeof *scene.station, (size_t)n);
 	if (!scene.station)
 		return 0;
 	scene.stations = (uint32_t)n;
@@ -139,11 +105,11 @@ static int get_airports(FILE *in)
 	int32_t n[3];
 	uint32_t i;
 
-	if (!get_longs(in, n, 3) || n[0] < 0 || n[1] < 0 || n[2] < 0)
+	if (!file_longs(in, n, 3) || n[0] < 0 || n[1] < 0 || n[2] < 0)
 		return 0;
-	scene.airport = get_array(in, sizeof *scene.airport, (size_t)n[0]);
-	scene.strip = get_array(in, sizeof *scene.strip, (size_t)n[1]);
-	scene.channel = get_array(in, sizeof *scene.channel, (size_t)n[2]);
+	scene.airport = file_array(in, sizeof *scene.airport, (size_t)n[0]);
+	scene.strip = file_array(in, sizeof *scene.strip, (size_t)n[1]);
+	scene.channel = file_array(in, sizeof *scene.channel, (size_t)n[2]);
 	if (!scene.airport || !scene.strip || !scene.channel)
 		return 0;
 	scene.airports = (uint32_t)n[0];
@@ -166,11 +132,11 @@ static int get_map(FILE *in)
 {
 	int32_t size[2];
 
-	if (!get_longs(in, size, 2) || size[0] < 1 || size[0] > 0x7fff || size[1] < 1)
+	if (!file_longs(in, size, 2) || size[0] < 1 || size[0] > 0x7fff || size[1] < 1)
 		return 0;
 	scene.map_size = size[0];
 	scene.map_cell = size[1];
-	scene.map = get_array(in, (size_t)size[0], (size_t)size[0]);
+	scene.map = file_array(in, (size_t)size[0], (size_t)size[0]);
 	return scene.map != NULL;
 }
 
@@ -180,7 +146,7 @@ static int get_procedures(FILE *in)
 	int32_t n[2];
 	uint32_t i;
 
-	if (!get_longs(in, n, 2) || n[0] < 0 || n[1] < 0)
+	if (!file_longs(in, n, 2) || n[0] < 0 || n[1] < 0)
 		return 0;
 	scene.procedure = calloc((size_t)n[0] + 1, sizeof *scene.procedure);
 	if (!scene.procedure)
@@ -188,7 +154,7 @@ static int get_procedures(FILE *in)
 	for (i = 0; i < (uint32_t)n[0]; i++) {
 		procedure_t *p = &scene.procedure[i];
 
-		if (fread(p, text, 1, in) != 1 || !get_longs(in, &p->kind, (head - text) / 4))
+		if (fread(p, text, 1, in) != 1 || !file_longs(in, &p->kind, (head - text) / 4))
 			return 0;
 		p->name[11] = 0;
 		if (p->kind < PROC_ILS || p->kind > PROC_ARRIVAL || p->points < 1 || !within(p->first, p->points, (uint32_t)n[1])
@@ -197,7 +163,7 @@ static int get_procedures(FILE *in)
 		    || (p->kind == PROC_ILS && p->points != APP_POINTS))
 			return 0;
 	}
-	scene.waypoint = get_array(in, sizeof *scene.waypoint, (size_t)n[1]);
+	scene.waypoint = file_array(in, sizeof *scene.waypoint, (size_t)n[1]);
 	if (!scene.waypoint)
 		return 0;
 	scene.procedures = (uint32_t)n[0];
@@ -217,7 +183,7 @@ static int get_airspace(FILE *in)
 	int32_t n[3], k;
 	uint32_t i;
 
-	if (!get_longs(in, n, 3) || n[0] < 0 || n[1] < 0 || n[2] < 0)
+	if (!file_longs(in, n, 3) || n[0] < 0 || n[1] < 0 || n[2] < 0)
 		return 0;
 	scene.airspace = calloc((size_t)n[0] + 1, sizeof *scene.airspace);
 	if (!scene.airspace)
@@ -225,15 +191,15 @@ static int get_airspace(FILE *in)
 	for (i = 0; i < (uint32_t)n[0]; i++) {
 		airspace_t *a = &scene.airspace[i];
 
-		if (fread(a, text, 1, in) != 1 || !get_longs(in, &a->khz, (head - text) / 4))
+		if (fread(a, text, 1, in) != 1 || !file_longs(in, &a->khz, (head - text) / 4))
 			return 0;
 		a->name[27] = a->letter[3] = a->control[23] = 0;
 		if (a->kind < 0 || a->kind >= AIR_KINDS || a->low_above < 0 || a->low_above > ABOVE_LEVEL || a->high_above < 0
 		    || a->high_above > ABOVE_LEVEL || a->corners < 3 || !within(a->first, a->corners, (uint32_t)n[1]))
 			return 0;
 	}
-	scene.corner = get_array(in, sizeof *scene.corner, (size_t)n[1]);
-	scene.airway = get_array(in, sizeof *scene.airway, (size_t)n[2]);
+	scene.corner = file_array(in, sizeof *scene.corner, (size_t)n[1]);
+	scene.airway = file_array(in, sizeof *scene.airway, (size_t)n[2]);
 	if (!scene.corner || !scene.airway)
 		return 0;
 	scene.airspaces = (uint32_t)n[0];
@@ -265,13 +231,51 @@ static int get_airspace(FILE *in)
 	return 1;
 }
 
+static int get_visual(FILE *in)
+{
+	const size_t head = offsetof(lane_t, corners) + sizeof(int32_t), text = offsetof(lane_t, width);
+	int32_t n[3];
+	uint32_t i;
+
+	if (!file_longs(in, n, 3) || n[0] < 0 || n[1] < 0 || n[2] < 0)
+		return 0;
+	scene.visual = file_array(in, sizeof *scene.visual, (size_t)n[0]);
+	scene.lane = calloc((size_t)n[1] + 1, sizeof *scene.lane);
+	if (!scene.visual || !scene.lane)
+		return 0;
+	for (i = 0; i < (uint32_t)n[0]; i++) {
+		swap32(&scene.visual[i].at, 2);
+		scene.visual[i].name[sizeof scene.visual[i].name - 1] = 0;
+	}
+	for (i = 0; i < (uint32_t)n[1]; i++) {
+		lane_t *l = &scene.lane[i];
+
+		if (fread(l, text, 1, in) != 1 || !file_longs(in, &l->width, (head - text) / 4))
+			return 0;
+		l->name[11] = 0;
+		if (l->width < 1 || l->ceiling < 1 || l->cleared < 0 || l->cleared > l->ceiling || l->left < 0 || l->left > 1
+		    || l->corners < 2 || !within(l->first, l->corners, (uint32_t)n[2]))
+			return 0;
+	}
+	scene.lane_corner = file_array(in, sizeof *scene.lane_corner, (size_t)n[2]);
+	if (!scene.lane_corner)
+		return 0;
+	scene.visuals = (uint32_t)n[0];
+	scene.lanes = (uint32_t)n[1];
+	scene.lane_corners = (uint32_t)n[2];
+	swap32(scene.lane_corner, scene.lane_corners * 2);
+	for (i = 0; i < scene.lanes; i++)
+		scene.lane[i].at = &scene.lane_corner[scene.lane[i].first];
+	return 1;
+}
+
 static int get_holds(FILE *in)
 {
 	int32_t n;
 
-	if (!get_longs(in, &n, 1) || n < 0)
+	if (!file_longs(in, &n, 1) || n < 0)
 		return 0;
-	scene.hold = get_array(in, sizeof *scene.hold, (size_t)n);
+	scene.hold = file_array(in, sizeof *scene.hold, (size_t)n);
 	if (!scene.hold)
 		return 0;
 	scene.holds = (uint32_t)n;
@@ -284,11 +288,11 @@ static int get_routes(FILE *in)
 	int32_t n[4];
 	uint32_t i;
 
-	if (!get_longs(in, n, 4) || n[0] < 1 || n[1] < 0 || n[2] < 0 || n[3] < 0)
+	if (!file_longs(in, n, 4) || n[0] < 1 || n[1] < 0 || n[2] < 0 || n[3] < 0)
 		return 0;
-	scene.fleet = get_array(in, sizeof *scene.fleet, (size_t)n[1]);
-	scene.route = get_array(in, sizeof *scene.route, (size_t)n[2]);
-	scene.way = get_array(in, sizeof *scene.way, (size_t)n[3]);
+	scene.fleet = file_array(in, sizeof *scene.fleet, (size_t)n[1]);
+	scene.route = file_array(in, sizeof *scene.route, (size_t)n[2]);
+	scene.way = file_array(in, sizeof *scene.way, (size_t)n[3]);
 	if (!scene.fleet || !scene.route || !scene.way)
 		return 0;
 	scene.hours = n[0];
@@ -340,11 +344,11 @@ static const char *get_nav(const char *path)
 	free(name);
 	if (!in)
 		return "the .nav file is missing: it goes beside the .world file";
-	if (!get_longs(in, head, 2) || head[0] != NAV_MAGIC)
+	if (!file_longs(in, head, 2) || head[0] != NAV_MAGIC)
 		error = damaged;
 	else if (head[1] != VERSION)
 		error = other_version;
-	else if (!get_stations(in) || !get_airports(in) || !get_procedures(in) || !get_airspace(in))
+	else if (!get_stations(in) || !get_airports(in) || !get_procedures(in) || !get_airspace(in) || !get_visual(in))
 		error = damaged;
 	fclose(in);
 	return error;
@@ -362,7 +366,7 @@ const scene_t *world_open(const char *path, const char **error)
 		return NULL;
 	}
 	*error = damaged;
-	ok = get_longs(in, head, 7 + LODS) && head[0] == MAGIC;
+	ok = file_longs(in, head, 7 + LODS) && head[0] == MAGIC;
 	if (ok && head[1] != VERSION) {
 		*error = other_version;
 		ok = 0;
@@ -382,7 +386,7 @@ const scene_t *world_open(const char *path, const char **error)
 	for (i = 0; ok && i < scene.objects; i++) {
 		object_t *o = &scene.object[i];
 
-		ok = get_longs(in, v, 5 + LODS * 5);
+		ok = file_longs(in, v, 5 + LODS * 5);
 		if (!ok)
 			break;
 		o->origin.x = v[0];
@@ -445,6 +449,9 @@ void world_close(void)
 	free(scene.airspace);
 	free(scene.corner);
 	free(scene.airway);
+	free(scene.visual);
+	free(scene.lane);
+	free(scene.lane_corner);
 	scene.object = NULL;
 	scene.station = NULL;
 	scene.airport = NULL;
@@ -462,6 +469,10 @@ void world_close(void)
 	scene.corner = NULL;
 	scene.airway = NULL;
 	scene.airspaces = scene.corners = scene.airways = 0;
+	scene.visual = NULL;
+	scene.lane = NULL;
+	scene.lane_corner = NULL;
+	scene.visuals = scene.lanes = scene.lane_corners = 0;
 	scene.fleets = scene.routes = scene.ways = 0;
 	scene.procedures = scene.waypoints = 0;
 	scene.objects = scene.stations = scene.airports = scene.strips = scene.channels = 0;

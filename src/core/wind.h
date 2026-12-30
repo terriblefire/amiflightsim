@@ -6,6 +6,7 @@
 #include "core/scene.h"
 
 #define WIND_LAYERS 5                   /* the surface, and the heights in wind_feet */
+#define WIND_KNOT 33715                 /* 16.16 m/s */
 #define WIND_MOST 40                    /* knots that can be set at the surface */
 #define WIND_MOST_UP 100                /* and higher up */
 #define SHEAR_STEP 100                  /* feet */
@@ -31,6 +32,9 @@ void wind_set(wind_t *w, int layer, int from, int knots);
 
 /* Where the air goes, 16.16 m/s east, north and up; and a flight step later the next time. */
 void wind_step(wind_t *w, const vec3 *pos, fix8 ground, int32_t air[3]);
+
+/* The steady wind so high over the sea, 16.16 m/s east and north. */
+void wind_aloft(const wind_t *w, int32_t feet, int32_t v[2]);
 
 /* Knots from ahead (below 0 from behind) and from the right for a heading, at the surface. */
 void wind_on(const wind_t *w, angle_t heading, int *ahead, int *right);

@@ -66,10 +66,32 @@ void testframe_draw(uint8_t *frame, const views_t *views, int n, const scene_t *
 		g.line = g.page == GPS_AIRSPACE ? 0 : g.line;
 		g.pointing = n == GPS_PAGES + GPS_MAP;
 		g.message = n & 1;
+		if (n == GPS_PLAN || n == GPS_PAGES + GPS_MAP) {        /* a flight plan, on its page and on the map */
+			for (i = 0; i < 12 && i < (int)scene->waypoints; i++) {
+				strcpy(g.fix[i].name, scene->waypoint[i].name);
+				g.fix[i].at.x = scene->waypoint[i].pos.x;
+				g.fix[i].at.y = scene->waypoint[i].pos.y;
+			}
+			g.stops = i;
+			g.stop = 2;
+		}
 		if (n == GPS_PAGES + GPS_AIRSPACE)
 			g.review = (int)(scene->airspaces / 2);
 		g.use_gps = n < GPS_PAGES;
 		g.from.x = g.from.y = g.from.z = 0;
+		if (n == TEST_GPS - 3 && scene->lanes) {        /* over a reference point near the lanes, pointing at it, on the way to another */
+			for (i = 0; i < (int)scene->visuals - 2 && strncmp(scene->visual[i].airport[0], scene->lane[0].airport, 4); i++)
+				;
+			f.pos.x = scene->visual[i].at.x;
+			f.pos.y = scene->visual[i].at.y;
+			g.page = GPS_MAP;
+			g.pointing = 1;
+			g.proc = g.leg = -1;
+			g.range = 3;
+			g.less = 0;
+			g.target = gps_places(scene) + i + 1;
+			g.use_gps = 1;
+		}
 		gps_read(&nav, &g, scene, &f.pos, f.cam.heading);
 		gps_draw(frame, &g, scene, &f, &nav);
 		{

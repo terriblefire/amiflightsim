@@ -1,7 +1,8 @@
 #!/usr/bin/env python3.11
 """Make the gazetteer of a country, data/<country>/gazetteer.json: its aerodromes, beacons and ILS
-approaches; and beside it airspace.json, with its airspace and airways, which make_world.py uses. All countries have the same form; how to get at the data of one is in tools/<country>.py,
-whose gazetteer() and airspace() give what is in main() below.
+approaches; and beside it airspace.json, with its airspace and airways, and visual.json, with its visual
+reference points, which make_world.py uses. All countries have the same form; how to get at the data of
+one is in tools/<country>.py, whose gazetteer(), airspace() and visual_points() give what is in main() below.
 
   gazetteer.py uk            (or `make gazetteer COUNTRY=uk`), for each new edition of its AIP"""
 import importlib
@@ -10,6 +11,7 @@ import math
 import sys
 from pathlib import Path
 
+import visual
 from airspace import KINDS, faults
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,6 +25,11 @@ ABOUT_AIRSPACE = {
     "control": "who answers for it, on 'mhz'; there may be other frequencies",
     "edge": "in order: points; arcs, clockwise if 'to' is the greater bearing; circles",
     "airway": "its legs: [from, to, low, high]. The names are in 'points'",
+}
+ABOUT_POINTS = {
+    "warning": WARNING,
+    "units": "Positions are latitude, longitude.",
+    "for": "the aerodromes they belong to",
 }
 ABOUT = {
     "warning": WARNING,
@@ -84,11 +91,32 @@ def airspace(source, country):
     print(f"{path}: {len(spaces)} airspaces, {len(a['airways'])} airways")
 
 
+def routes(source, country):
+    a = json.loads((ROOT / "data" / country / "airspace.json").read_text())
+    found, points, odd = source.routes(a["airways"], a["points"])
+    path = write(country, "routes.json", {**{k: a[k] for k in ("country", "date", "source", "terms", "warning")}, **source.ABOUT_ROUTES,
+                                          "points": points, "routes": found})
+    print(f"{path}: {sum(len(r) for d in found.values() for r in d.values())} routes between {sum(map(len, found.values()))} pairs of airports; "
+          f"{len(odd)} left out: {', '.join(sorted({w for o in odd for w in o[4]}))} not known")
+
+
+def visual_points(source, country, aerodromes):
+    v = source.visual_points()
+    points = sorted(v["points"], key=lambda p: p["name"])
+    if wrong := visual.point_faults(points, aerodromes):
+        raise SystemExit("\n".join(wrong))
+    path = write(country, "visual.json", {**{k: v[k] for k in ("country", "date", "source", "terms")}, **ABOUT_POINTS, "points": points})
+    print(f"{path}: {len(points)} visual reference points; for aerodromes that are not in the gazetteer:",
+          ", ".join(sorted({a for p in points for a in p["for"]} - set(aerodromes))) or "none")
+
+
 def main(country):
     source = importlib.import_module(country)
     airspace(source, country)
+    routes(source, country)
     g = source.gazetteer()
     aerodromes, beacons = dict(sorted(g["aerodromes"].items())), sorted(g["beacons"], key=lambda b: (b["ident"], b["kind"]))
+    visual_points(source, country, aerodromes)
     runways = [(a, n, r) for a, d in aerodromes.items() for n, r in d.get("runways", {}).items()]
     approaches = [(a, n, r, p) for a, n, r in runways for p in r.get("approaches", [])]
     lost = [f"{a} {n} from {i}" for a, n, r, p in approaches for i in p.get("from", [])

@@ -1,10 +1,13 @@
 """The United Kingdom for tools/gazetteer.py: NATS's digital data set, and its ILS charts as read by
 uk_charts.py. With the Channel Islands and the Isle of Man, which are in the same AIP."""
+import csv
+import io
 import re
 import xml.etree.ElementTree as ET
 import zipfile
 
 import uk_charts as charts
+from uk_routes import ABOUT as ABOUT_ROUTES, routes  # noqa: F401: for gazetteer.py
 import shapely
 import shapely.ops
 
@@ -95,6 +98,27 @@ def gazetteer():
         raise SystemExit(f"ILSs without a runway: {[s['ident'] for s in systems.values()]}")
     return dict(country="United Kingdom", date=DATE,
                 source=SOURCE, terms=TERMS, charts_not_read=unread, aerodromes=aerodromes, beacons=beacons)
+
+
+def _degrees(text):
+    """514645N, 0001328.25W"""
+    m = re.fullmatch(r"(\d{2}|\d{3})([0-5]\d)([0-5]\d(?:\.\d+)?)([NSEW])", text.strip())
+    if not m or (len(m[1]) == 2) != (m[4] in "NS"):
+        raise SystemExit(f"not a position: {text}")
+    return round((int(m[1]) + int(m[2]) / 60 + float(m[3]) / 3600) * (-1 if m[4] in "SW" else 1), 6)
+
+
+def visual_points():
+    """What tools/gazetteer.py asks of a country, too: NATS's list of visual reference points."""
+    path = max((charts.ROOT / "cache").glob("vrp-*.zip"))          # the latest
+    with zipfile.ZipFile(path) as z:
+        rows = csv.DictReader(io.StringIO(z.read(next(n for n in z.namelist() if n.endswith(".csv"))).decode("utf-8-sig")))
+    out = [{"name": " ".join(r["VRP name"].split()), "at": [_degrees(r["Latitude"]), _degrees(r["Longitude"])],
+            "for": [c.strip() for c in r["ICAO Code"].split(",")]} for r in rows]
+    day = path.stem.removeprefix("vrp-")
+    return dict(country="United Kingdom", date=f"{day[:4]}-{day[4:6]}-{day[6:]}",
+                source="(c) NATS, from the UK's list of visual reference points: converted and selected. NATS has not "
+                       "checked it and does not endorse it.", terms=TERMS, points=out)
 
 
 def _kind(a):

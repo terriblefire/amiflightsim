@@ -9,7 +9,7 @@
 #include "core/flight.h"
 #include "core/nav.h"
 
-enum { GPS_NAV, GPS_MAP, GPS_NEAREST, GPS_RADIO, GPS_PROC, GPS_AIRSPACE, GPS_PAGES,
+enum { GPS_NAV, GPS_MAP, GPS_NEAREST, GPS_RADIO, GPS_PROC, GPS_AIRSPACE, GPS_PLAN, GPS_PAGES,
        GPS_WIND = GPS_PAGES };          /* not one of the unit's own: how the weather is set */
 enum { PROC_KINDS, PROC_LIST, PROC_START, PROC_PLAN };      /* what the procedures page shows */
 
@@ -19,6 +19,10 @@ enum { PROC_KINDS, PROC_LIST, PROC_START, PROC_PLAN };      /* what the procedur
 enum { AIR_CLEAR, AIR_INSIDE, AIR_NEAR_AHEAD, AIR_NEAR, AIR_AHEAD };
 #define GPS_ALERTS 9
 typedef struct { int32_t space; int status; int32_t seconds; } alert_t;         /* seconds: to go, if ahead */
+
+/* A point of the flight plan. */
+#define GPS_STOPS 82                    /* the most: src/core/plan.h has what they are for */
+typedef struct { char name[40]; vec2 at; } fix_t;
 
 /* Its knobs and buttons. */
 typedef enum {
@@ -30,12 +34,13 @@ typedef enum {
 	KNOB_ENTER,                     /* the line's frequency to standby; on the map, a pointer, and what it points at */
 	KNOB_CLEAR,                     /* back; on the map, less of it */
 	KNOB_MESSAGE,                   /* the airspace page, which the message is about, and back */
-	KNOB_DIRECT,                    /* straight to the line's place */
+	KNOB_DIRECT,                    /* straight to the line's place, or the reference point under the pointer */
 	KNOB_SOURCE,                    /* the needles show: GPS or the navigation radio */
 	KNOB_COURSE,                    /* the VOR course straight to the beacon */
 	KNOB_PROC,                      /* the procedures page; there, between the loaded one and the list */
 	KNOB_OBS,                       /* past the final fix: go round */
-	KNOB_WIND                       /* the page for the wind; there, between setting it and the runways */
+	KNOB_WIND,                      /* the page for the wind; there, between setting it and the runways */
+	KNOB_PLAN                       /* the page of the flight plan */
 } knob;
 
 typedef struct {
@@ -62,17 +67,22 @@ typedef struct {
 	int leg;                        /* the point of it flown to, -1 = none */
 	int runways;                    /* the wind page shows what it means for them */
 	int captured;                   /* the needles went over to the ILS by themselves */
+	fix_t fix[GPS_STOPS];           /* the flight plan, from airport to airport */
+	int stops, stop;                /* how many; the one flown to, -1 = none */
+	int by_eye;                     /* it is VFR: no names on the map */
 } gps_t;
 
-/* An airport, a VOR or an NDB: places have one numbering, airports first. */
+/* An airport, a VOR or an NDB: places have one numbering, airports first. After the last of them come
+ * the visual reference points, which are not in the list of the nearest. */
 typedef struct {
-	int kind;                       /* 0 = airport, GPS_FIX = a point of the procedure */
-	const char *ident;              /* up to 4 letters, of a point 7 */
+	int kind;                       /* 0 = airport, GPS_FIX = a point of the procedure, GPS_VISUAL */
+	const char *ident;              /* up to 4 letters, of a point 7; of a reference point all of its name */
 	vec3 pos;
 	int32_t frequency;              /* as station_t; 0 = none */
 } place_t;
 
 #define GPS_FIX 5
+#define GPS_VISUAL 6
 #define GPS_RANGES 8
 extern const int16_t gps_range[GPS_RANGES];     /* tenths of miles from the middle to the edge */
 
@@ -89,6 +99,9 @@ void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos);
 int gps_messages(gps_t *g, int open);
 void gps_update(gps_t *g, const scene_t *s, const flight_t *f);         /* every frame */
 int gps_goal(const gps_t *g, const scene_t *s, place_t *out);           /* flown to; 0 = nothing */
+void gps_fly_plan(gps_t *g, int stop, const vec3 *pos, int straight);   /* along its leg, or from here */
+void gps_fly_departure(gps_t *g, const scene_t *s, int procedure, const vec3 *pos);    /* and then on along the plan */
+int gps_destination(const gps_t *g, const scene_t *s);  /* the airport it leads to in the end, -1 = none of ours */
 int gps_next(const procedure_t *p, int leg);    /* -1 after the last */
 int gps_plan(const gps_t *g, const scene_t *s, int line);       /* the leg on a line of the plan, -1 = none */
 int gps_on_final(const gps_t *g, const scene_t *s);     /* past the last turn of an approach: O goes round */
@@ -108,7 +121,11 @@ int gps_drawn(const gps_t *g, const airspace_t *a);      /* on the map, as it is
 vec3 gps_pointer(const gps_t *g, const vec3 *pos);      /* where the pointer is */
 int32_t gps_pointed(const gps_t *g, const scene_t *s, const vec3 *pos, int n); /* the airspace there, the n-th if they lie over one another; -1 = none */
 
-int gps_places(const scene_t *s);
+int gps_visuals_drawn(const gps_t *g);  /* the reference points, on the map as it is set */
+int gps_lanes_drawn(const gps_t *g);
+int gps_pointed_visual(const gps_t *g, const scene_t *s, const vec3 *pos);      /* the one at the pointer, -1 = none */
+
+int gps_places(const scene_t *s);                       /* without the reference points */
 int gps_place(const scene_t *s, int n, place_t *out);   /* 0 = that number is not a place */
 int gps_nearest(const scene_t *s, const vec3 *pos, int rank);           /* number, or -1 */
 const airport_t *gps_airport(const scene_t *s, const vec3 *pos);        /* nearest one to talk to */

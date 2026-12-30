@@ -1,0 +1,107 @@
+{
+ "country": "United Kingdom",
+ "date": "2026-12-24",
+ "source": "Kept by hand. What the lanes follow, their width and the AIP's ceiling: UK AIP, (c) NATS, AD 2.22 of each aerodrome. Their lines: traced from OpenStreetMap, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright, and simplified; available under the Open Database License (ODbL) 1.0.",
+ "warning": "For AmiFS only. May be wrong, and goes out of date. NEVER USE IT FOR REAL NAVIGATION.",
+ "units": "Positions are latitude, longitude; heights are feet above the sea.",
+ "about": {
+  "miles_wide": "the whole width, in nautical miles; the line is the middle",
+  "aip_ceiling": "the AIP's limit for flight in the lanes in poor visibility. It is NOT the height that is usually cleared: see 'cleared'",
+  "cleared": "the most that VFR traffic is usually cleared to, and who says so; null = not known, and must not be guessed from 'aip_ceiling'",
+  "centre_line": "the side to keep the centre line on, unless told otherwise",
+  "from": "the visual reference point where it begins, as in visual.json",
+  "way": "what it follows",
+  "line": "the centre line, inwards, to the traffic zone or to the lane it joins",
+  "to add an aerodrome": "trace its lanes from a map with a free licence, and check them with tools/visual.py"
+ },
+ "airports": {
+  "EGPF": {
+   "miles_wide": 3,
+   "aip_ceiling": 3000,
+   "cleared": {"feet": null, "source": "unconfirmed"},
+   "centre_line": "left",
+   "lanes": [
+    {
+     "name": "MAIN",
+     "way": "the middle of the River Clyde from the edge of the control zone; west of Erskine Bridge halfway between the shores",
+     "line": [
+      [55.95856, -4.71895],
+      [55.95548, -4.71169],
+      [55.95372, -4.69329],
+      [55.94758, -4.67635],
+      [55.9411, -4.62421],
+      [55.93159, -4.57966],
+      [55.9263, -4.50115],
+      [55.92674, -4.47992],
+      [55.9207, -4.46261],
+      [55.91198, -4.45197]
+     ]
+    },
+    {
+     "name": "BRANCH",
+     "way": "the River Leven from the edge of the control zone at 555954N 0043440W to Dumbarton, then to the main lane at 555550N 0043345W",
+     "line": [
+      [55.99833, -4.57778],
+      [55.98404, -4.57318],
+      [55.97752, -4.5811],
+      [55.97292, -4.57186],
+      [55.97465, -4.57903],
+      [55.96993, -4.58304],
+      [55.96676, -4.57059],
+      [55.96328, -4.57754],
+      [55.95226, -4.57823],
+      [55.93056, -4.5625]
+     ]
+    },
+    {
+     "name": "EAST",
+     "from": "EAST KILBRIDE",
+     "way": "from abreast the point along the A727 by Busby and Clarkston, then the A726. The AIP's text only says A726, but its chart shows this road, not the A726 of today, which goes further south",
+     "line": [
+      [55.75863, -4.17161],
+      [55.76637, -4.21612],
+      [55.77259, -4.23153],
+      [55.78167, -4.26712],
+      [55.78994, -4.27716],
+      [55.79529, -4.29034],
+      [55.79798, -4.31201],
+      [55.80787, -4.34895],
+      [55.81711, -4.36417],
+      [55.8256, -4.38907],
+      [55.8338, -4.40351]
+     ]
+    }
+   ]
+  },
+  "EGPK": {
+   "miles_wide": 3,
+   "aip_ceiling": 3000,
+   "cleared": {"feet": 2000, "source": "pilot's experience"},
+   "centre_line": "left",
+   "lanes": [
+    {
+     "name": "NORTH",
+     "from": "IRVINE HARBOUR",
+     "way": "the coast to Barassie, then the railway through Troon",
+     "line": [
+      [55.61083, -4.69861],
+      [55.60415, -4.69574],
+      [55.59416, -4.6778],
+      [55.57818, -4.66257],
+      [55.56112, -4.65812],
+      [55.56174, -4.65153],
+      [55.55987, -4.65097],
+      [55.54469, -4.65692],
+      [55.538, -4.6477]
+     ]
+    },
+    {
+     "name": "SOUTH",
+     "from": "DOONFOOT (MILLENNIUM BRIDGE)",
+     "way": "the coast, across the harbour of Ayr",
+     "line": [[55.44028, -4.65083], [55.46767, -4.64077], [55.47373, -4.63219]]
+    }
+   ]
+  }
+ }
+}

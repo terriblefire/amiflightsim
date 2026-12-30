@@ -123,9 +123,9 @@ static void wild(controls_t *c)
 
 static void press_knob(gps_t *g, const scene_t *s, flight_t *f, int *open)
 {
-	const knob k = (knob)any(KNOB_WIND + 1);
+	const knob k = (knob)any(KNOB_PLAN + 1);
 
-	if (k == KNOB_PROC || k == KNOB_WIND)
+	if (k == KNOB_PROC || k == KNOB_WIND || k == KNOB_PLAN)
 		*open = 1;
 	if (g->page == GPS_WIND && k <= KNOB_RADIO) {
 		if (*open)

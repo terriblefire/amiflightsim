@@ -154,6 +154,24 @@ typedef struct {
 
 typedef struct { char name[16]; vec2 end[2]; } airway_t;        /* a piece of one, or of several */
 
+/* A place to find by eye, which an aerodrome sends visitors to. As in tools/visual.py, like lane_t. */
+typedef struct {
+	char name[40];
+	char airport[3][4];             /* whose it is; empty = no more */
+	vec2 at;
+} visual_t;
+
+/* A way in and out by eye, from the edge of a control zone to the airport. */
+typedef struct {
+	char airport[4], name[12];
+	int32_t width;                  /* metres, all of it */
+	int32_t ceiling;                /* feet: the AIP's limit in poor visibility, NOT what is cleared */
+	int32_t cleared;                /* feet: the most that usually is; 0 = not known */
+	int32_t left;                   /* keep the centre line on the left, not the right */
+	int32_t first, corners;
+	const vec2 *at;                 /* inwards; the file does not have this */
+} lane_t;
+
 typedef struct {
 	uint32_t objects;
 	object_t *object;
@@ -177,6 +195,10 @@ typedef struct {
 	airspace_t *airspace;
 	vec2 *corner;
 	airway_t *airway;
+	uint32_t visuals, lanes, lane_corners;
+	visual_t *visual;
+	lane_t *lane;
+	vec2 *lane_corner;
 	/* a square picture of the land in palette colours, its middle at 0, 0, south first */
 	int32_t map_size, map_cell;     /* cells across, metres across a cell */
 	uint8_t *map;

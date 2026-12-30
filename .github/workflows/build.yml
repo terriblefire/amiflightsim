@@ -64,6 +64,7 @@ jobs:
           path: |
             build/world/egpk.world
             build/world/egpk.nav
+            build/world/egpk.plans
             build/world/egpk.credits.txt
 
   # vLATEST is always what is on main and has passed: its tag moves, its links stay

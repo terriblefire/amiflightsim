@@ -12,9 +12,9 @@ static const uint8_t font[64][7] = {
 	/* $ */ { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
 	/* % */ { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
 	/* & */ { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
-	/* ' */ { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
-	/* ( */ { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
-	/* ) */ { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
+	/* ' */ { 0x04, 0x04, 0x08, 0x00, 0x00, 0x00, 0x00 },
+	/* ( */ { 0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02 },
+	/* ) */ { 0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08 },
 	/* * */ { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
 	/* + */ { 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 },
 	/* , */ { 0x00, 0x00, 0x00, 0x00, 0x0c, 0x04, 0x08 },
@@ -105,7 +105,7 @@ static int outside(const rect_t *c, int32_t x, int32_t y)
 	return (x < c->x0) | (x >= c->x1) << 1 | (y < c->y0) << 2 | (y >= c->y1) << 3;
 }
 
-/* Ends up to 30000 or so away. */
+/* Ends up to 30000 or so away. dots: 0, or how many pixels a dot has, a power of 2. */
 static void line(uint8_t *frame, const rect_t *c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t color, int dots)
 {
 	int a = outside(c, x0, y0), b = outside(c, x1, y1), n;
@@ -153,7 +153,7 @@ static void line(uint8_t *frame, const rect_t *c, int32_t x0, int32_t y0, int32_
 		const int flat = labs(dx) > labs(dy);
 
 		for (; n >= 0; n--, x += dx, y += dy)
-			if ((flat ? x : y) & 0x20000)
+			if ((flat ? x : y) & (int32_t)dots << 16)
 				frame[(y >> 16) * SCREEN_W + (x >> 16)] = color;
 		return;
 	}
@@ -168,5 +168,10 @@ void lcd_line(uint8_t *frame, const rect_t *c, int32_t x0, int32_t y0, int32_t x
 
 void lcd_dots(uint8_t *frame, const rect_t *c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t color)
 {
-	line(frame, c, x0, y0, x1, y1, color, 1);
+	line(frame, c, x0, y0, x1, y1, color, 2);
+}
+
+void lcd_dashes(uint8_t *frame, const rect_t *c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t color)
+{
+	line(frame, c, x0, y0, x1, y1, color, 4);
 }

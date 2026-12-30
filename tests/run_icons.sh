@@ -1,6 +1,6 @@
 #!/bin/sh
 # Starts what `make release` packed on an emulated A1200 as Workbench would, from the icon:
-# each version on its processor, in a drawer that is not the current one. A key ends it.
+# each version on its processor, in a drawer that is not the current one. Its menu ends it.
 AIMATIC=${AIMATIC:-$HOME/git/aimatic}
 export AIMATIC_HEADLESS=1 AIMATIC_RUN_FRAMES=3000 AIMATIC_FSUAE="$PWD/tests/fsuae.sh"
 
@@ -22,8 +22,10 @@ icons RUN AmiFS AmiFS-$1 >>out.txt"
 	echo "icon $1 $2: started and ended"
 }
 
-try 030 "" "down:45 up:45" & a=$!
-try 060 "" "down:45 up:45" & b=$!
+# Esc, and up from the top of the menu to its last line
+quit="down:45 up:45 wait:50 down:4c up:4c wait:15 down:44 up:44"
+try 030 "" "$quit" & a=$!
+try 060 "" "$quit" & b=$!
 # a requester says so; left Amiga and V presses its button
 try 030 egpk.nav "down:66 down:34 up:34 up:66" & c=$!
 bad=0
