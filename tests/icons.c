@@ -43,7 +43,7 @@ static int start(char *drawer, char *program)
 	CurrentDir(before);                     /* the program has to go there by itself */
 	if (code)
 		p = CreateNewProcTags(NP_Seglist, code, NP_FreeSeglist, FALSE, NP_Name, (ULONG)program,
-		                      NP_StackSize, 65536, NP_Input, 0, NP_Output, 0,
+		                      NP_StackSize, 262144, NP_Input, 0, NP_Output, 0,
 		                      NP_CloseInput, FALSE, NP_CloseOutput, FALSE, TAG_DONE);
 	if (p) {
 		arg.wa_Lock = lock;

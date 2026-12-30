@@ -16,7 +16,7 @@ from icon import DRAWER, PROJECT, TOOL, aircraft, icon, leaf
 
 ROOT = Path(__file__).parent.parent
 BUILD, OUT = ROOT / "build", ROOT / "build/release"
-STACK = 65536
+STACK = 256 * 1024
 IMAGE = re.search(r"container: (\S+)", (ROOT / ".github/workflows/build.yml").read_text()).group(1)
 
 GUIDE = """\

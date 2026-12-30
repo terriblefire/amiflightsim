@@ -711,8 +711,9 @@ void gps_message(uint8_t *frame, const gps_t *g)
 {
 	if (!g->message)
 		return;
-	box(frame, 4, 4, 4 + LCD_W * 5 + 3, 15, YELLOW);
-	lcd_text(frame, 6, 6, "MSG N", 1, BLACK);
+	/* on the right: the radio has the left */
+	box(frame, SCREEN_W - 7 - LCD_W * 5, 4, SCREEN_W - 4, 15, YELLOW);
+	lcd_text(frame, SCREEN_W - 5 - LCD_W * 5, 6, "MSG N", 1, BLACK);
 }
 
 void gps_draw(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f, const nav_reading *nav)

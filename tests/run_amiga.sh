@@ -36,6 +36,8 @@ case $cpu in 68060) seen="680[46]0";; *) seen=$cpu;; esac
 grep -q "on a $seen" "$dir/amifs.log" || { echo "$cpu: ran on the wrong CPU, or not at all"; cat "$dir/amifs.log"; exit 1; }
 sed -n '3p' "$dir/amifs.log"
 bad=0
+# what main.c asks for, not the shell's 4096, which closing the screen once overran
+if grep -qx "stack: 262144" "$dir/amifs.log"; then echo "$cpu stack: right"; else echo "$cpu: too small a stack"; bad=1; fi
 if grep "^amifs:" "$dir/out.txt"; then bad=1; else echo "$cpu converter to bitplanes: right"; fi
 for set in frames world; do
 	if cmp "build/$set.host" "$dir/$set.raw"; then

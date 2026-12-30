@@ -29,8 +29,8 @@
 #include "render/panel.h"
 #include "render/render.h"
 
-/* libnix starts us with at least this much: the usual 4096 were nearly used up. */
-unsigned long __stack = 65536;
+/* libnix starts us with at least this much (see AMI_LDFLAGS): the usual 4096 are not enough. */
+unsigned long __stack = 256 * 1024;
 /* From an icon it takes us to the icon's drawer, and what we print goes here. */
 const char *__stdiowin = "NIL:";
 
@@ -119,9 +119,12 @@ static void bench(int rounds, const scene_t *scene)
 		}
 	log = fopen("amifs.log", "w");
 	if (log) {
+		const struct Task *us = FindTask(NULL);
+
 		fprintf(log, "AmiFS, %s build on a %s, %s\n", BUILD_CPU, cpu_name(),
 		        views == &world_views ? "scenery pack" : "test scene");
 		report(log, &t);
+		fprintf(log, "stack: %ld\n", (long)((UBYTE *)us->tc_SPUpper - (UBYTE *)us->tc_SPLower));
 		fclose(log);
 	}
 }

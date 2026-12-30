@@ -58,6 +58,8 @@ HOST_CFLAGS := -std=gnu99 -O2 -g $(WARN) $(SANITIZE) -fno-sanitize-recover=undef
 # in traffic.c went on with a pointer in a1 after a call that had changed a1.
 AMI_CFLAGS   = -std=gnu99 -O2 -fbbb=abcfhilmnprsz0 -fomit-frame-pointer -m$(1) -msoft-float -noixemul $(WARN) \
                -Isrc -DBUILD_CPU=\"$(1)\" -MMD -MP
+# __stkinit: what gives us the stack that __stack asks for; libnix leaves it out unless it is named
+AMI_LDFLAGS  = -m$(1) -msoft-float -noixemul -Wl,-u,___stkinit
 
 HOST_CORE := $(CORE:src/%.c=build/host/%.o) build/host/sintab.o $(HOST_LOOPS)
 
@@ -117,7 +119,7 @@ build/$(2)/%.o: src/%.s
 	$$(VASM) -Fhunk -m$(1) -quiet -I$$(NDK_INC) -o $$@ $$<
 
 build/amifs.$(2): $$(OBJS_$(2))
-	$$(CC68) -m$(1) -msoft-float -noixemul -s -Wl,-Map=$$@.map -o $$@ $$(OBJS_$(2))
+	$$(CC68) $$(call AMI_LDFLAGS,$(1)) -s -Wl,-Map=$$@.map -o $$@ $$(OBJS_$(2))
 	@if grep -Eo '$$(BAD_SYMS)' $$@.map | sort -u | grep .; then \
 		echo "error: $$@ links the routines above"; rm -f $$@; exit 1; fi
 
@@ -127,7 +129,7 @@ build/$(2)/flights.o: tests/flights.c
 
 # the very objects of the program, but for its screen, keys and clock
 build/flights.$(2): $$(filter-out $$(AMIGA_C:src/%.c=build/$(2)/%.o),$$(OBJS_$(2))) build/$(2)/flights.o
-	$$(CC68) -m$(1) -msoft-float -noixemul -Wl,-Map=$$@.map -o $$@ $$^
+	$$(CC68) $$(call AMI_LDFLAGS,$(1)) -Wl,-Map=$$@.map -o $$@ $$^
 endef
 $(eval $(call AMIGA_VERSION,68030,030))
 $(eval $(call AMIGA_VERSION,68060,060))
