@@ -13,7 +13,7 @@
 #include "core/gps.h"
 #include "core/world.h"
 #include "render/panel.h"
-#include "render/render.h"
+#include "render/fill.h"
 
 int test_flight(void);                  /* test_flight.c */
 

@@ -25,6 +25,18 @@ static inline int32_t fx_mulshift(int32_t a, int32_t b, int bits)
 
 static inline int32_t fx_mul14(int32_t a, int32_t b) { return fx_mulshift(a, b, 14); }
 
+/* n / d without its fraction, for d > 0 and a result that fits: the short division, little
+ * more than half the time of the long one */
+static inline int16_t fx_div16(int32_t n, int16_t d)
+{
+#ifdef __m68k__
+	__asm("divs.w %1,%0" : "+d"(n) : "dm"(d) : "cc");
+	return (int16_t)n;
+#else
+	return (int16_t)(n / d);
+#endif
+}
+
 /* num / den as a 0..32768 fraction, for 0 <= num <= den, den > 0 */
 static inline int32_t fx_ratio15(uint32_t num, uint32_t den)
 {

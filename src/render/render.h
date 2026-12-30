@@ -32,11 +32,6 @@ void turned_matrix(matrix_t *out, const matrix_t *view, const camera_t *at);    
 #define CLIP_PLANES 5
 unsigned clip_outcode(const cvec *v);
 int clip_face(cvec *a, cvec *b, int n, unsigned planes, const cvec **out);  /* scratch: n + CLIP_PLANES each */
-void project(spt *out, const cvec *v);
-
-/* span.c */
-enum { FILL_BACK, FILL_EMPTY, FILL_DONE };      /* seen from behind; covers no pixel; drawn */
-int fill_poly(uint8_t *frame, const spt *p, int n, uint8_t color);
 
 /* sky.c */
 void draw_sky(uint8_t *frame, const matrix_t *m);

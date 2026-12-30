@@ -1,6 +1,6 @@
 /* Sky and distant ground: the window cut into bands parallel to the horizon. */
 #include "core/palette.h"
-#include "render/render.h"
+#include "render/fill.h"
 
 /* Each cut adds at most one corner to the 4 of the window. */
 #define BANDS       8
