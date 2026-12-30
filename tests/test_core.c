@@ -427,6 +427,179 @@ static void test_world(void)
 	}
 }
 
+static void turn(gps_t *g, knob k, int times, const scene_t *s, const vec3 *pos)
+{
+	while (times--)
+		gps_turn(g, k, s, pos);
+}
+
+static const airspace_t *find_airspace(const scene_t *s, const char *name)
+{
+	uint32_t i;
+
+	for (i = 0; i < s->airspaces; i++)
+		if (!strcmp(s->airspace[i].name, name))
+			return &s->airspace[i];
+	return NULL;
+}
+
+static const alert_t *find_alert(const gps_t *g, const scene_t *s, const char *name)
+{
+	int i;
+
+	for (i = 0; i < g->alerts; i++)
+		if (!strcmp(s->airspace[g->alert[i].space].name, name))
+			return &g->alert[i];
+	return NULL;
+}
+
+/* All airspaces once. */
+static void look_round(gps_t *g, const scene_t *s, const flight_t *f)
+{
+	uint32_t i;
+
+	for (i = 0; i < s->airspaces; i += 4)
+		gps_update(g, s, f);
+}
+
+/* Flying to the traffic zone from the west at 100 knots: what is said, and when. */
+static void test_alerts(const scene_t *s)
+{
+	const double knot = 1852.0 / 3600;
+	const alert_t *a;
+	flight_t f;
+	gps_t g;
+	int metres, last = 0, i;
+
+	memset(&f, 0, sizeof f);
+	f.pos.z = (fix8)(1000 * 0.3048 * 256);
+	f.v[0] = (int32_t)(100 * knot * 65536);
+	f.heading = f.cam.heading = DEG(90);
+	f.pos.x = FIX8(-40000);
+	gps_open(&g, s, &f.pos);
+	look_round(&g, s, &f);
+	look_round(&g, s, &f);
+	CHECK(!find_alert(&g, s, "PRESTWICK ATZ") && !g.message, "a message from 40 km");
+	for (metres = -40000; metres < 8000; metres += 200) {
+		const double edge = -4630 - metres;     /* to its edge; the zone is about round the runway's middle */
+		int is;
+
+		f.pos.x = FIX8(metres);
+		look_round(&g, s, &f);
+		a = find_alert(&g, s, "PRESTWICK ATZ");
+		is = a ? a->status : AIR_CLEAR;
+		if (fabs(edge) > 500 && metres < 4000) {
+			const double seconds = edge / (100 * knot);
+			const int want = edge < 0 ? AIR_INSIDE : edge < 3704 ? AIR_NEAR_AHEAD : seconds < 600 ? AIR_AHEAD : AIR_CLEAR;
+
+			if (fabs(edge - 3704) > 300 && fabs(seconds - 600) > 15)
+				CHECK(is == want, "%d m from the zone: %d, not %d", (int)edge, is, want);
+			if (is == AIR_AHEAD)
+				CHECK(fabs(a->seconds - seconds) < 15, "%d s to go, not %.0f", (int)a->seconds, seconds);
+		}
+		if (is && !last)
+			CHECK(g.message, "no message");
+		last = is;
+		for (i = 1; i < g.alerts; i++)
+			CHECK(g.alert[i].status >= g.alert[i - 1].status, "they are not in order");
+	}
+	CHECK(last == AIR_NEAR, "just past it: %d", last);
+	gps_turn(&g, KNOB_MESSAGE, s, &f.pos);
+	CHECK(g.page == GPS_AIRSPACE && !g.message, "the message is not read");
+	gps_turn(&g, KNOB_ENTER, s, &f.pos);
+	CHECK(g.review == g.alert[0].space, "the first is not shown");
+	gps_turn(&g, KNOB_MESSAGE, s, &f.pos);
+	CHECK(g.page == GPS_MAP && g.review < 0, "N does not go back from there: page %d", g.page);
+	/* from the pointer and an airspace's page, and with the GPS closed */
+	turn(&g, KNOB_ENTER, 1, s, &f.pos);
+	turn(&g, KNOB_PAGE_UP, 3, s, &f.pos);
+	turn(&g, KNOB_ENTER, 1, s, &f.pos);
+	i = g.review;
+	turn(&g, KNOB_MESSAGE, 1, s, &f.pos);
+	CHECK(g.page == GPS_AIRSPACE && !g.pointing && g.review < 0, "N shows page %d", g.page);
+	turn(&g, KNOB_MESSAGE, 1, s, &f.pos);
+	CHECK(g.page == GPS_MAP && g.pointing && g.right == 3 && g.review == i && i >= 0, "N does not go back to the pointer");
+	turn(&g, KNOB_CLEAR, 2, s, &f.pos);
+	turn(&g, KNOB_PAGE_UP, 2, s, &f.pos);
+	turn(&g, KNOB_MORE, 1, s, &f.pos);
+	i = g.line;
+	CHECK(gps_messages(&g, 0) && g.page == GPS_AIRSPACE, "N does not open the GPS");
+	CHECK(!gps_messages(&g, 1) && g.page == GPS_RADIO && g.line == i, "N does not close it again");
+	CHECK(gps_messages(&g, 0) && gps_messages(&g, 0) && !gps_messages(&g, 1) && g.page == GPS_RADIO, "closed with M, and N twice");
+	turn(&g, KNOB_MESSAGE, 1, s, &f.pos);
+	turn(&g, KNOB_PAGE_DOWN, 1, s, &f.pos);
+	turn(&g, KNOB_MESSAGE, 2, s, &f.pos);
+	CHECK(g.page == GPS_PROC, "back to page %d, not to the one after N", g.page);
+	f.pos.z = (fix8)(2400 * 0.3048 * 256);          /* over the top of it, with the margin */
+	f.pos.x = 0;
+	look_round(&g, s, &f);
+	CHECK(!find_alert(&g, s, "PRESTWICK ATZ") && find_alert(&g, s, "PRESTWICK CTR"), "over the zone");
+}
+
+/* Where things are said to be in the AIP, about the middle of runway 12/30 at Prestwick. */
+static void test_airspace(void)
+{
+	static const struct { const char *name; int east, north, under; } want[] = {
+		{ "PRESTWICK CTR", 0, 0, 1 }, { "PRESTWICK CTR", 0, 38000, 0 }, { "GLASGOW CTR", 5000, 38000, 1 },
+		{ "PRESTWICK ATZ", 4000, 0, 1 }, { "PRESTWICK ATZ", 5200, 0, 0 },       /* 2.5 miles */
+		{ "PRESTWICK ATZ", -3000, -3000, 1 }, { "PRESTWICK ATZ", -3600, -3600, 0 },
+		{ "SCOTTISH TMA 2", 0, 0, 1 },
+	};
+	const char *error;
+	const scene_t *s = world_open("build/world/egpk.world", &error);
+	uint32_t i;
+	int named = 0;
+
+	CHECK(s, "no scenery");
+	if (!s)
+		return;
+	for (i = 0; i < sizeof want / sizeof *want; i++) {
+		const airspace_t *a = find_airspace(s, want[i].name);
+		const vec3 pos = { FIX8(want[i].east), FIX8(want[i].north), 0 };
+
+		CHECK(a, "there is no %s", want[i].name);
+		if (a)
+			CHECK(gps_under(a, &pos) == want[i].under, "%s at %d, %d: %d", a->name, want[i].east, want[i].north, !want[i].under);
+	}
+	for (i = 0; i < s->airspaces; i++) {
+		const airspace_t *a = &s->airspace[i];
+
+		CHECK(a->low < 19500 && a->low < a->high, "%s from %d to %d", a->name, a->low, a->high);
+	}
+	for (i = 0; i < s->airways; i++)
+		named += strstr(s->airway[i].name, "P600") != NULL;
+	CHECK(named > 2, "airway P600 has %d pieces", named);
+	{
+		gps_t g;
+		const vec3 pos = { 0, 0, 0 };
+
+		gps_open(&g, s, &pos);
+		CHECK(g.page == GPS_MAP && !g.less && !g.pointing && g.review < 0, "the map begins with -%d", g.less);
+		turn(&g, KNOB_CLEAR, 3, s, &pos);
+		CHECK(g.less == 3 && !gps_drawn(&g, find_airspace(s, "PRESTWICK CTR")), "CLR three times: -%d", g.less);
+		turn(&g, KNOB_CLEAR, 1, s, &pos);
+		CHECK(!g.less && gps_drawn(&g, find_airspace(s, "PRESTWICK CTR")), "CLR four times: -%d", g.less);
+
+		/* pointing at Prestwick from the runway, and at what is over it */
+		turn(&g, KNOB_ENTER, 2, s, &pos);
+		CHECK(g.review >= 0 && !strcmp(s->airspace[g.review].name, "PRESTWICK ATZ"), "pointing shows %ld", (long)g.review);
+		CHECK(!strcmp(s->airspace[g.review].control, "PRESTWICK APPROACH") && s->airspace[g.review].khz == 129455,
+		      "it is with %s on %ld", s->airspace[g.review].control, (long)s->airspace[g.review].khz);
+		turn(&g, KNOB_MORE, 1, s, &pos);
+		CHECK(!strcmp(s->airspace[g.review].name, "PRESTWICK CTR"), "under that is %s", s->airspace[g.review].name);
+		turn(&g, KNOB_ENTER, 1, s, &pos);
+		CHECK(g.com_next == 129455 && !g.tune_vloc, "standby %ld", (long)g.com_next);
+		turn(&g, KNOB_CLEAR, 1, s, &pos);
+		CHECK(g.review < 0 && g.pointing, "back to the pointer");
+		turn(&g, KNOB_PAGE_UP, 50, s, &pos);
+		CHECK(g.page == GPS_MAP && g.right == 19, "the pointer stops at %d", g.right);
+		turn(&g, KNOB_CLEAR, 1, s, &pos);
+		CHECK(!g.pointing && !g.less, "the pointer is gone");
+	}
+	test_alerts(s);
+	world_close();
+}
+
 static int find_station(const scene_t *s, const char *name)
 {
 	uint32_t i;
@@ -587,12 +760,6 @@ static void test_nav(void)
 		fly_ils(s, ils[k]);
 	}
 	world_close();
-}
-
-static void turn(gps_t *g, knob k, int times, const scene_t *s, const vec3 *pos)
-{
-	while (times--)
-		gps_turn(g, k, s, pos);
 }
 
 static void test_gps(void)
@@ -1779,7 +1946,7 @@ int main(int argc, char **argv)
 {
 	static const struct { const char *name; void (*run)(void); } parts[] = {
 		{ "maths", test_maths }, { "matrix", test_matrix }, { "clip", test_clip },
-		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "nav", test_nav }, { "gps", test_gps }, { "approach", test_approach }, { "atc", test_atc }, { "traffic", test_traffic }, { "world", test_world }, { "flight", test_flying },
+		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "nav", test_nav }, { "gps", test_gps }, { "airspace", test_airspace }, { "approach", test_approach }, { "atc", test_atc }, { "traffic", test_traffic }, { "world", test_world }, { "flight", test_flying },
 	};
 	size_t i;
 

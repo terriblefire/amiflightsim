@@ -44,7 +44,7 @@ void testframe_draw(uint8_t *frame, const views_t *views, int n, const scene_t *
 		n -= views->count - TEST_GPS;
 		gps_open(&g, scene, &f.pos);
 		g.page = n % GPS_PAGES;
-		g.range = n;
+		g.range = n % GPS_RANGES;
 		g.line = n;
 		g.target = n;
 		if (n >= TEST_GPS - 2) {
@@ -59,6 +59,15 @@ void testframe_draw(uint8_t *frame, const views_t *views, int n, const scene_t *
 			g.view = n & 1 ? PROC_PLAN : PROC_LIST;
 			g.group = n % 3;
 		}
+		g.less = n / 5 % 3;
+		if (g.page == GPS_AIRSPACE || n == GPS_PAGES + GPS_MAP)         /* what is near, one of them, and pointing at one */
+			for (i = 0; i < (int)scene->airspaces; i++)
+				gps_update(&g, scene, &f);
+		g.line = g.page == GPS_AIRSPACE ? 0 : g.line;
+		g.pointing = n == GPS_PAGES + GPS_MAP;
+		g.message = n & 1;
+		if (n == GPS_PAGES + GPS_AIRSPACE)
+			g.review = (int)(scene->airspaces / 2);
 		g.use_gps = n < GPS_PAGES;
 		g.from.x = g.from.y = g.from.z = 0;
 		gps_read(&nav, &g, scene, &f.pos, f.cam.heading);

@@ -12,6 +12,8 @@
  *   long     radio beacons, and then each: a station_t
  *   long     airports, runways, radio channels, and then all of each: airport_t and so on
  *   long     procedures, points, and then all of each: procedure_t without its last, waypoint_t
+ *   long     airspaces, corners, pieces of airway, and then all of each: airspace_t up to its corners,
+ *            vec2, airway_t
  */
 #include <stddef.h>
 #include <stdio.h>
@@ -23,7 +25,7 @@
 
 #define MAGIC     0x41465357L
 #define NAV_MAGIC 0x4146534eL
-#define VERSION   9
+#define VERSION   10
 
 static scene_t scene;
 static camera_t start;
@@ -209,6 +211,60 @@ static int get_procedures(FILE *in)
 	return 1;
 }
 
+static int get_airspace(FILE *in)
+{
+	const size_t head = offsetof(airspace_t, corners) + sizeof(int32_t), text = offsetof(airspace_t, khz);
+	int32_t n[3], k;
+	uint32_t i;
+
+	if (!get_longs(in, n, 3) || n[0] < 0 || n[1] < 0 || n[2] < 0)
+		return 0;
+	scene.airspace = calloc((size_t)n[0] + 1, sizeof *scene.airspace);
+	if (!scene.airspace)
+		return 0;
+	for (i = 0; i < (uint32_t)n[0]; i++) {
+		airspace_t *a = &scene.airspace[i];
+
+		if (fread(a, text, 1, in) != 1 || !get_longs(in, &a->khz, (head - text) / 4))
+			return 0;
+		a->name[27] = a->letter[3] = a->control[23] = 0;
+		if (a->kind < 0 || a->kind >= AIR_KINDS || a->low_above < 0 || a->low_above > ABOVE_LEVEL || a->high_above < 0
+		    || a->high_above > ABOVE_LEVEL || a->corners < 3 || !within(a->first, a->corners, (uint32_t)n[1]))
+			return 0;
+	}
+	scene.corner = get_array(in, sizeof *scene.corner, (size_t)n[1]);
+	scene.airway = get_array(in, sizeof *scene.airway, (size_t)n[2]);
+	if (!scene.corner || !scene.airway)
+		return 0;
+	scene.airspaces = (uint32_t)n[0];
+	scene.corners = (uint32_t)n[1];
+	scene.airways = (uint32_t)n[2];
+	swap32(scene.corner, scene.corners * 2);
+	for (i = 0; i < scene.airways; i++) {
+		swap32(scene.airway[i].end, 4);
+		scene.airway[i].name[15] = 0;
+	}
+	for (i = 0; i < scene.airspaces; i++) {
+		airspace_t *a = &scene.airspace[i];
+		vec2 low, high;
+
+		a->at = &scene.corner[a->first];
+		low = high = a->at[0];
+		for (k = 1; k < a->corners; k++) {
+			const vec2 *c = &a->at[k];
+
+			if (c->x < low.x) low.x = c->x;
+			if (c->y < low.y) low.y = c->y;
+			if (c->x > high.x) high.x = c->x;
+			if (c->y > high.y) high.y = c->y;
+		}
+		a->centre.x = low.x / 2 + high.x / 2;
+		a->centre.y = low.y / 2 + high.y / 2;
+		a->reach = (high.x / 2 - low.x / 2 > high.y / 2 - low.y / 2 ? high.x / 2 - low.x / 2 : high.y / 2 - low.y / 2) + 2;
+	}
+	return 1;
+}
+
 static int get_holds(FILE *in)
 {
 	int32_t n;
@@ -288,7 +344,7 @@ static const char *get_nav(const char *path)
 		error = damaged;
 	else if (head[1] != VERSION)
 		error = other_version;
-	else if (!get_stations(in) || !get_airports(in) || !get_procedures(in))
+	else if (!get_stations(in) || !get_airports(in) || !get_procedures(in) || !get_airspace(in))
 		error = damaged;
 	fclose(in);
 	return error;
@@ -386,6 +442,9 @@ void world_close(void)
 	free(scene.route);
 	free(scene.way);
 	free(scene.hold);
+	free(scene.airspace);
+	free(scene.corner);
+	free(scene.airway);
 	scene.object = NULL;
 	scene.station = NULL;
 	scene.airport = NULL;
@@ -399,6 +458,10 @@ void world_close(void)
 	scene.way = NULL;
 	scene.hold = NULL;
 	scene.holds = 0;
+	scene.airspace = NULL;
+	scene.corner = NULL;
+	scene.airway = NULL;
+	scene.airspaces = scene.corners = scene.airways = 0;
 	scene.fleets = scene.routes = scene.ways = 0;
 	scene.procedures = scene.waypoints = 0;
 	scene.objects = scene.stations = scene.airports = scene.strips = scene.channels = 0;

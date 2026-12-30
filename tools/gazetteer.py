@@ -1,7 +1,7 @@
 #!/usr/bin/env python3.11
 """Make the gazetteer of a country, data/<country>/gazetteer.json: its aerodromes, beacons and ILS
-approaches. All countries have the same form; how to get at the data of one is in tools/<country>.py,
-whose gazetteer() gives what is in main() below.
+approaches; and beside it airspace.json, with its airspace and airways, which make_world.py uses. All countries have the same form; how to get at the data of one is in tools/<country>.py,
+whose gazetteer() and airspace() give what is in main() below.
 
   gazetteer.py uk            (or `make gazetteer COUNTRY=uk`), for each new edition of its AIP"""
 import importlib
@@ -10,10 +10,22 @@ import math
 import sys
 from pathlib import Path
 
+from airspace import KINDS, faults
+
 ROOT = Path(__file__).resolve().parent.parent
 FAR = 40                        # miles from a runway to where its approach starts: more must be a mistake
+WARNING = "For AmiFS only. May be wrong, and goes out of date. NEVER USE IT FOR REAL NAVIGATION."
+ABOUT_AIRSPACE = {
+    "warning": WARNING,
+    "units": "Positions are latitude, longitude; distances in nautical miles; bearings are true.",
+    "kinds": KINDS,
+    "heights": "'low' and 'high' are [feet, above what]: 'sea', 'ground', or 'level' for a flight level (FL85 is 8500)",
+    "control": "who answers for it, on 'mhz'; there may be other frequencies",
+    "edge": "in order: points; arcs, clockwise if 'to' is the greater bearing; circles",
+    "airway": "its legs: [from, to, low, high]. The names are in 'points'",
+}
 ABOUT = {
-    "warning": "For AmiFS only. May be wrong, and goes out of date. NEVER USE IT FOR REAL NAVIGATION.",
+    "warning": WARNING,
     "units": "Altitudes and elevations in feet above the sea, distances in nautical miles, lengths in metres, "
              "MHz (NDBs: kHz). Positions are latitude, longitude. 'course' is true, all else magnetic.",
     "beacon": {"miles": "how far it is good for, where the source says so"},
@@ -55,8 +67,27 @@ def miles(a, b):
     return 60 * math.hypot(a[0] - b[0], (a[1] - b[1]) * math.cos(math.radians(a[0])))
 
 
+def write(country, name, data):
+    path = ROOT / "data" / country / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text(data) + "\n")
+    return path.relative_to(ROOT)
+
+
+def airspace(source, country):
+    a = source.airspace()
+    spaces = sorted(a["airspace"], key=lambda s: (s["kind"], s["ident"]))
+    if wrong := faults(spaces, a["airways"], a["points"]):
+        raise SystemExit("\n".join(wrong))
+    path = write(country, "airspace.json", {**{k: a[k] for k in ("country", "date", "source", "terms")}, **ABOUT_AIRSPACE,
+                                            "airspace": spaces, "airways": a["airways"], "points": a["points"]})
+    print(f"{path}: {len(spaces)} airspaces, {len(a['airways'])} airways")
+
+
 def main(country):
-    g = importlib.import_module(country).gazetteer()
+    source = importlib.import_module(country)
+    airspace(source, country)
+    g = source.gazetteer()
     aerodromes, beacons = dict(sorted(g["aerodromes"].items())), sorted(g["beacons"], key=lambda b: (b["ident"], b["kind"]))
     runways = [(a, n, r) for a, d in aerodromes.items() for n, r in d.get("runways", {}).items()]
     approaches = [(a, n, r, p) for a, n, r in runways for p in r.get("approaches", [])]
@@ -67,10 +98,7 @@ def main(country):
     out = {"country": g["country"], "date": g["date"], "source": g["source"], "terms": g["terms"], **ABOUT,
            "ils_without_approach": [f"{a} {n}" for a, n, r in runways if "ils" in r and "approaches" not in r],
            "charts_not_read": g["charts_not_read"], "aerodromes": aerodromes, "beacons": beacons}
-    path = ROOT / "data" / country / "gazetteer.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text(out) + "\n")
-    print(f"{path.relative_to(ROOT)}: {len(aerodromes)} aerodromes, {len(runways)} runway directions, "
+    print(f"{write(country, 'gazetteer.json', out)}: {len(aerodromes)} aerodromes, {len(runways)} runway directions, "
           f"{sum('ils' in r for *_, r in runways)} ILSs, {len(approaches)} approaches, {len(beacons)} beacons")
     print("ILS but no approach:", ", ".join(out["ils_without_approach"]) or "none")
 

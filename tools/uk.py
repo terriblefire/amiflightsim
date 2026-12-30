@@ -1,13 +1,20 @@
 """The United Kingdom for tools/gazetteer.py: NATS's digital data set, and its ILS charts as read by
 uk_charts.py. With the Channel Islands and the Isle of Man, which are in the same AIP."""
 import re
+import xml.etree.ElementTree as ET
+import zipfile
 
 import uk_charts as charts
-from aixm import first, lat_lon, read_features
+import shapely
+import shapely.ops
+
+from airspace import KINDS, metres
+from aixm import HREF, first, lat_lon, read_features
 from gazetteer import known, miles
-from nav import FOOT, airport_names, equipment, reach_miles, read_frequencies, read_runways
+from nav import EMERGENCY, FOOT, airport_names, equipment, reach_miles, read_frequencies, read_runways
 
 AIP = charts.AIP
+DATE = f"{charts.AIRAC[:4]}-{charts.AIRAC[4:6]}-{charts.AIRAC[6:]}"
 SOURCE = ("(c) NATS, from the UK AIP: selected, converted and simplified from its digital data set, and read from its "
           "approach charts by program. NATS has not checked it and does not endorse it.")
 TERMS = "https://nats-uk.ead-it.com/cms-nats/opencms/en/agb/"
@@ -86,5 +93,137 @@ def gazetteer():
             "approaches": [approach(c) for c in read.values() if (c["airport"], c["runway"]) == (r["airport"], r["name"])]})
     if systems:
         raise SystemExit(f"ILSs without a runway: {[s['ident'] for s in systems.values()]}")
-    return dict(country="United Kingdom", date=f"{charts.AIRAC[:4]}-{charts.AIRAC[4:6]}-{charts.AIRAC[6:]}",
+    return dict(country="United Kingdom", date=DATE,
                 source=SOURCE, terms=TERMS, charts_not_read=unread, aerodromes=aerodromes, beacons=beacons)
+
+
+def _kind(a):
+    """As in airspace.KINDS; None for what does not concern a pilot here: areas for drones, for planning
+    flights, for gas and kites, and those that cover all of the country."""
+    kind, name = first(a, "type"), first(a, "name", default="")
+    if kind == "R" and re.match(r"EGR\dU", first(a, "designator")):
+        return None
+    if kind == "RAS":
+        if name.endswith("LOCAL FLYING ZONE"):
+            return "LFZ"
+        return next((k for k in ("ATZ", "TMZ", "RMZ") if re.search(rf"\b{k}\b", name)), None)
+    kind = kind.removeprefix("OTHER:")
+    return kind if kind in KINDS else None
+
+
+def _controllers():
+    """{airspace: (who answers, MHz)}: the first that is given."""
+    data, out = read_features(AIP), {}
+    for kind in ("AirTrafficControlService", "InformationService", "AirTrafficManagementService"):
+        for service in data[kind].values():
+            who = first(service, "call-sign", "CallsignDetail", "callSign")
+            channels = [data["RadioCommunicationChannel"].get(c, {}) for c in service.get("radioCommunication", [])]
+            mhz = [float(first(c, "frequencyTransmission", default=0)) for c in channels]
+            mhz = [m for m in mhz if 118 <= m < 137 and round(m * 1000) != EMERGENCY]
+            for a in service.get("clientAirspace", []) if who and mhz else []:
+                out.setdefault(a, (who, mhz[0]))
+    return out
+
+
+def _limit(volume, which):
+    """In feet, flight levels too; the second is what it is above."""
+    value, unit = first(volume, which + "Limit"), first(volume, which + "Limit_uom")
+    if value is None:
+        return None
+    above = {"SFC": "ground", "MSL": "sea", "STD": "level"}[first(volume, which + "LimitReference")]
+    return [round(float(value)) * (100 if unit == "FL" else 1), above]
+
+
+def _segments(curve):
+    """The parts of an edge, in the order they come: read_features() does not keep that."""
+    out = []
+    for segments in (e for e in curve.iter() if e.tag.endswith("}segments")):
+        for part in segments:
+            at = [[float(v) for v in p.text.split()] for p in part.iter() if p.tag.endswith("}pos")]
+            number = {e.tag.split("}")[1]: e for e in part}
+            if "radius" not in number:
+                out += [p for i, p in enumerate(at) if (i or not out or p != out[-1])]
+                continue
+            unit = {"[nmi_i]": 1, "m": 1 / 1852, "km": 1 / 1.852, "[ft_i]": 0.3048 / 1852}[number["radius"].get("uom")]
+            arc = {"round": at[0], "miles": round(float(number["radius"].text) * unit, 4)}
+            if "startAngle" in number:
+                arc |= {"from": round(float(number["startAngle"].text), 3), "to": round(float(number["endAngle"].text), 3)}
+            out.append(arc)
+    return out
+
+
+def _between(border, a, b):
+    """The stretch of a border or coast from near a to near b."""
+    line = shapely.LineString(border)
+    i, j = (line.project(shapely.Point(p)) for p in (a, b))
+    part = [list(p) for p in shapely.ops.substring(line, i, j).coords]      # backwards if i > j
+    if max(metres(part[0], a), metres(part[-1], b)) > 1000:
+        raise SystemExit(f"the border is not near {a} or {b}")
+    return part
+
+
+def _airways():
+    """{name: [from, to, lowest, highest]...} and where the points are."""
+    data = read_features(AIP)
+    routes, points = {}, {}
+    for s in data["RouteSegment"].values():
+        ends = []
+        for end in ("start", "end"):
+            at = first(s, end, "EnRouteSegmentPoint")
+            point = data["DesignatedPoint"].get(first(at, "pointChoice_fixDesignatedPoint")) \
+                or data["Navaid"][first(at, "pointChoice_navaidSystem")]
+            ends.append(first(point, "designator"))
+            points[ends[-1]] = place(point)
+        r = data["Route"][first(s, "routeFormed")]
+        name = "".join(first(r, k, default="") for k in ("designatorPrefix", "designatorSecondLetter", "designatorNumber"))
+        routes.setdefault(name, []).append([*ends, _limit(s, "lower"), _limit(s, "upper")])
+    return {k: _in_order(v) for k, v in sorted(routes.items())}, dict(sorted(points.items()))
+
+
+def _in_order(legs):
+    """From one end of the airway to the other; there may be gaps."""
+    left, out = sorted(legs), []
+    while left:
+        ends = {g[1] for g in left}
+        leg = next((g for g in left if out and g[0] == out[-1][1]), None) or next((g for g in left if g[0] not in ends), left[0])
+        left.remove(leg)
+        out.append(leg)
+    return out
+
+
+def airspace():
+    """What tools/gazetteer.py asks of a country, too."""
+    borders, edges = {}, {}
+    with zipfile.ZipFile(AIP) as z, z.open(next(n for n in z.namelist() if "_FULL_" in n and n.endswith(".xml"))) as f:
+        for _, e in ET.iterparse(f):
+            if e.tag.endswith("}hasMember"):
+                for feature in e:
+                    kind = feature.tag.split("}")[1]
+                    if kind in ("Airspace", "GeoBorder"):
+                        ident = next(c.text.strip() for c in feature if c.tag.endswith("}identifier"))
+                        if kind == "GeoBorder":
+                            borders[ident] = _segments(feature)
+                        else:
+                            edges[ident] = [c.attrib[HREF].removeprefix("urn:uuid:") if HREF in c.attrib else _segments(c)
+                                            for c in feature.iter() if c.tag.endswith("}curveMember")]
+                e.clear()
+    out, controllers = [], _controllers()
+    for ident, a in read_features(AIP)["Airspace"].items():
+        if not (kind := _kind(a)):
+            continue
+        parts = [p for p in edges[ident] if p]
+        edge = []
+        for i, part in enumerate(parts):
+            if isinstance(part, str):
+                part = _between(borders[part], parts[i - 1][-1], parts[(i + 1) % len(parts)][0])
+            edge += [p for p in part if not edge or p != edge[-1]]
+        if len(edge) > 1 and edge[0] == edge[-1]:
+            edge.pop()
+        volume = first(a, "geometryComponent", "AirspaceGeometryComponent", "theAirspaceVolume", "AirspaceVolume")
+        out.append(known({
+            "ident": first(a, "designator"), "name": first(a, "name"), "kind": kind,
+            "class": first(a, "class", "AirspaceLayerClass", "classification"),
+            **dict(zip(("control", "mhz"), controllers.get(ident, ()))), "low": _limit(volume, "lower"), "high": _limit(volume, "upper"),
+            "edge": [p if isinstance(p, dict) else [round(v, 5) for v in p] for p in edge]}))
+    airways, points = _airways()
+    return dict(country="United Kingdom", date=DATE, source=SOURCE, terms=TERMS, airspace=out, airways=airways, points=points)

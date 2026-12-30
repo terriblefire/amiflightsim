@@ -9,9 +9,16 @@
 #include "core/flight.h"
 #include "core/nav.h"
 
-enum { GPS_NAV, GPS_MAP, GPS_NEAREST, GPS_RADIO, GPS_PROC, GPS_PAGES,
+enum { GPS_NAV, GPS_MAP, GPS_NEAREST, GPS_RADIO, GPS_PROC, GPS_AIRSPACE, GPS_PAGES,
        GPS_WIND = GPS_PAGES };          /* not one of the unit's own: how the weather is set */
 enum { PROC_KINDS, PROC_LIST, PROC_START, PROC_PLAN };      /* what the procedures page shows */
+
+
+/* Airspace at our height, with a margin: we are in it, within 2 miles of it or not, and on the way
+ * into it in the next 10 minutes or not. The most urgent first. */
+enum { AIR_CLEAR, AIR_INSIDE, AIR_NEAR_AHEAD, AIR_NEAR, AIR_AHEAD };
+#define GPS_ALERTS 9
+typedef struct { int32_t space; int status; int32_t seconds; } alert_t;         /* seconds: to go, if ahead */
 
 /* Its knobs and buttons. */
 typedef enum {
@@ -20,7 +27,9 @@ typedef enum {
 	KNOB_SWAP,                      /* its standby frequency into use, and back */
 	KNOB_PAGE_DOWN, KNOB_PAGE_UP,
 	KNOB_LESS, KNOB_MORE,           /* the map's range, or the line in a list */
-	KNOB_ENTER,                     /* the line's frequency to standby */
+	KNOB_ENTER,                     /* the line's frequency to standby; on the map, a pointer, and what it points at */
+	KNOB_CLEAR,                     /* back; on the map, less of it */
+	KNOB_MESSAGE,                   /* the airspace page, which the message is about, and back */
 	KNOB_DIRECT,                    /* straight to the line's place */
 	KNOB_SOURCE,                    /* the needles show: GPS or the navigation radio */
 	KNOB_COURSE,                    /* the VOR course straight to the beacon */
@@ -36,6 +45,15 @@ typedef struct {
 	int use_gps;                    /* what the needles show */
 	angle_t course;                 /* dialled in for a VOR */
 	int page, range, line;
+	int less;                       /* how much is left out of the map, 0 to 3 */
+	int pointing, right, ahead;     /* with the map's pointer, so many 24ths of the range from us */
+	int review;                     /* the airspace whose page is shown, -1 = none */
+	angle_t track;                  /* which way the map has up */
+	alert_t alert[GPS_ALERTS];      /* the most urgent first */
+	int alerts;
+	uint32_t checked;               /* how many airspaces were looked at for that */
+	int message;                    /* something came up that has not been looked at */
+	struct { int page, line, pointing, review, closed; } back;      /* what was shown before that; page -1 = nothing */
 	int target;                     /* place flown to, -1 = none */
 	vec3 from;                      /* where that course began */
 	int view, group, pick;          /* of the procedures page; the kind and the one being chosen */
@@ -67,6 +85,8 @@ typedef struct {
 
 void gps_open(gps_t *g, const scene_t *s, const vec3 *pos);
 void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos);
+/* KNOB_MESSAGE for a GPS that may be off the screen: returns whether it is on it now. */
+int gps_messages(gps_t *g, int open);
 void gps_update(gps_t *g, const scene_t *s, const flight_t *f);         /* every frame */
 int gps_goal(const gps_t *g, const scene_t *s, place_t *out);           /* flown to; 0 = nothing */
 int gps_next(const procedure_t *p, int leg);    /* -1 after the last */
@@ -82,6 +102,11 @@ int32_t gps_feet(fix8 z);                       /* a height, to the nearest ten 
 enum { LINE_SURFACE = WIND_LAYERS - 1, LINE_GUSTS, LINE_SHEAR, LINE_BURST, WIND_LINES };
 void gps_wind(const gps_t *g, wind_t *w, knob k, const scene_t *s, const vec3 *pos);
 void gps_read(nav_reading *out, const gps_t *g, const scene_t *s, const vec3 *pos, angle_t heading);
+
+int gps_under(const airspace_t *a, const vec3 *pos);     /* we are in it, or it is above or below us */
+int gps_drawn(const gps_t *g, const airspace_t *a);      /* on the map, as it is set */
+vec3 gps_pointer(const gps_t *g, const vec3 *pos);      /* where the pointer is */
+int32_t gps_pointed(const gps_t *g, const scene_t *s, const vec3 *pos, int n); /* the airspace there, the n-th if they lie over one another; -1 = none */
 
 int gps_places(const scene_t *s);
 int gps_place(const scene_t *s, int n, place_t *out);   /* 0 = that number is not a place */

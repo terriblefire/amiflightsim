@@ -106,7 +106,7 @@ static int outside(const rect_t *c, int32_t x, int32_t y)
 }
 
 /* Ends up to 30000 or so away. */
-void lcd_line(uint8_t *frame, const rect_t *c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t color)
+static void line(uint8_t *frame, const rect_t *c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t color, int dots)
 {
 	int a = outside(c, x0, y0), b = outside(c, x1, y1), n;
 	int32_t dx, dy, x, y;
@@ -116,6 +116,13 @@ void lcd_line(uint8_t *frame, const rect_t *c, int32_t x0, int32_t y0, int32_t x
 
 		if (a & b)
 			return;
+		if (labs(x1 - x0) > 0x7fff || labs(y1 - y0) > 0x7fff) {         /* too long for the sums below */
+			x = x0 + (x1 - x0) / 2;
+			y = y0 + (y1 - y0) / 2;
+			line(frame, c, x0, y0, x, y, color, dots);
+			line(frame, c, x, y, x1, y1, color, dots);
+			return;
+		}
 		if (out & 12) {
 			y = out & 4 ? c->y0 : c->y1 - 1;
 			x = x0 + (x1 - x0) * (y - y0) / (y1 - y0);
@@ -142,6 +149,24 @@ void lcd_line(uint8_t *frame, const rect_t *c, int32_t x0, int32_t y0, int32_t x
 		dx = dx * 65536 / n;
 		dy = dy * 65536 / n;
 	}
+	if (dots) {                             /* by place, so that they go on from one line to the next */
+		const int flat = labs(dx) > labs(dy);
+
+		for (; n >= 0; n--, x += dx, y += dy)
+			if ((flat ? x : y) & 0x20000)
+				frame[(y >> 16) * SCREEN_W + (x >> 16)] = color;
+		return;
+	}
 	for (; n >= 0; n--, x += dx, y += dy)
 		frame[(y >> 16) * SCREEN_W + (x >> 16)] = color;
+}
+
+void lcd_line(uint8_t *frame, const rect_t *c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t color)
+{
+	line(frame, c, x0, y0, x1, y1, color, 0);
+}
+
+void lcd_dots(uint8_t *frame, const rect_t *c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t color)
+{
+	line(frame, c, x0, y0, x1, y1, color, 1);
 }

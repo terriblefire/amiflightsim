@@ -11,6 +11,8 @@ typedef struct { int x0, y0, x1, y1; } rect_t;          /* x1, y1 are past the e
 void lcd_fill(uint8_t *frame, const rect_t *r, uint8_t color);
 /* tall = 2 draws every line twice. No letter may stick out of the frame. */
 void lcd_text(uint8_t *frame, int x, int y, const char *s, int tall, uint8_t ink);
+/* the same, dotted */
+void lcd_dots(uint8_t *frame, const rect_t *clip, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t color);
 void lcd_line(uint8_t *frame, const rect_t *clip, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t color);
 
 #endif

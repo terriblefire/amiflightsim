@@ -57,8 +57,10 @@ static void one_frame(const flight_t *f, const nav_reading *nav, const atc_t *ra
 	render_draw(frame);
 	t2 = timer_ticks();
 	panel_radio(frame, nav);
-	if (radio)
+	if (radio) {
 		atc_draw(frame, radio, g, f, menu);
+		gps_message(frame, g);
+	}
 	panel_update(frame, f, nav, fps10);
 	t3 = timer_ticks();
 	video_show(frame);
@@ -197,12 +199,19 @@ static void fly(const scene_t *scene, int tell, char **aloft)
 				menu = 0;
 				fresh = 1;
 			}
-		if (input_pressed(KEY_M))
+		if (input_pressed(KEY_M)) {
 			fresh = open = !open;
+			gps.back.closed = 0;
+		}
 		while (input_knob(&k)) {
 			/* out of sight, only what the line over the view shows */
 			if (k == KNOB_PROC || k == KNOB_WIND)
 				open = 1;
+			if (k == KNOB_MESSAGE) {
+				open = gps_messages(&gps, open);
+				fresh = 1;
+				continue;
+			}
 			if (k == KNOB_ENTER && !open) { /* it is Return */
 				const wind_t weather = f.weather;
 

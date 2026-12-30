@@ -12,6 +12,143 @@
 
 const int16_t gps_range[GPS_RANGES] = { 5, 10, 20, 50, 100, 200, 350, 600 };
 
+int gps_under(const airspace_t *a, const vec3 *pos)
+{
+	const int32_t x = pos->x >> 13, y = pos->y >> 13;       /* 32 m: products of these fit for 1000 km */
+	int32_t i, k;
+	int in = 0;
+
+	if (labs(pos->x - a->centre.x) > a->reach || labs(pos->y - a->centre.y) > a->reach)
+		return 0;
+	for (i = 0, k = a->corners - 1; i < a->corners; k = i++) {
+		const int32_t x0 = (a->at[k].x >> 13) - x, y0 = (a->at[k].y >> 13) - y;
+		const int32_t x1 = (a->at[i].x >> 13) - x, y1 = (a->at[i].y >> 13) - y;
+
+		/* does this side cross the line from us to the east? */
+		if ((y0 > 0) != (y1 > 0) && (x0 * (y1 - y0) - y0 * (x1 - x0) > 0) == (y1 > y0))
+			in = !in;
+	}
+	return in;
+}
+
+int gps_drawn(const gps_t *g, const airspace_t *a)
+{
+	if (a->kind >= AIR_RESTRICTED)
+		return g->less < 3;
+	return g->less < 2 && (a->kind != AIR_ATZ || g->range <= 4) && (a->kind > AIR_RMZ || !g->less);
+}
+
+vec3 gps_pointer(const gps_t *g, const vec3 *pos)
+{
+	const int32_t step = gps_range[g->range] * 1852L * 256 / 240;
+	const int32_t right = g->right * step, ahead = g->ahead * step;
+	vec3 p = *pos;
+
+	p.x += fx_mul14(right, fx_cos(g->track)) + fx_mul14(ahead, fx_sin(g->track));
+	p.y += fx_mul14(ahead, fx_cos(g->track)) - fx_mul14(right, fx_sin(g->track));
+	return p;
+}
+
+int32_t gps_pointed(const gps_t *g, const scene_t *s, const vec3 *pos, int n)
+{
+	const vec3 p = gps_pointer(g, pos);
+	uint32_t i;
+
+	for (i = s->airspaces; i-- > 0; )       /* those on top first */
+		if (gps_drawn(g, &s->airspace[i]) && gps_under(&s->airspace[i], &p) && !n--)
+			return (int32_t)i;
+	return -1;
+}
+
+#define MARGIN 200                      /* feet over and under it */
+#define NEAR   (2 * 1852 / 32)
+
+/* How it is with one airspace. Everything is in units of 32 m, seen along our track. */
+static alert_t judge(const airspace_t *a, const flight_t *f)
+{
+	const int32_t feet = gps_feet(f->pos.z);
+	const int32_t reach = flight_ground_knots(f) * 1852L / 6 / 32;  /* in 10 minutes */
+	const angle_t track = flight_track(f);
+	const int16_t s = fx_sin(track), c = fx_cos(track);
+	const int32_t far = ((reach > NEAR ? reach : NEAR) + 2) << 13;
+	alert_t out = { 0, AIR_CLEAR, 0 };
+	int32_t r0 = 0, a0 = 0, first = reach + 1, i;
+	int near = 0;
+
+	if (feet > a->high + MARGIN || (feet < a->low - MARGIN && a->low_above != ABOVE_GROUND)
+	    || labs(f->pos.x - a->centre.x) - far > a->reach || labs(f->pos.y - a->centre.y) - far > a->reach)
+		return out;
+	if (gps_under(a, &f->pos)) {
+		out.status = feet <= a->high && (feet >= a->low || a->low_above == ABOVE_GROUND) ? AIR_INSIDE : AIR_NEAR;
+		return out;
+	}
+	for (i = -1; i < a->corners; i++) {
+		const vec2 *p = &a->at[i < 0 ? a->corners - 1 : i];
+		const int32_t x = (p->x - f->pos.x) >> 13, y = (p->y - f->pos.y) >> 13;
+		const int32_t r1 = fx_mul14(x, c) - fx_mul14(y, s), a1 = fx_mul14(x, s) + fx_mul14(y, c);
+
+		if (i >= 0) {
+			const int32_t dr = r1 - r0, da = a1 - a0;
+
+			if ((r0 > 0) != (r1 > 0)) {     /* it crosses our track */
+				const int32_t at = a0 - r0 * da / dr;
+
+				if (at >= 0 && at < first)
+					first = at;
+			}
+			if (!near && !((r0 > NEAR && r1 > NEAR) || (r0 < -NEAR && r1 < -NEAR) || (a0 > NEAR && a1 > NEAR) || (a0 < -NEAR && a1 < -NEAR))) {
+				const int32_t length2 = dr * dr + da * da, along = -(r0 * dr + a0 * da);
+
+				if (along <= 0)
+					near = r0 * r0 + a0 * a0 < NEAR * NEAR;
+				else if (along >= length2)
+					near = r1 * r1 + a1 * a1 < NEAR * NEAR;
+				else
+					near = labs(r0 * a1 - r1 * a0) < NEAR * (int32_t)fx_isqrt((uint32_t)length2);
+			}
+		}
+		r0 = r1;
+		a0 = a1;
+	}
+	if (first <= reach && reach > 0) {
+		out.status = near ? AIR_NEAR_AHEAD : AIR_AHEAD;
+		out.seconds = first * 600 / reach;
+	} else if (near)
+		out.status = AIR_NEAR;
+	return out;
+}
+
+static void watch_airspace(gps_t *g, const scene_t *s, const flight_t *f)
+{
+	const int32_t space = (int32_t)(g->checked % s->airspaces);
+	alert_t now = judge(&s->airspace[space], f);
+	int i, was = AIR_CLEAR;
+
+	now.space = space;
+	for (i = 0; i < g->alerts; i++)         /* take it out, and put it where it belongs now */
+		if (g->alert[i].space == space) {
+			was = g->alert[i].status;
+			g->alerts--;
+			memmove(&g->alert[i], &g->alert[i + 1], (size_t)(g->alerts - i) * sizeof *g->alert);
+			break;
+		}
+	if (now.status) {
+		for (i = g->alerts; i > 0 && (g->alert[i - 1].status > now.status
+		                              || (g->alert[i - 1].status == now.status && g->alert[i - 1].seconds > now.seconds)); i--)
+			;
+		if (i < GPS_ALERTS) {
+			if (g->alerts < GPS_ALERTS)
+				g->alerts++;
+			memmove(&g->alert[i + 1], &g->alert[i], (size_t)(g->alerts - 1 - i) * sizeof *g->alert);
+			g->alert[i] = now;
+			/* not for where we begin, nor on the ground */
+			if (g->checked >= s->airspaces && !f->on_ground && (!was || (now.status == AIR_INSIDE && was != AIR_INSIDE)))
+				g->message = 1;
+		}
+	}
+	g->checked++;
+}
+
 int gps_places(const scene_t *s)
 {
 	return (int)(s->airports + s->stations);
@@ -129,7 +266,7 @@ void gps_open(gps_t *g, const scene_t *s, const vec3 *pos)
 	memset(g, 0, sizeof *g);
 	g->com = g->com_next = COM_LOW;
 	g->vloc = g->vloc_next = VLOC_LOW;
-	g->target = g->proc = g->leg = -1;
+	g->target = g->proc = g->leg = g->review = g->back.page = -1;
 	g->page = GPS_MAP;
 	g->range = 3;
 	g->tune_vloc = 1;
@@ -339,6 +476,70 @@ static void proc_enter(gps_t *g, const scene_t *s, const vec3 *pos)
 	fly_leg(g, s, g->start, pos, a->kind != PROC_DEPARTURE);
 }
 
+int gps_messages(gps_t *g, int open)
+{
+	g->message = 0;
+	if (open && g->page == GPS_AIRSPACE && g->back.page >= 0) {
+		g->page = g->back.page;
+		g->line = g->back.line;
+		g->pointing = g->back.pointing;
+		g->review = g->back.review;
+		g->back.page = -1;
+		return !g->back.closed;
+	}
+	if (g->back.page < 0 && (g->page != GPS_AIRSPACE || !open)) {
+		g->back.page = g->page;
+		g->back.line = g->line;
+		g->back.pointing = g->pointing;
+		g->back.review = g->review;
+	}
+	g->back.closed = !open;
+	g->page = GPS_AIRSPACE;
+	g->line = g->pointing = 0;
+	g->review = -1;
+	return 1;
+}
+
+/* The page of an airspace, and the map's pointer, have the knobs first: 0 = they have no use for this one. */
+static int turn_airspace(gps_t *g, knob k, const scene_t *s, const vec3 *pos)
+{
+	const int n = k == KNOB_MORE || k == KNOB_PAGE_UP ? 1 : -1;
+
+	if (k == KNOB_CLEAR && (g->review >= 0 || g->pointing)) {
+		if (g->review < 0)
+			g->pointing = 0;
+		g->review = -1;
+	} else if (g->review >= 0 && k == KNOB_ENTER) {
+		if (s->airspace[g->review].khz)
+			standby(g, 0, s->airspace[g->review].khz);
+	} else if (g->review >= 0 && (k == KNOB_LESS || k == KNOB_MORE)) {
+		int32_t space = -1;
+
+		if (g->line + n >= 0)
+			space = g->pointing ? gps_pointed(g, s, pos, g->line + n) : g->line + n < g->alerts ? g->alert[g->line + n].space : -1;
+		if (space >= 0) {
+			g->review = space;
+			g->line += n;
+		}
+	} else if (g->pointing && g->review < 0 && (k == KNOB_LESS || k == KNOB_MORE)) {
+		if (g->ahead + n >= -12 && g->ahead + n <= 23)
+			g->ahead += n;
+	} else if (g->pointing && g->review < 0 && (k == KNOB_PAGE_DOWN || k == KNOB_PAGE_UP)) {
+		if (g->right + n >= -19 && g->right + n <= 19)
+			g->right += n;
+	} else if (g->pointing && k == KNOB_ENTER) {
+		g->line = 0;
+		g->review = gps_pointed(g, s, pos, 0);
+	} else {
+		if (k == KNOB_PAGE_DOWN || k == KNOB_PAGE_UP || (k >= KNOB_DIRECT && k != KNOB_SOURCE && k != KNOB_COURSE)) {
+			g->review = g->back.page = -1;          /* to another page */
+			g->pointing = 0;
+		}
+		return 0;
+	}
+	return 1;
+}
+
 void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos)
 {
 	const station_t *b;
@@ -346,6 +547,8 @@ void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos)
 	line_t l;
 	int n;
 
+	if (turn_airspace(g, k, s, pos))
+		return;
 	switch (k) {
 	case KNOB_MHZ_DOWN: case KNOB_MHZ_UP: case KNOB_KHZ_DOWN: case KNOB_KHZ_UP:
 		if (g->tune_vloc)
@@ -406,16 +609,30 @@ void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos)
 		} else if (g->page == GPS_PROC) {
 			if (g->line + n >= 0 && g->line + n < proc_lines(g, s))
 				g->line += n;
-		}
+		} else if (g->line + n >= 0 && g->line + n < g->alerts)
+			g->line += n;
 		break;
 	case KNOB_ENTER:
 		if (g->page == GPS_PROC)
 			proc_enter(g, s, pos);
+		else if (g->page == GPS_MAP) {
+			g->pointing = 1;
+			g->right = 0;
+			g->ahead = 4;
+		} else if (g->page == GPS_AIRSPACE && g->line < g->alerts)
+			g->review = g->alert[g->line].space;
 		else if (g->page == GPS_NEAREST) {
 			if (gps_place(s, gps_nearest(s, pos, g->line), &p) && p.kind == NAV_VOR)
 				standby(g, 1, p.frequency);
 		} else if (g->page == GPS_RADIO && gps_line(s, gps_airport(s, pos), g->line, &l))
 			standby(g, l.vloc, l.frequency);
+		break;
+	case KNOB_CLEAR:
+		if (g->page == GPS_MAP)
+			g->less = (g->less + 1) % 4;
+		break;
+	case KNOB_MESSAGE:
+		gps_messages(g, 1);
 		break;
 	case KNOB_DIRECT:
 		if (g->page == GPS_PROC && g->view == PROC_PLAN && gps_plan(g, s, g->line) >= 0) {
@@ -585,6 +802,9 @@ void gps_update(gps_t *g, const scene_t *s, const flight_t *f)
 	int32_t left, lead = 0;
 	int next;
 
+	g->track = flight_track(f);
+	for (next = 0; next < 4 && s->airspaces; next++)        /* some at a time: a round takes a second or two */
+		watch_airspace(g, s, f);
 	if (g->leg < 0)
 		return;
 	a = &s->procedure[g->proc];

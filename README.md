@@ -40,6 +40,7 @@ It needs `m68k-amigaos-gcc`, `vasmm68k_mot`, Python 3.11, and `~/git/aimatic` fo
 | B | brakes |
 | M | the GPS and radios, on and off |
 | P | the GPS with its approaches |
+| N | the GPS with the airspace near and ahead, when it says MSG |
 | O | on an approach: go round |
 | Space | what to say on the talking radio; then the number of it |
 | W | set the wind, and again for what it means on the runways |
@@ -80,10 +81,23 @@ view while it is up, and the aircraft keeps flying. Its other keys are written b
 |---|---|
 | F1 F2 / F3 F4 | tune the standby frequency: MHz / kHz |
 | F5 | tune the other radio |
-| F7 F8 | page: course, map, nearest places, frequencies of the nearest airport, procedures |
+| F7 F8 | page: course, map, nearest places, frequencies of the nearest airport, procedures, airspace |
 | - = | map range, or the line in a list |
 | Return | the line's frequency to standby |
+| Return, on the map | a pointer: see below |
+| DEL or Backspace | back; on the map, less of it |
 | D | choose a place, and again to go straight there; on a loaded approach, straight to its point |
+
+The map has airspace in green, traffic zones dotted, and airways in grey. DEL takes things off it in three
+steps, shown after the range: first airways and the zones for transponders and radios, then controlled
+airspace, then all but the land and you. Nothing that only starts at FL195 or above is shown.
+
+To see what an airspace is, press Return for a pointer, move it with F7 F8 and - =, and press Return again:
+its page has its class, limits, and who controls it. There - = goes through those that lie over one another,
+Return puts the frequency on standby, and DEL goes back.
+
+MSG lights up when you come near an airspace at your height, or will be in it within ten minutes. N shows
+which: the page lists up to nine, the most urgent first. N again goes back to what you had before.
 
 The course page has DIS, DTK (the track you want), BRG, GS, TRK (the track you make good, with the
 wind's drift in it) and ETE. Turn until TRK is the same as DTK and you stay on the line.
@@ -139,6 +153,11 @@ does not, or that cannot be read, is listed in the output and in the file. The c
 not be passed on. For another country, write a `tools/<country>.py` like `tools/uk.py`.
 
 AmiFS does not use the gazetteer yet.
+
+The same command makes `data/<country>/airspace.json`: control zones and areas, aerodrome traffic zones, danger,
+prohibited and restricted areas, and the airways with their points. `make_world.py` puts what is within 60
+miles of the airport into the scenery for the GPS's map, unless it only starts at FL195 or above. Areas for
+drones, gas, kites and gliders, and those used only to plan flights, are not in the file.
 
 ## Flying it from a script
 

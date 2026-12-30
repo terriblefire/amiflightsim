@@ -27,7 +27,8 @@ PID = ROOT / "build/drive.pid"
 KEYS = dict(zip("1234567890-=", range(0x01, 0x0d))) | dict(zip("QWERTYUIOP[]", range(0x10, 0x1c)))
 KEYS |= dict(zip("ASDFGHJKL", range(0x20, 0x29))) | dict(zip("ZXCVBNM,.", range(0x31, 0x3a)))
 KEYS |= {f"F{i + 1}": 0x50 + i for i in range(10)}
-KEYS |= {"RETURN": 0x44, "ESC": 0x45, "UP": 0x4c, "DOWN": 0x4d, "RIGHT": 0x4e, "LEFT": 0x4f, "SPACE": 0x40}
+KEYS |= {"RETURN": 0x44, "ESC": 0x45, "UP": 0x4c, "DOWN": 0x4d, "RIGHT": 0x4e, "LEFT": 0x4f, "SPACE": 0x40,
+         "DEL": 0x46}
 
 
 def running():

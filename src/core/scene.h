@@ -132,6 +132,28 @@ typedef struct {
 	int32_t course;                 /* of that runway, either way */
 } hold_t;
 
+typedef struct { fix8 x, y; } vec2;
+
+/* A piece of airspace. The kinds in the order they are drawn, as in tools/airspace.py. */
+enum { AIR_TMZ, AIR_RMZ, AIR_TMA, AIR_CTA, AIR_CTR, AIR_LFZ, AIR_ATZ, AIR_RESTRICTED, AIR_DANGER, AIR_PROHIBITED, AIR_KINDS };
+enum { ABOVE_SEA, ABOVE_GROUND, ABOVE_LEVEL };          /* the last: it is a flight level */
+
+typedef struct {
+	char name[28];
+	char letter[4];                 /* its class, A to G; empty = has none */
+	char control[24];               /* who answers for it; empty = nobody */
+	int32_t khz;
+	int32_t kind;
+	int32_t low, low_above, high, high_above;       /* feet, ABOVE_... */
+	int32_t first, corners;
+	/* the file does not have the rest */
+	const vec2 *at;
+	vec2 centre;                    /* of a square round it all, */
+	fix8 reach;                     /* and from there to its sides */
+} airspace_t;
+
+typedef struct { char name[16]; vec2 end[2]; } airway_t;        /* a piece of one, or of several */
+
 typedef struct {
 	uint32_t objects;
 	object_t *object;
@@ -151,6 +173,10 @@ typedef struct {
 	way_t *way;
 	uint32_t holds;
 	hold_t *hold;
+	uint32_t airspaces, corners, airways;
+	airspace_t *airspace;
+	vec2 *corner;
+	airway_t *airway;
 	/* a square picture of the land in palette colours, its middle at 0, 0, south first */
 	int32_t map_size, map_cell;     /* cells across, metres across a cell */
 	uint8_t *map;
