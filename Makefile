@@ -232,7 +232,7 @@ gazetteer: .venv/ready $(FETCHED)
 	touch $@
 
 $(WORLD): tools/make_world.py tools/mesh.py tools/airfield.py tools/apt.py tools/nav.py tools/approach.py tools/aixm.py tools/procedures.py tools/routes.py data/EGPK-routes.json tools/airspace.py tools/visual.py $(wildcard data/*/airspace.json data/*/visual.json data/*/lanes.json data/*/information.json) $(FETCHED) src/core/palette.h src/core/palette.c .venv/ready
-	.venv/bin/python -W ignore tools/make_world.py EGPK --out $(SCENERY)
+	GDAL_CACHEMAX=256 MALLOC_ARENA_MAX=2 .venv/bin/python -W ignore tools/make_world.py EGPK --out $(SCENERY)
 
 $(PLANS): tools/make_plans.py tools/apt.py $(wildcard data/*/routes.json data/*/airspace.json data/*/gazetteer.json) $(FETCHED) .venv/ready
 	.venv/bin/python tools/make_plans.py EGPK --out $@

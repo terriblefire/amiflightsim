@@ -14,6 +14,7 @@ import math
 import multiprocessing
 import struct
 import sys
+import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from functools import lru_cache
@@ -83,6 +84,7 @@ PARTS = [
     ("england-wales", None),            # and the Isle of Man
 ]
 PACK = 13                               # tiles across each of the files of a part: with the first airport's tile in the middle of one
+BLUR_ROWS = 400                         # at once: each takes 16 bytes a point
 STRIP = 8                               # tiles: the grids are made in bands so high, side by side
 
 
@@ -96,9 +98,15 @@ def part_of(x, y):
     return next(n for n, (_, outline) in enumerate(PARTS) if not outline or shapely.Polygon(outline).contains(here))
 
 
-def in_parallel(job, todo, chunksize=1):
-    with ProcessPoolExecutor(mp_context=multiprocessing.get_context("fork")) as pool:
+def in_parallel(job, todo, chunksize=1, most=None):
+    with ProcessPoolExecutor(most, mp_context=multiprocessing.get_context("fork")) as pool:
         return list(pool.map(job, todo, chunksize=chunksize))
+
+
+def on_disk(dtype):
+    """A grid for the whole region, all 0. In a file without a name, which those we fork can write to as well: in memory they
+    would take 10 GB together, and the machines that build this have 16."""
+    return np.memmap(tempfile.TemporaryFile(), dtype, shape=region.shape)
 
 
 def strips_of(grid):
@@ -108,7 +116,7 @@ def strips_of(grid):
 
 
 def look_up(table, index):
-    out = np.empty(index.shape, table.dtype)
+    out = on_disk(table.dtype)
     for rows in strips_of(index):
         out[rows] = table[index[rows]]
     return out
@@ -140,9 +148,9 @@ def read_strip(k):
 
 def blur_strip(at):
     """The commonest kind of land around each point."""
-    lod, k = at
+    lod, r0 = at
     cells = max(3, round(COVER_BLUR[lod] / STEP) | 1)
-    r0, r1 = k * STRIP * N, min((k + 1) * STRIP * N, region.shape[0])
+    r1 = min(r0 + BLUR_ROWS, region.shape[0])
     low = max(0, r0 - cells)
     part = region.cover[low:r1 + cells]
     best, out = np.zeros(part.shape, np.float32) - 1, np.zeros(part.shape, np.uint8)
@@ -151,7 +159,7 @@ def blur_strip(at):
         more = share > best
         out[more] = kind
         np.maximum(best, share, out=best)
-    return lod, r0, out[r0 - low:r1 - low]
+    region.blurred[lod][r0:r1] = out[r0 - low:r1 - low]
 
 
 def water_outline(lod):
@@ -194,15 +202,14 @@ class Region:
     def fill(self):
         """Read it all; `region` must be this one."""
         strips = range(math.ceil(self.shape[0] / (STRIP * N)))
-        self.height, self.cover = np.zeros(self.shape, np.float32), np.zeros(self.shape, np.uint8)
-        with ThreadPoolExecutor(8) as pool:                 # GDAL does not bear being forked on a Mac
+        self.height, self.cover = on_disk(np.float32), on_disk(np.uint8)
+        with ThreadPoolExecutor(4) as pool:                 # GDAL does not bear being forked on a Mac
             list(pool.map(read_strip, strips))
         self.level_water()
-        self.blurred = [np.zeros(self.shape, np.uint8) for _ in range(LODS)]
-        for lod, r0, part in in_parallel(blur_strip, [(l, k) for l in range(LODS) for k in strips]):
-            self.blurred[lod][r0:r0 + len(part)] = part
+        self.blurred = [on_disk(np.uint8) for _ in range(LODS)]
+        in_parallel(blur_strip, [(l, r) for l in range(LODS) for r in range(0, self.shape[0], BLUR_ROWS)])
         self.water = []
-        for pieces in in_parallel(water_outline, range(LODS)):
+        for pieces in in_parallel(water_outline, range(LODS), most=2):
             lines = np.array([shapely.LineString(p) for p in pieces])
             tree = shapely.STRtree(lines)
             tree.query(shapely.Point(0, 0))     # it is only made now: before it is shared
@@ -223,8 +230,11 @@ class Region:
 
     def level_water(self):
         """Flatten lakes, and put the sea at 0."""
-        self.wet = wet = (self.cover == WATER) | (self.cover == 0)
-        label, count = ndimage.label(wet)
+        self.wet = wet = on_disk(bool)
+        for rows in strips_of(wet):
+            wet[rows] = (self.cover[rows] == WATER) | (self.cover[rows] == 0)
+        label = on_disk(np.int32)
+        count = ndimage.label(wet, output=label)
         cells = sum(np.bincount(label[rows].ravel(), minlength=count + 1) for rows in strips_of(label))
         cells[0] = 0
         area = cells * (STEP * STEP / 1e6)
