@@ -12,7 +12,7 @@ dir=build/$what/$cpu
 rm -rf "$dir"
 mkdir -p "$dir"
 cp "$exe" "$dir/amifs"
-[ "$what" = shot ] || cp build/world/egpk.world build/world/egpk.nav "$dir/"
+[ "$what" = shot ] || tests/put_scenery.sh "$dir"
 export AIMATIC_HEADLESS=1 AMIFS_CPU="$cpu" AIMATIC_FSUAE="$PWD/tests/fsuae.sh"
 
 if [ "$what" = shot ]; then
@@ -28,7 +28,7 @@ fi
 AIMATIC_RUN_FRAMES=${AIMATIC_RUN_FRAMES:-6000} \
 	"$AIMATIC/kit/amiga_run.sh" a1200 "$dir" "failat 21
 amifs TEST frames.raw >out.txt
-amifs TEST world.raw egpk.world >>out.txt
+amifs TEST world.raw scenery >>out.txt
 amifs BENCH >>out.txt"
 cat "$dir/out.txt"
 # Kickstart 3.1 takes a 68060 for a 68040 until its 68060.library is loaded

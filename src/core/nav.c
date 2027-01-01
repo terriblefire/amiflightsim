@@ -8,6 +8,20 @@
 #define VOR       1820
 #define GLIDE     127
 
+static int32_t map_turn, map_change;
+
+void nav_set_map(int32_t turn, int32_t change)
+{
+	map_turn = turn;
+	map_change = change;
+}
+
+angle_t nav_true(angle_t map, const vec3 *at)
+{
+	/* 8ths of a kilometre east: under 2^12 in any country, and the rest under 2^18 */
+	return (angle_t)(map + ((at->x >> 8) / 125 * (map_turn + (at->y >> 8) / 1000 * map_change) >> 19));
+}
+
 int32_t nav_distance(const vec3 *a, const vec3 *b)
 {
 	int32_t x = (a->x - b->x) >> 8, y = (a->y - b->y) >> 8, z = (a->z - b->z) >> 8;
@@ -101,7 +115,8 @@ void nav_read(nav_reading *out, const scene_t *s, int32_t frequency, angle_t cou
 		return;
 	out->kind = (int)b->kind;
 	memcpy(out->name, b->kind == NAV_ILS ? b->runway : b->ident, 4);
-	out->course = b->kind == NAV_ILS ? (angle_t)b->course : course;
+	out->course = b->kind == NAV_ILS ? (angle_t)b->course : (angle_t)(course - nav_true(0, &b->pos));
+	out->shown = nav_true(out->course, &b->pos);
 	out->bearing = nav_bearing(pos, &b->pos);
 	out->received = heard(b, pos);
 	if (b->has_dme) {

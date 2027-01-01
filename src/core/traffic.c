@@ -21,6 +21,7 @@
 #define JET_FROM   (-14 * MILE)
 #define JET_LEAVES (13 * MILE)
 #define JET_ROOM   1800                 /* metres of runway */
+#define PATIENCE   (120 * FLIGHT_HZ)
 #define THINK      10                   /* steps between decisions */
 #define M(v)       ((v) >> 8)
 
@@ -88,6 +89,18 @@ int traffic_on_runway(const traffic_t *t)
 	return -1;
 }
 
+int traffic_over_runway(const traffic_t *t)
+{
+	int i = traffic_on_runway(t);
+
+	if (i >= 0 || !t->airport)
+		return i;
+	for (i = 0; i < TRAFFIC; i++)
+		if (t->plane[i].leg == FLY_UPWIND && t->plane[i].round && M(t->plane[i].along) < 1500)
+			return i;
+	return -1;
+}
+
 int traffic_in_way(const traffic_t *t, int seconds)
 {
 	int i = traffic_on_runway(t);
@@ -119,7 +132,7 @@ const char *traffic_text(const traffic_t *t, int n, char s[64])
 	else if (p->leg == FLY_ROUTE)
 		snprintf(s, 64, "%s %ld MILES OUT", p->name, (labs(M(p->along)) + labs(M(p->side)) + MILE / 2) / MILE);
 	else
-		snprintf(s, 64, "%s %s", p->name, p->leg == FLY_FINAL ? "ON SHORT FINAL" : where[p->leg]);
+		snprintf(s, 64, "%s %s", p->name, p->leg == FLY_FINAL ? "ON SHORT FINAL" : p->leg == FLY_UPWIND && p->round ? "GOING AROUND" : where[p->leg]);
 	return s;
 }
 
@@ -157,6 +170,26 @@ static int liner(const traffic_t *t, int who)
 static int32_t gap(const traffic_t *t, int ahead, int behind)
 {
 	return liner(t, ahead) ? (t->plane[ahead].look == LOOK_HEAVY ? 120 : 100) : liner(t, behind) ? 85 : 65;
+}
+
+int traffic_heavier(const traffic_t *t, int n)
+{
+	const plane_t *p = &t->plane[n];
+
+	return liner(t, n) && strcmp(p->name, "TWIN OTTER") && strcmp(p->name, "SAAB");
+}
+
+static void leaves_wake(const traffic_t *t, int i, wake_t *w)
+{
+	if (traffic_heavier(t, i)) {
+		memcpy(w->name, t->plane[i].name, sizeof w->name);
+		w->at = t->steps;
+	}
+}
+
+int32_t traffic_since(const traffic_t *t, const wake_t *w)
+{
+	return w->at ? (int32_t)((t->steps - w->at) / FLIGHT_HZ) : 9999;
 }
 
 static int on_final(const traffic_t *t, int who)
@@ -449,6 +482,20 @@ static int32_t soonest(const traffic_t *t)
 	return least;
 }
 
+int32_t traffic_next(const traffic_t *t, int but, int *who)
+{
+	int32_t least = 9999;
+	int i;
+
+	*who = -1;
+	for (i = 0; t->airport && i < TRAFFIC; i++)
+		if (i != but && turned_in(t, i) && t->eta[i] < least) {
+			least = t->eta[i];
+			*who = i;
+		}
+	return least;
+}
+
 /* ---- flying */
 
 static void begin(plane_t *p, int leg, int32_t along, int32_t side, int32_t height, int track, int knots)
@@ -495,6 +542,7 @@ static void go_round(traffic_t *t, int i)
 	t->plane[i].leg = FLY_UPWIND;
 	t->plane[i].route = -1;
 	t->plane[i].cleared = 0;
+	t->plane[i].round = 1;
 	say(t, "%s, GOING AROUND", p->call);
 }
 
@@ -545,6 +593,7 @@ static int bring_in(traffic_t *t, int i, int32_t eta)
 	for (k = 0; k < t->coming_in; k++)
 		if (labs(t->eta[t->order[k]] - eta) < APART)
 			return 0;
+	t->eta[i] = eta;
 	if (route < 0) {
 		begin(p, FLY_FINAL, JET_FROM, 0, types[p->look].high, 0, types[p->look].fast);
 		p->route = -1;
@@ -678,7 +727,7 @@ static void decide(traffic_t *t, int i)
 			p->leg = FLY_DOWNWIND;
 		break;
 	case FLY_DOWNWIND:
-		if (along < TURN_IN && !t->changing && spare(t, i) >= 0
+		if (along < TURN_IN && !t->changing && (!t->promised || t->patience > PATIENCE) && spare(t, i) >= 0
 		    && (number < 2 || turned_in(t, t->order[number - 2])))
 			p->leg = FLY_BASE;
 		else if (along < TOO_FAR) {
@@ -703,7 +752,7 @@ static void decide(traffic_t *t, int i)
 		else if (along > -y->decide && along < 0 && p->height > p->floor
 		    && (traffic_on_runway(t) >= 0 || t->on_runway || number != 1 || p->height > (TOUCH - along) * 53 / 4 + FIX8(60)))
 			go_round(t, i);
-		else if (!p->cleared && number == 1 && t->eta[i] < 70 && traffic_on_runway(t) < 0 && !t->on_runway) {
+		else if (!p->cleared && number == 1 && (!t->promised || t->behind == i) && t->eta[i] < 70 && traffic_on_runway(t) < 0 && !t->on_runway) {
 			p->cleared = 1;
 			say(t, "%s, RUNWAY %s, CLEARED TO LAND", p->call, t->runway.name);
 		}
@@ -844,6 +893,8 @@ static void step(traffic_t *t, int i)
 		if (p->leg == FLY_TAKE_OFF && p->knots + p->ahead * 256 > y->lift * 256) {
 			p->leg = FLY_UPWIND;
 			p->knots += p->ahead * 256;
+			p->round = 0;
+			leaves_wake(t, i, &t->gone);
 		}
 		return;
 	}
@@ -865,6 +916,7 @@ static void step(traffic_t *t, int i)
 	p->height += p->leg == FLY_ROUTE || p->leg == FLY_OUT ? by : by > y->up ? y->up : by < -y->down ? -y->down : by;
 	if (p->leg == FLY_FINAL && p->height <= p->floor) {
 		p->leg = FLY_LANDED;
+		leaves_wake(t, i, &t->landed);
 		p->cleared = 0;
 		p->knots -= p->ahead * 256;
 	}
@@ -935,7 +987,7 @@ static int settled(const traffic_t *t)
 		    || (p->leg == FLY_ROUTE && t->eta[i] < 300) || (p->leg == FLY_UPWIND && types[p->look].liner && M(p->along) < 9000))
 			return 0;
 	}
-	return !t->final;
+	return !t->final && !t->promised && !t->on_runway;
 }
 
 static void watch_wind(traffic_t *t, const scene_t *s, const flight_t *f)
@@ -980,6 +1032,7 @@ static void find_airport(traffic_t *t, const scene_t *s, const flight_t *f)
 		return;
 	t->airport = best;
 	t->coming_in = t->changing = 0;
+	t->gone.at = t->landed.at = 0;
 	/* across the runway from us, if we are waiting beside it */
 	out_from(&r, &f->pos, &right);
 	t->aside = f->on_ground && right > 0 ? -ASIDE : ASIDE;
@@ -1035,6 +1088,7 @@ void traffic_update(traffic_t *t, const scene_t *s, const flight_t *f, uint32_t 
 		}
 		if (!t->airport)
 			continue;
+		t->patience = t->promised ? t->patience + 1 : 0;
 		if (t->steps % THINK == 0) {
 			traffic_sort(t, f);
 			next_liner(t);

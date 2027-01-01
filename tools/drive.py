@@ -1,9 +1,10 @@
 #!/usr/bin/env python3.11
 """Run AmiFS in an emulator and fly it from the command line.
 
-  drive.py start [--cpu 68060] [--window] [--at X,Y,FEET,HEADING]
+  drive.py start [--cpu 68060] [--window] [--silent] [--at X,Y,FEET,HEADING]
                              hidden, and at the holding point, unless told otherwise; X and Y in
-                             metres from the middle of the main runway
+                             metres from the middle of the main runway. It has its voice,
+                             if that is built, but not when --silent
   drive.py keys STEP...      M  a tap; G:25  held for 25/50 s; +A  held down until -A; wait:50
   drive.py shot FILE.png     what is on the Amiga's screen
   drive.py state             numbers: height, speed, needles...
@@ -51,8 +52,9 @@ def start(args):
     at = args[args.index("--at") + 1].replace(",", " ") if "--at" in args else ""
     shutil.copy(ROOT / f"build/amifs.{cpu[2:]}", HD / "amifs")
     shutil.copy(ROOT / "build/sendkeys", HD)
-    for kind in ("world", "nav", "plans"):
-        shutil.copy(ROOT / f"build/world/egpk.{kind}", HD)
+    if (ROOT / "build/AmiFS-voice").exists() and "--silent" not in args:
+        shutil.copy(ROOT / "build/AmiFS-voice", HD)
+    subprocess.run([ROOT / "tests/put_scenery.sh", HD], cwd=ROOT, check=True)
     (HD / "s/startup-sequence").write_text(f"run >NIL: sendkeys FOLLOW\namifs >out.txt REPORT {at}\n")
     aimatic = Path(os.environ.get("AIMATIC", Path.home() / "git/aimatic"))
     env = os.environ | {"AMIFS_CPU": cpu, "AIMATIC_FSUAE": str(ROOT / "tests/fsuae.sh"),

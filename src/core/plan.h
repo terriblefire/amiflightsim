@@ -77,6 +77,7 @@ int32_t plan_litres(int32_t seconds);
 /* The airspace it goes through that needs a clearance, in order: up to `most` numbers. Returns how many there are. */
 int plan_spaces(const plan_t *plan, const scene_t *s, int32_t *space, int most);
 void plan_load(const plan_t *plan, gps_t *g, const vec3 *pos);           /* into the GPS, and flown from its first point */
-const char *plan_height(int32_t feet, char s[12]);
+#define PLAN_HEIGHT 16
+const char *plan_height(int32_t feet, char s[PLAN_HEIGHT]);
 
 #endif

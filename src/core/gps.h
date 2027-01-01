@@ -121,6 +121,7 @@ int gps_drawn(const gps_t *g, const airspace_t *a);      /* on the map, as it is
 vec3 gps_pointer(const gps_t *g, const vec3 *pos);      /* where the pointer is */
 int32_t gps_pointed(const gps_t *g, const scene_t *s, const vec3 *pos, int n); /* the airspace there, the n-th if they lie over one another; -1 = none */
 
+void gps_to_visual(gps_t *g, const scene_t *s, int i, const vec3 *pos);  /* straight there */
 int gps_visuals_drawn(const gps_t *g);  /* the reference points, on the map as it is set */
 int gps_lanes_drawn(const gps_t *g);
 int gps_pointed_visual(const gps_t *g, const scene_t *s, const vec3 *pos);      /* the one at the pointer, -1 = none */
@@ -129,6 +130,7 @@ int gps_places(const scene_t *s);                       /* without the reference
 int gps_place(const scene_t *s, int n, place_t *out);   /* 0 = that number is not a place */
 int gps_nearest(const scene_t *s, const vec3 *pos, int rank);           /* number, or -1 */
 const airport_t *gps_airport(const scene_t *s, const vec3 *pos);        /* nearest one to talk to */
-int gps_line(const scene_t *s, const airport_t *a, int n, line_t *out); /* 0 = past the last */
+const info_t *gps_information(const scene_t *s, const vec3 *pos);       /* who gives information there; NULL = nobody */
+int gps_line(const scene_t *s, const airport_t *a, const vec3 *pos, int n, line_t *out); /* 0 = past the last */
 
 #endif

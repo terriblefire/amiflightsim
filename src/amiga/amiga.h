@@ -5,6 +5,7 @@
 #include <exec/types.h>
 #include <intuition/intuition.h>
 
+#include "core/atc.h"
 #include "core/flight.h"
 #include "core/menu.h"
 
@@ -35,6 +36,13 @@ void input_controls(controls_t *c);
 int files_list(char (**names)[MENU_NAME + 1]);  /* the saved flights, by name; how many. *names is its own, or NULL */
 const char *files_path(const char *name, char path[FILES_PATH]);
 void files_make_drawer(void);
+
+/* voice.c: AmiFS-voice, which speaks, if it is there */
+void voice_open(void);                          /* does not wait for it */
+void voice_close(void);
+void voice_before(atc_t *a);                    /* around each atc_update() */
+void voice_after(const atc_t *a);
+void voice_quiet(void);
 
 /* timer.c */
 int timer_open(void);

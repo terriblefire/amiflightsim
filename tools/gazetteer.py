@@ -1,7 +1,7 @@
 #!/usr/bin/env python3.11
 """Make the gazetteer of a country, data/<country>/gazetteer.json: its aerodromes, beacons and ILS
 approaches; and beside it airspace.json, with its airspace and airways, and visual.json, with its visual
-reference points, which make_world.py uses. All countries have the same form; how to get at the data of
+reference points, and information.json, with its flight information areas and squawk codes, which make_world.py uses. All countries have the same form; how to get at the data of
 one is in tools/<country>.py, whose gazetteer(), airspace() and visual_points() give what is in main() below.
 
   gazetteer.py uk            (or `make gazetteer COUNTRY=uk`), for each new edition of its AIP"""
@@ -25,6 +25,13 @@ ABOUT_AIRSPACE = {
     "control": "who answers for it, on 'mhz'; there may be other frequencies",
     "edge": "in order: points; arcs, clockwise if 'to' is the greater bearing; circles",
     "airway": "its legs: [from, to, low, high]. The names are in 'points'",
+}
+ABOUT_INFORMATION = {
+    "warning": WARNING,
+    "units": "Positions are latitude, longitude; heights in feet, the high ones flight levels.",
+    "areas": "who answers there by day, on 'mhz'; 'control': to flights by instruments it is that service's CONTROL",
+    "squawks": "of an airport: 'basic' for those who only want to be known, 'from' and 'to' for others",
+    "ifr": "those for flights by instruments, from and to",
 }
 ABOUT_POINTS = {
     "warning": WARNING,
@@ -110,9 +117,18 @@ def visual_points(source, country, aerodromes):
           ", ".join(sorted({a for p in points for a in p["for"]} - set(aerodromes))) or "none")
 
 
+def information(source, country):
+    a = json.loads((ROOT / "data" / country / "airspace.json").read_text())
+    areas, (squawks, ifr) = source.areas(), source.squawks()
+    path = write(country, "information.json", {**{k: a[k] for k in ("country", "date", "source", "terms")}, **ABOUT_INFORMATION,
+                                               "area": areas, "squawk": squawks, "ifr_squawk": ifr})
+    print(f"{path}: {len(areas)} information areas, squawk codes of {len(squawks)} airports")
+
+
 def main(country):
     source = importlib.import_module(country)
     airspace(source, country)
+    information(source, country)
     routes(source, country)
     g = source.gazetteer()
     aerodromes, beacons = dict(sorted(g["aerodromes"].items())), sorted(g["beacons"], key=lambda b: (b["ident"], b["kind"]))

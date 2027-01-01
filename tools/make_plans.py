@@ -3,14 +3,14 @@
 planning a flight: what src/core/plan.c reads. Everything is on the flat map of a scenery pack,
 whose middle is the airport given.
 
-    tools/make_plans.py EGPK --out build/world/egpk.plans"""
+    tools/make_plans.py EGPK --out build/world/uk.plans"""
 import argparse
 import json
 import struct
 from collections import deque
 from pathlib import Path
 
-from apt import flat_map, read_airports
+from apt import flat_map, ours, read_airports
 
 ROOT = Path(__file__).parent.parent
 VERSION = 1
@@ -83,8 +83,13 @@ def main():
         known.update(json.loads(path.with_name("gazetteer.json").read_text())["aerodromes"])
     ends = set(routes) | {b for d in routes.values() for b in d} | set(known)
     places = {}                 # {code: (name, position, feet)}
-    for a in read_airports(args.cache / "apt.dat.gz", lambda icao: icao in ends or icao[:2] in {e[:2] for e in ends} and len(icao) == 4):
-        if a.runways and a.icao.isalpha():
+    is_ours, letters = ours(args.cache / "airports.csv"), {e[:2] for e in ends}
+
+    def wanted(icao):           # all that the scenery has, and those abroad that have a real code
+        return icao in ends or len(icao) <= 4 and is_ours(icao) or len(icao) == 4 and icao.isalpha() and icao[:2] in letters
+
+    for a in read_airports(args.cache / "apt.dat.gz", wanted):
+        if a.runways:
             at = [sum(e[i] for r in a.runways for e in r[2]) / len(a.runways) / 2 for i in (1, 2)]
             places[a.icao] = a.name.upper(), at, a.elevation_ft
     places.update({i: (g["name"], g["at"], g.get("elevation") or 0) for i, g in known.items()})

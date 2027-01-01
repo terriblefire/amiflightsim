@@ -5,7 +5,7 @@ AIMATIC=${AIMATIC:-$HOME/git/aimatic}
 export AIMATIC_HEADLESS=1 AIMATIC_RUN_FRAMES=3000 AIMATIC_FSUAE="$PWD/tests/fsuae.sh"
 
 try() { # processor, what to leave out, steps
-	dir=build/icons-test/$1$2
+	dir=build/icons-test/$1$(basename "$2")
 	rm -rf "$dir"
 	mkdir -p "$dir"
 	cp -R build/release/AmiFS build/release/AmiFS.info build/icons build/sendkeys "$dir/"
@@ -27,7 +27,7 @@ quit="down:45 up:45 wait:50 down:4c up:4c wait:15 down:44 up:44"
 try 030 "" "$quit" & a=$!
 try 060 "" "$quit" & b=$!
 # a requester says so; left Amiga and V presses its button
-try 030 egpk.nav "down:66 down:34 up:34 up:66" & c=$!
+try 030 scenery/uk.nav "down:66 down:34 up:34 up:66" & c=$!
 bad=0
 for p in $a $b $c; do wait "$p" || bad=1; done
 exit $bad

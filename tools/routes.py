@@ -133,15 +133,17 @@ def simple(points, xy):
 LOOKS = {JET: 2, PROP: 3, HEAVY: 4}       # as in src/core/aircraft.h
 
 
-def pack(path, project):
-    """For the world file: hours, fleets, routes and their points."""
-    data = json.load(open(path))
+def pack(data, project, airports):
+    """For a world file with those airports: hours, fleets, routes and their points."""
     ways, routes = [], []
     for r in data["routes"]:
+        if r["airport"] not in airports:
+            continue
         routes.append(struct.pack(">4s4s4i", r["airport"].encode(), r["runway"].encode(), r["leaving"], r["flights"], len(ways), len(r["points"])))
         ways += [struct.pack(">4i", *(round(v * 256) for v in (*project(lon, lat), feet * 0.3048)), max(knots, 100))
                  for lon, lat, feet, knots in r["points"]]
-    fleets = [struct.pack(">4s12s2i", f["airport"].encode(), f["name"].encode()[:11], LOOKS[f["look"]], f["flights"]) for f in data["fleets"]]
+    fleets = [struct.pack(">4s12s2i", f["airport"].encode(), f["name"].encode()[:11], LOOKS[f["look"]], f["flights"])
+              for f in data["fleets"] if f["airport"] in airports]
     return struct.pack(">4i", data["hours"], len(fleets), len(routes), len(ways)) + b"".join(fleets + routes + ways)
 
 

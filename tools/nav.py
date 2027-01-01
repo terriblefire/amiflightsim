@@ -85,8 +85,8 @@ def reach_miles(navaid, parts):
     return _range([navaid] + [parts[k] for k in ("VOR", "NDB") if k in parts])
 
 
-def read_stations(aip, project, ground, reach):
-    """Beacons and ILSs within `reach` metres: ILSs first, then the nearest. Each has its name,
+def read_stations(aip, project, ground, inside):
+    """Beacons and ILSs where inside(x, y) says so: ILSs first, then the nearest. Each has its name,
     runway, what src/core/world.c reads, and for an ILS or another beacon what read_approaches wants."""
     data, runways = read_features(aip), read_runways(aip)
 
@@ -101,7 +101,7 @@ def read_stations(aip, project, ground, reach):
         if not main:
             continue                    # a DME alone: there is no radio for it
         lon, lat, xy = place(main)
-        if math.hypot(*xy) > reach:
+        if not inside(*xy):
             continue
         kind = ILS if "Localizer" in parts else VOR if "VOR" in parts else NDB
         s = dict(kind=kind, ident=first(n, "designator"), course=0.0, runway="", airport="", slope=0.0,
@@ -137,12 +137,14 @@ def read_stations(aip, project, ground, reach):
 def read_frequencies(aip, icao):
     """[(kHz, who answers)]"""
     data, names = read_features(aip), airport_names(aip)
-    found = {}
+    found, towers = {}, set()
     for service in [*data["AirTrafficControlService"].values(), *data["InformationService"].values()]:
         if icao not in (names.get(a) for a in service.get("clientAirport", [])):
             continue
         calls = [first(c, "CallsignDetail", "callSign", default="").split()[-1:] for c in service.get("call-sign", [])]
-        calls = [c[0] for c in calls if c and c[0] in CALLS]
+        # some go by the name of the place alone: "Biggin"
+        usual = {"TWR": "TOWER", "APP": "APPROACH"}.get(first(service, "type", default=""))
+        calls = [c[0] if c[0] in CALLS else usual for c in calls if c and (c[0] in CALLS or usual)]
         for i in service.get("radioCommunication", []) if calls else []:
             channel = data["RadioCommunicationChannel"][i]
             text = first(channel, "channel") or first(channel, "frequencyTransmission")
@@ -150,24 +152,47 @@ def read_frequencies(aip, icao):
                 continue
             # one service can be both tower and ground: the remarks tell which is which
             remarks = json.dumps(channel.get("annotation", "")).upper()
-            # the tower is promised some way up
-            ground = "GROUND" in calls and not re.search(r"NM/[\d,]+ ?FT", remarks)
+            # the tower is promised some way up, the ground no more than the height of a building
+            height = re.search(r"NM/([\d,]+) ?FT", remarks)
+            ground = "GROUND" in calls and not (height and int(height[1].replace(",", "")) > 500)
             who = "GROUND" if ground else "TOWER" if "TOWER" in calls else calls[0]
-            if khz not in found or CALLS.index(who) < CALLS.index(found[khz]):
-                found[khz] = who
-    return sorted(found.items(), key=lambda f: (CALLS.index(f[1]), f[0]))
+            found.setdefault(khz, set()).add(who)
+            if "TOWER" in calls:
+                towers.add(khz)
+    # one frequency can be several: the tower first, whose hours information fills
+    out = [(khz, "TOWER" if "TOWER" in who else min(who, key=CALLS.index)) for khz, who in found.items()]
+    if towers and "TOWER" not in (who for _, who in out):
+        raise ValueError(f"{icao} has a tower, but on none of {out}")
+    return sorted(out, key=lambda f: (CALLS.index(f[1]), f[0]))
 
 
-def read_airfields(path, aip, project, near, reach):
+# what FlightGear's words mean, and then its kinds where they say nothing: many a "tower" there is only a radio
+WORDS = [(r"\bAIR.?(GND|GROUND)|\bA/G|RADIO|\bRDO", "RADIO"), (r"TOWER|\bTWR", "TOWER"), (r"GROUND|\bGND", "GROUND"),
+         (r"DELIVERY|\bDEL\b", "DELIVERY"), (r"DIRECTOR", "DIRECTOR"), (r"RADAR|\bRDR", "RADAR"),
+         (r"INFO|ATIS|AFIS", "INFORMATION"), (r"APP|DEPARTURE|\bDEP\b", "APPROACH")]
+KINDS = {50: "INFORMATION", 52: "DELIVERY", 53: "GROUND", 55: "APPROACH", 56: "APPROACH"}
+
+
+def flightgear_calls(frequencies):
+    """The same calls as NATS has, one for a frequency: the tower, where it is that and more."""
+    found = {}
+    for khz, kind, text in frequencies:
+        who = next((w for words, w in WORDS if re.search(words, text.upper())), KINDS.get(kind, "RADIO"))
+        if khz not in found or who == "TOWER":
+            found[khz] = who
+    return sorted(((khz, who) for khz, who in found.items()), key=lambda f: (CALLS.index(f[1]), f[0]))
+
+
+def read_airfields(path, aip, project, near, inside, squawks):
     """The airports for the map, nearest first, packed: airports, runways, frequencies. Those that
-    NATS does not have, the small ones, are as FlightGear has them."""
+    NATS does not have, the small ones, are as FlightGear has them. squawks: {airport: its codes}."""
     known = {first(a, "designator"): a for a in read_features(aip)["AirportHeliport"].values()}
     runways_of = {}
     for r in read_runways(aip).values():
         runways_of.setdefault(r["airport"], []).append(np.array(project(*r["lonlat"])))
     found = []
     for a in read_airports(path, lambda name: True):
-        if not a.runways or abs(a.runways[0][2][0][1] - near[0]) > 3:
+        if not a.runways or abs(a.runways[0][2][0][1] - near[0]) > 10 or abs(a.runways[0][2][0][2] - near[1]) > 15 or len(a.icao) > 4:
             continue
         ends = [[np.array(project(e[2], e[1])) for e in r[2]] for r in a.runways]
         if a.icao in runways_of:                # not those closed since
@@ -178,8 +203,8 @@ def read_airfields(path, aip, project, near, reach):
         if not ends:
             continue
         x, y = np.mean([e for r in ends for e in r], axis=0)
-        if math.hypot(x, y) < reach:
-            name, high, khz = a.name.upper(), a.elevation_ft, a.frequencies
+        if inside(x, y):
+            name, high, khz = a.name.upper(), a.elevation_ft, flightgear_calls(a.frequencies)
             if a.icao in known:
                 name = first(known[a.icao], "name")
                 high = float(first(known[a.icao], "fieldElevation", default=high))
@@ -188,12 +213,11 @@ def read_airfields(path, aip, project, near, reach):
     airports, runways, frequencies = [], [], []
     found.sort(key=lambda f: f[0])
     for _, icao, name, at, ends, khz in found:
-        airports.append(struct.pack(">4s24s7i", icao.encode()[:4], name.encode("ascii", "ignore")[:23],
+        airports.append(struct.pack(">4s24s10i", icao.encode()[:4], name.encode("ascii", "ignore")[:23],
                                     *(round(v * 256) for v in at), len(runways), len(ends),
-                                    len(frequencies), len(khz)))
+                                    len(frequencies), len(khz),
+                                    *(int(squawks.get(icao, {}).get(k, "0"), 8) for k in ("basic", "from", "to"))))
         runways += [struct.pack(">4i", *(round(v * 256) for e in r for v in e)) for r in ends]
-        # the name of the place is on the page already
-        frequencies += [struct.pack(">i12s", f, who.upper().replace(name, "").strip().encode("ascii", "ignore")[:11])
-                        for f, who in khz]
+        frequencies += [struct.pack(">i12s", f, who.encode()) for f, who in khz]
         print(f"  {icao}{'' if icao in known else ' (FlightGear)'}: {len(ends)} runways,", ", ".join(f"{f / 1000:.3f} {who}" for f, who in khz) or "no radio")
     return airports, runways, frequencies

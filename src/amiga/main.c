@@ -1,11 +1,11 @@
 /* AmiFS on the Amiga.
- *   amifs            fly, over egpk.world if it is there or else the test scene:
+ *   amifs            fly, over the parts of a country in the drawer scenery, or else the test scene:
  *                    cursor keys or joystick = stick, A/Z power, comma/point pedals,
  *                    F/R flaps down/up, T/G trim nose down/up, B brakes,
  *                    M the GPS and radios (its keys are written on it), [ and ] VOR course,
  *                    Return back to the runway, Esc the main menu: new flights, save, load, quit
  *   amifs BENCH [N]  show every test view N times (5) and write the timings to amifs.log
- *   amifs TEST FILE [WORLD]  write the test views to a file, without opening a screen
+ *   amifs TEST FILE [DRAWER]  write the test views to a file, without opening a screen
  *   amifs SHOW N     show test view N for ten seconds
  * From its icon it flies too, and what goes wrong comes in a requester.
  */
@@ -37,8 +37,8 @@ unsigned long __stack = 256 * 1024;
 const char *__stdiowin = "NIL:";
 
 #define BENCH_ROUNDS 5
-#define WORLD_FILE   "egpk.world"
-#define PLANS_FILE   "egpk.plans"
+#define SCENERY      "scenery"
+#define PLANS_FILE   SCENERY "/uk.plans"
 
 static UBYTE *frame;
 static const views_t *views;            /* of what is loaded */
@@ -236,6 +236,7 @@ static void fly(const scene_t *scene, int tell, char **aloft)
 		input_poll();
 		if (input_pressed(KEY_ESC)) {
 			if (!open && !menu) {
+				voice_quiet();
 				if (!in_menu(&main_menu, scene))
 					break;
 				panel_background(frame);
@@ -296,7 +297,9 @@ static void fly(const scene_t *scene, int tell, char **aloft)
 		due %= 1000 / FLIGHT_HZ;
 		gps_update(&y.gps, scene, &y.f);
 		traffic_update(&y.traffic, scene, &y.f, passed);
+		voice_before(&y.atc);
 		atc_update(&y.atc, &y.traffic, &y.gps, scene, &y.f, passed);
+		voice_after(&y.atc);
 		gps_read(&nav, &y.gps, scene, &y.f.pos, y.f.cam.heading);
 		if (tell && now - told >= 200) {
 			told = now;
@@ -307,7 +310,7 @@ static void fly(const scene_t *scene, int tell, char **aloft)
 			one_frame(&y.f, &nav, &y.atc, &y.gps, menu, fps10, &t);
 		else {                          /* it hides the view, and changes twice a second */
 			if (fresh || now - drawn >= 500) {
-				gps_draw(frame, &y.gps, scene, &y.f, &nav);
+				gps_draw(frame, &y.gps, scene, &y.f, &nav, y.atc.squawk);
 				atc_draw(frame, &y.atc, &y.gps, &y.f, menu);
 				drawn = now;
 			}
@@ -360,7 +363,7 @@ int main(int argc, char **argv)
 	traffic_open(&y.traffic);
 	frame = malloc(SCREEN_W * SCREEN_H);
 	/* TEST has the test scene unless a pack is named, so that it always means the same */
-	scene = world_open(test ? argc > 3 ? argv[3] : "" : WORLD_FILE, &error);
+	scene = world_open(test ? argc > 3 ? argv[3] : "" : SCENERY, &error);
 	views = scene ? &world_views : &test_views;
 	if (!scene && !*error) {
 		error = NULL;
@@ -385,7 +388,9 @@ int main(int argc, char **argv)
 			const char *missing;    /* the menu says so, when it is needed */
 
 			plans = plans_open(PLANS_FILE, &missing);
+			voice_open();
 			fly(scene, tell, tell && argc == 6 ? argv + 2 : NULL);
+			voice_close();
 			plans_close();
 		}
 	}

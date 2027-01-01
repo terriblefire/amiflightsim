@@ -39,6 +39,7 @@ class Mesh:
     def __init__(self, cx, cy, scale=SCALE):
         self.cx, self.cy, self.scale, self.per_metre = cx, cy, scale, 1 << scale
         self.verts, self.lookup = [], {}
+        self.hosts = {}                         # {number of a face: (first of its decals, how many)}
         self.faces, self.decals = [], []        # (corners, colour, has decals); for a light, (heading, rise) last
 
     def vert(self, x, y, z):
@@ -50,15 +51,17 @@ class Mesh:
 
     def pack(self):
         index, records = [], []
-        for corners, color, host in self.faces + self.decals:
+        for n, (corners, color, host) in enumerate(self.faces + self.decals):
             if isinstance(host, tuple):
                 more = (host[0], 0, host[1])
             else:
-                more = (len(self.faces), len(self.decals), 0) if host else (0, 0, 0)
+                first, count = self.hosts.get(n, (0, len(self.decals)))
+                more = (len(self.faces) + first, count, 0) if host else (0, 0, 0)
             records.append(struct.pack(">IHHIHH", len(index), len(corners), color, *more))
             index += corners
         head = struct.pack(">5i", self.scale, len(self.verts), len(self.faces), len(self.decals), len(index))
-        body = (np.array(self.verts, ">i2").tobytes() + b"".join(records) + np.array(index, ">u2").tobytes())
+        body = b"".join(b + bytes(-len(b) % 4) for b in (np.array(self.verts, ">i2").tobytes(), b"".join(records),
+                                                         np.array(index, ">u2").tobytes()))
         return head, body
 
 

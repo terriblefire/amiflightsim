@@ -82,7 +82,7 @@ int main(int argc, char **argv)
 		const scene_t *scene = argc > 3 ? world_open(argv[3], &error) : testscene_open();
 
 		if (!scene)
-			fprintf(stderr, "amifs-host: %s\n", *error ? error : "no such world file");
+			fprintf(stderr, "amifs-host: %s\n", *error ? error : "no scenery there");
 		else if (render_open(scene, traffic_mover, TRAFFIC)) {
 			ok = png ? pictures(argv[2], views, scene) : testframes_write(argv[2], frame, views, scene);
 			render_close();
@@ -91,6 +91,6 @@ int main(int argc, char **argv)
 		testscene_close();
 	}
 	if (!ok)
-		fprintf(stderr, "amifs-host: failed (frames FILE [WORLD] | png DIR [WORLD] | sheet RAW PNG)\n");
+		fprintf(stderr, "amifs-host: failed (frames FILE [DRAWER] | png DIR [DRAWER] | sheet RAW PNG)\n");
 	return ok ? 0 : 1;
 }

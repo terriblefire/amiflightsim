@@ -1,4 +1,5 @@
-/* What a navigation receiver makes of the scene's beacons. Headings are true, not magnetic. */
+/* What a navigation receiver makes of the scene's beacons. Headings are not magnetic; they are the map's, but
+ * for the course chosen for a VOR, which is true. */
 #ifndef CORE_NAV_H
 #define CORE_NAV_H
 
@@ -14,6 +15,7 @@ typedef struct {
 	int from;                       /* flying the course leads away from it */
 	angle_t bearing;                /* to the beacon */
 	angle_t course;
+	angle_t shown;                  /* the same as the pilot reads it */
 	int needle;                     /* -NAV_FULL..NAV_FULL: the course is to the right */
 	int has_glide, glide;           /* the same: the glide slope is above */
 	int32_t feet;                   /* height for the GPS's next point, 0 = none */
@@ -22,6 +24,11 @@ typedef struct {
 } nav_reading;
 
 #define NAV_GPS 4                       /* a course worked out, not received */
+
+/* The map's north is only true along its middle. How far true north is turned there, for a kilometre east (a turn is
+ * 65536 squared), and how much that changes for a kilometre north. */
+void nav_set_map(int32_t turn, int32_t change);
+angle_t nav_true(angle_t map, const vec3 *at);          /* what a course on the map really is: for all we show and say */
 
 int32_t nav_distance(const vec3 *a, const vec3 *b);     /* metres, along the slope */
 angle_t nav_bearing(const vec3 *from, const vec3 *to);

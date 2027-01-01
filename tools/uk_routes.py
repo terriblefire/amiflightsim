@@ -23,19 +23,19 @@ ABOUT = {
 RNAV1 = {453: 1, 452: -1}
 
 
-def _sheet(name):
-    """The rows of a sheet, {column: text}."""
-    with zipfile.ZipFile(SRD) as z:
+def sheet(path, name=None):
+    """The rows of a sheet, the first if it has no name, of the spreadsheet in a zip file: {column: text}."""
+    with zipfile.ZipFile(path) as z:
         inner = next(n for n in z.namelist() if n.endswith(".xlsx"))
         with z.open(inner) as f, zipfile.ZipFile(f) as x:
             words = ["".join(t.text or "" for t in s.iter(CELL + "t")) for s in ET.fromstring(x.read("xl/sharedStrings.xml"))]
             names = [s.get("name") for s in ET.fromstring(x.read("xl/workbook.xml")).iter(CELL + "sheet")]
-            for row in ET.fromstring(x.read(f"xl/worksheets/sheet{names.index(name) + 1}.xml")).iter(CELL + "row"):
+            for row in ET.fromstring(x.read(f"xl/worksheets/sheet{names.index(name) + 1 if name else 1}.xml")).iter(CELL + "row"):
                 cells = {}
                 for c in row.iter(CELL + "c"):
                     v = c.find(CELL + "v")
                     if v is not None:
-                        cells[re.match("[A-Z]+", c.get("r"))[0]] = (words[int(v.text)] if c.get("t") == "s" else v.text).strip()
+                        cells[re.match("[A-Z]+", c.get("r"))[0]] = (words[int(v.text)] if c.get("t") == "s" else v.text or "").strip()
                 yield cells
 
 
@@ -55,7 +55,7 @@ def _places():
 def routes(airways, points):
     """{from: {to: [route, ...]}}, and where those of its points are that `points` does not have."""
     known, more, out, odd = _places(), {}, {}, []
-    rows = _sheet("Routes")
+    rows = sheet(SRD, "Routes")
     head = next(rows)
     if [head.get(c) for c in "ABCDEFGH"] != ["ADEP/Entry", "SID", "Min", "Max", "Route", "STAR", "ADES/Exit", "Remarks"]:
         raise SystemExit("the columns of the route document have changed")

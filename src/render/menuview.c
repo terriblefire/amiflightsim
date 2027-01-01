@@ -49,6 +49,13 @@ static int first_row(int line, int rows)
 	return first < 0 ? 0 : first;
 }
 
+/* over the picture */
+static void put_shadowed(int x, int y, uint8_t ink, const char *s)
+{
+	put(x + 1, y + 1, COLOR(RAMP_GREY, 0), "%s", s);
+	put(x, y, ink, "%s", s);
+}
+
 static void draw_main(const menu_t *m)
 {
 	static const char *const lines[MAIN_LINES] = {
@@ -56,9 +63,14 @@ static void draw_main(const menu_t *m)
 	};
 	int i;
 
+	memcpy(paper, title_picture, SCREEN_W * SCREEN_H);
 	for (i = 0; i < MAIN_LINES; i++) {
-		bar(50 + i * 16, i == m->line);
-		put(LEFT, 50 + i * 16, INK, "%s", lines[i]);
+		const int y = 84 + i * 16;
+		const rect_t r = { LEFT - 4, y - 3, LEFT + 18 * LCD_W, y + 10 };
+
+		if (i == m->line)
+			lcd_fill(paper, &r, PAPER);
+		put_shadowed(LEFT, y, i == m->line ? WARN : INK, lines[i]);
 	}
 }
 
@@ -103,7 +115,7 @@ static int draw_way(const plan_t *p, int y)
 static void draw_plan(const menu_t *m)
 {
 	const plan_t *p = &m->plan;
-	char s[12];
+	char s[PLAN_HEIGHT];
 	int y, i;
 
 	for (i = 0; i < PLAN_LINES; i++)
@@ -195,7 +207,7 @@ static void draw_files(const menu_t *m)
 
 void menu_draw(uint8_t *frame, const menu_t *m)
 {
-	static const char *const titles[] = { "AMIFS", "NEW FLIGHT", "CHOOSE AN AIRPORT", "SAVE FLIGHT", "LOAD FLIGHT", "CONTROLS" };
+	static const char *const titles[] = { "", "NEW FLIGHT", "CHOOSE AN AIRPORT", "SAVE FLIGHT", "LOAD FLIGHT", "CONTROLS" };
 	static const char *const helps[] = {
 		"UP DOWN RETURN   ESC: BACK TO THE FLIGHT", "UP DOWN, LEFT RIGHT TO CHANGE   ESC: BACK", "TYPE, UP DOWN RETURN   ESC: BACK",
 		"TYPE, THEN RETURN   ESC: BACK", "UP DOWN RETURN   ESC: BACK", "ESC: BACK"
@@ -214,5 +226,6 @@ void menu_draw(uint8_t *frame, const menu_t *m)
 		put(LEFT, 52, INK, "TO COME: CHOOSING YOUR OWN KEYS");
 	else
 		draw_main(m);
-	put(LEFT, SCREEN_H - 12, m->message ? WARN : DIM, "%s", m->message ? m->message : helps[m->screen]);
+	put_shadowed(LEFT, SCREEN_H - 12, m->message ? WARN : m->screen == SCREEN_MAIN ? INK : DIM,
+	             m->message ? m->message : helps[m->screen]);
 }

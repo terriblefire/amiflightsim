@@ -8,6 +8,7 @@ import zipfile
 
 import uk_charts as charts
 from uk_routes import ABOUT as ABOUT_ROUTES, routes  # noqa: F401: for gazetteer.py
+from uk_services import areas, squawks  # noqa: F401: the same
 import shapely
 import shapely.ops
 

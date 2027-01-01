@@ -1,8 +1,10 @@
 /* Checks of the maths, the clipper and the polygon filler, run on the Mac. */
+#include <dirent.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "core/menu.h"
@@ -13,6 +15,7 @@
 #include "core/atc.h"
 #include "core/gps.h"
 #include "core/world.h"
+#include "core/file.h"
 #include "render/panel.h"
 #include "render/fill.h"
 
@@ -326,11 +329,11 @@ static void check_airfield(const scene_t *scene)
 	CHECK(ground_find(scene, start.pos.x, start.pos.y, &g) && !g.water, "no ground at the start");
 	CHECK(abs(ground_height(&g, start.pos.x, start.pos.y) - FIX8(11.6)) < FIX8(1.5), "ground at %.1f m",
 	      ground_height(&g, start.pos.x, start.pos.y) / 256.0);
-	CHECK(!ground_find(scene, FIX8(200000), 0, &g) && g.water, "ground off the map");
+	CHECK(!ground_find(scene, FIX8(2000000), 0, &g) && g.water, "ground off the map");
 	for (i = 0; i < 3000; i++) {            /* there are no holes to fall into */
 		fix8 x = rnd(-FIX8(51000), FIX8(51000)), y = rnd(-FIX8(51000), FIX8(51000));
 
-		CHECK(ground_find(scene, x, y, &g), "no ground at %d %d", x >> 8, y >> 8);
+		CHECK(ground_find(scene, x, y, &g) || (!world_tile(x, y) && g.water), "no ground at %d %d", x >> 8, y >> 8);
 		CHECK(ground_height(&g, x, y) > -FIX8(20) && ground_height(&g, x, y) < FIX8(900), "height %d m at %d %d",
 		      ground_height(&g, x, y) >> 8, x >> 8, y >> 8);
 	}
@@ -380,52 +383,198 @@ static void write_all(const char *path, const char *data, long size)
 		fclose(f);
 }
 
+static void copy_file(const char *to, const char *from)
+{
+	static char part[1 << 16];
+	FILE *in = fopen(from, "rb"), *out = fopen(to, "wb");
+	size_t n;
+
+	CHECK(in && out, "cannot copy %s", from);
+	while (in && out && (n = fread(part, 1, sizeof part, in)) > 0)
+		fwrite(part, 1, n, out);
+	if (in)
+		fclose(in);
+	if (out)
+		fclose(out);
+}
+
+/* Turn all the bits of a byte round. */
+static void spoil(const char *path, long at)
+{
+	FILE *f = fopen(path, "r+b");
+	int c;
+
+	fseek(f, at, SEEK_SET);
+	c = fgetc(f);
+	fseek(f, at, SEEK_SET);
+	fputc(~c, f);
+	fclose(f);
+}
+
+static void cut_short(const char *path)
+{
+	FILE *f = fopen(path, "rb");
+
+	fseek(f, 0, SEEK_END);
+	CHECK(!truncate(path, ftell(f) - 1), "cannot cut %s", path);
+	fclose(f);
+}
+
+static const airport_t *airport_called(const scene_t *s, const char *ident)
+{
+	uint32_t i;
+
+	for (i = 0; i < s->airports; i++)
+		if (!strncmp(s->airport[i].ident, ident, 4))
+			return &s->airport[i];
+	return NULL;
+}
+
+/* The parts of the country: any of them does by itself, and the others add to it. */
+static void check_parts(void)
+{
+	static const struct { const char *name, *airport, *other; int both; } part[] = {     /* Kintyre can be seen from Belfast */
+		{ "scotland", "EGPK", "EGLL", 0 }, { "england-wales", "EGLL", "EGPK", 0 }, { "ireland", "EGAA", "EGLL", 1 },
+	};
+	static uint8_t alone[SCREEN_W * SCREEN_H], whole[SCREEN_W * SCREEN_H];
+	char to[80], from[80];
+	const char *error;
+	const scene_t *s;
+	ground_t g;
+	int k, i, lists = 0;
+
+	mkdir("build/parts", 0777);
+	copy_file("build/parts/uk.nav", "build/world/uk.nav");
+	CHECK(!world_open("build/parts", &error) && !*error, "a drawer with no scenery: %s", error);
+	for (k = 0; k < 3; k++) {
+		const airport_t *a = NULL, *b = NULL;
+		camera_t cam;
+
+		snprintf(from, sizeof from, "../world/%s", part[k].name);
+		snprintf(to, sizeof to, "build/parts/%s", part[k].name);
+		remove(to);
+		CHECK(!symlink(from, to), "cannot make %s", to);
+		for (i = 0; i < 2; i++) {               /* by itself, and with all the others */
+			s = world_open(i ? "build/world" : "build/parts", &error);
+			CHECK(s, "%s: %s", part[k].name, error);
+			if (!s)
+				break;
+			a = airport_called(s, part[k].airport);
+			b = airport_called(s, part[k].other);
+			CHECK(a && b && flying_can_begin(s, part[k].airport) && flying_can_begin(s, part[k].other) == i, "%s: where it can be flown from", part[k].name);
+			memset(&cam, 0, sizeof cam);
+			cam.pos = a->pos;
+			cam.pos.z += FIX8(400);
+			cam.pitch = DEG(-20);
+			world_near(&cam.pos);
+			if (!i)
+				lists = world_lists();
+			/* the scenery that is there but far away makes no difference */
+			CHECK(world_lists() <= 9 && (i && part[k].both ? world_lists() > lists : world_lists() == lists), "%s: %d packs in memory at %s, %d by itself",
+			      part[k].name, world_lists(), part[k].airport, lists);
+			CHECK(ground_find(s, a->pos.x, a->pos.y, &g) && !g.water, "no ground at %s", part[k].airport);
+			CHECK(ground_find(s, b->pos.x, b->pos.y, &g) == i, "%s: ground at %s", part[k].name, part[k].other);
+			render_open(s, NULL, 0);
+			render_prepare(&cam);
+			render_draw(i ? whole : alone);
+			render_close();
+			world_close();
+		}
+		CHECK(part[k].both || !memcmp(alone, whole, SCREEN_W * VIEW_H), "%s looks different by itself", part[k].name);
+		remove(to);
+	}
+	remove("build/parts/uk.nav");
+	rmdir("build/parts");
+	/* down over the border: no holes. There are 9 squares in reach, and one on the border is in both parts */
+	s = world_open("build/world", &error);
+	for (i = 0; s && i <= 300; i++) {
+		const vec3 at = { FIX8(100000), FIX8(20000 - i * 1000), FIX8(500) };
+
+		world_near(&at);
+		CHECK(ground_find(s, at.x, at.y, &g) || (!world_tile(at.x, at.y) && g.water), "a hole at %d %d", at.x >> 8, at.y >> 8);
+		CHECK(world_lists() >= 1 && world_lists() <= 18, "%d packs in memory after %d km", world_lists(), i);
+	}
+	world_close();
+}
+
+/* The one that flights start in: its place, which is after the levels' ranges and the grid, is 0. */
+static const char *first_pack(void)
+{
+	static char path[300];
+	DIR *dir = opendir("build/world/scotland");
+	const struct dirent *e;
+	int32_t place[1] = { 1 };
+
+	while (dir && place[0] && (e = readdir(dir))) {
+		FILE *f;
+
+		if (!strstr(e->d_name, ".world"))
+			continue;
+		snprintf(path, sizeof path, "build/world/scotland/%s", e->d_name);
+		if ((f = fopen(path, "rb"))) {
+			fseek(f, (15 + LODS) * 4, SEEK_SET);
+			file_longs(f, place, 1);
+			fclose(f);
+		}
+	}
+	if (dir)
+		closedir(dir);
+	return path;
+}
+
 static void test_world(void)
 {
-	static const char *good[2] = { "build/world/egpk.world", "build/world/egpk.nav" };
-	static const char *bad[2] = { "build/world/damaged.world", "build/world/damaged.nav" };
+	const char *const good[2] = { first_pack(), "build/world/uk.nav" };
+	static const char *bad[2] = { "build/damaged/first.world", "build/damaged/uk.nav" };
 	/* a byte to spoil, and whether that has to be noticed; the last is a file cut short */
 	static const struct { long at; int must; } harm[2][6] = {
 		{ { 0, 1 }, { 4, 1 }, { 60, 0 }, { 300, 0 }, { 100000, 0 }, { -1, 1 } },
 		{ { 0, 1 }, { 4, 1 }, { 8, 1 }, { 12, 1 }, { 300, 0 }, { -1, 1 } },
 	};
 	const char *error = "not set";
-	const scene_t *scene = world_open(good[0], &error);
-	char *data[2];
-	long size[2];
+	const scene_t *scene = world_open("build/world", &error);
 	int i, k;
 
-	CHECK(scene && !error, "cannot load %s: %s", good[0], error);
+	CHECK(scene && !error, "cannot load the scenery: %s", error);
 	if (!scene)
 		return;
 	check_frames(scene, &world_views);
 	check_airfield(scene);
 	world_close();
-	for (k = 0; k < 2; k++)
-		if (!(data[k] = read_all(good[k], &size[k])))
-			return;
-	write_all(bad[0], data[0], size[0]);
+	check_parts();
+	mkdir("build/damaged", 0777);
+	copy_file(bad[0], good[0]);
 	remove(bad[1]);
-	CHECK(!world_open(bad[0], &error) && strstr(error, "missing"), "a missing .nav: %s", error);
+	CHECK(!world_open("build/damaged", &error) && strstr(error, "missing"), "a missing .nav: %s", error);
+	copy_file(bad[1], good[1]);
 	for (k = 0; k < 2; k++) {
-		write_all(bad[!k], data[!k], size[!k]);
 		for (i = 0; i < 6; i++) {
-			long at = harm[k][i].at;
+			const long at = harm[k][i].at;
 
-			if (at >= 0)
-				data[k][at] = (char)~data[k][at];
-			write_all(bad[k], data[k], at < 0 ? size[k] - 1 : size[k]);
-			if (at >= 0)
-				data[k][at] = (char)~data[k][at];
-			scene = world_open(bad[0], &error);
+			if (at < 0)
+				cut_short(bad[k]);
+			else
+				spoil(bad[k], at);
+			scene = world_open("build/damaged", &error);
 			CHECK(!scene || !harm[k][i].must, "damage %d to %s was accepted", i, good[k]);
 			world_close();
+			if (at >= 0)
+				spoil(bad[k], at);      /* as it was */
+			else
+				copy_file(bad[k], good[k]);
 		}
 	}
-	for (k = 0; k < 2; k++) {
+	/* scenery that is damaged where it is only read in flight: it is not drawn, and nothing worse */
+	for (i = 1; i < 2000; i++)
+		spoil(bad[0], 400000 + i * 997L);
+	scene = world_open("build/damaged", &error);
+	CHECK(scene != NULL, "damage to the tiles is not for world_open() to find: %s", error);
+	if (scene)
+		check_frames(scene, &world_views);
+	world_close();
+	for (k = 0; k < 2; k++)
 		remove(bad[k]);
-		free(data[k]);
-	}
+	rmdir("build/damaged");
 }
 
 static void turn(gps_t *g, knob k, int times, const scene_t *s, const vec3 *pos)
@@ -547,7 +696,7 @@ static void test_airspace(void)
 		{ "SCOTTISH TMA 2", 0, 0, 1 },
 	};
 	const char *error;
-	const scene_t *s = world_open("build/world/egpk.world", &error);
+	const scene_t *s = world_open("build/world", &error);
 	uint32_t i;
 	int named = 0;
 
@@ -612,42 +761,57 @@ static int find_visual(const scene_t *s, const char *name)
 	return 0;
 }
 
-/* A .nav with one of the numbers of a lane, or how many there are, spoilt. */
-static void damage_lanes(int32_t points, int32_t lanes, int32_t corners)
-{
-	/* bytes from the counts, and the lowest byte of what to put there */
-	const struct { long at; int32_t value; } harm[] = {
-		{ 0, -1 }, { 4, 0x7fffff }, { 8, 1 },
-		{ 12 + points * 60 + 16, 0 },           /* width */
-		{ 12 + points * 60 + 24, 30000 },       /* cleared above the ceiling */
-		{ 12 + points * 60 + 28, 2 },           /* which side */
-		{ 12 + points * 60 + 32, -1 }, { 12 + points * 60 + 32, 0x7fffffff }, { 12 + points * 60 + 36, 1 },
-	};
-	const char *error;
-	long size, wsize, at;
-	char *nav = read_all("build/world/egpk.nav", &size), *world = read_all("build/world/egpk.world", &wsize);
-	size_t i;
+typedef struct { long at; int32_t value; } harm_t;
 
-	if (nav && world) {
-		write_all("build/world/lanes.world", world, wsize);
-		at = size - (12 + points * 60 + lanes * 40 + corners * 8);
-		for (i = 0; i < sizeof harm / sizeof *harm; i++) {
-			char *p = nav + at + harm[i].at, kept[4];
-			int k;
+/* A .nav with each of these numbers spoilt in turn; at counts from so many bytes before its end. */
+static void damage_nav(const char *what, long before_end, const harm_t *harm, int harms)
+{
+	const char *error;
+	long size;
+	char *nav = read_all("build/world/uk.nav", &size);
+	int i, k;
+
+	if (nav) {
+		mkdir("build/lanes", 0777);
+		CHECK(!symlink("../world/ireland", "build/lanes/ireland"), "cannot link to the scenery");
+		for (i = 0; i < harms; i++) {
+			char *p = nav + size - before_end + harm[i].at, kept[4];
 
 			memcpy(kept, p, 4);
 			for (k = 0; k < 4; k++)
 				p[k] = (char)((uint32_t)harm[i].value >> (24 - k * 8));
-			write_all("build/world/lanes.nav", nav, size);
+			write_all("build/lanes/uk.nav", nav, size);
 			memcpy(p, kept, 4);
-			CHECK(!world_open("build/world/lanes.world", &error), "damage %d to the lanes was accepted", (int)i);
+			CHECK(!world_open("build/lanes", &error), "damage %d to the %s was accepted", i, what);
 			world_close();
 		}
-		remove("build/world/lanes.world");
-		remove("build/world/lanes.nav");
+		remove("build/lanes/ireland");
+		remove("build/lanes/uk.nav");
+		rmdir("build/lanes");
 	}
 	free(nav);
-	free(world);
+}
+
+/* The lanes and the information areas, which are the last in it: their counts, and the first of each. */
+static void damage_ends(int32_t points, int32_t lanes, int32_t corners, int32_t infos, int32_t info_corners, int32_t codes)
+{
+	const long lane = 12 + points * 60, code = 12 + infos * 96 + info_corners * 8;
+	const long information = code + codes * 8;
+	const harm_t to_lanes[] = {
+		{ 0, -1 }, { 4, 0x7fffff }, { 8, 1 },
+		{ lane + 16, 0 },               /* width */
+		{ lane + 24, 30000 },           /* cleared above the ceiling */
+		{ lane + 28, 2 },               /* which side */
+		{ lane + 32, -1 }, { lane + 32, 0x7fffffff }, { lane + 36, 1 },
+	};
+	const harm_t to_information[] = {
+		{ 0, -1 }, { 0, 0x7fffff }, { 4, 1 }, { 8, -1 }, { 8, codes + 1 },
+		{ 12 + 60, -1 }, { 12 + 80, -1 }, { 12 + 80, 0x7fffffff }, { 12 + 84, 2 },      /* kind, first corner, corners */
+		{ code, 0 }, { code, 010000 }, { code + 4, 0 }, { code + 4, 010000 },
+	};
+
+	damage_nav("lanes", information + lane + lanes * 40 + corners * 8, to_lanes, sizeof to_lanes / sizeof *to_lanes);
+	damage_nav("information", information, to_information, sizeof to_information / sizeof *to_information);
 }
 
 /* Reference points and lanes: where they are by the AIP, about the middle of runway 12/30 at Prestwick. */
@@ -661,7 +825,7 @@ static void test_visual(void)
 		{ "EGPK", 11, 2, 2000, 0, 0 }, { "EGPF", 13, 3, 0, 10062, 40350 },
 	};
 	const char *error;
-	const scene_t *s = world_open("build/world/egpk.world", &error);
+	const scene_t *s = world_open("build/world", &error);
 	vec3 pos = { 0, 0, FIX8(300) };
 	nav_reading r;
 	place_t p;
@@ -748,9 +912,10 @@ static void test_visual(void)
 		CHECK(gps_nearest(s, &pos, n) < gps_places(s), "%d is in the list of the nearest", n);
 	{
 		const int32_t points = (int32_t)s->visuals, lanes = (int32_t)s->lanes, corners = (int32_t)s->lane_corners;
+		const int32_t infos = (int32_t)s->infos, info_corners = (int32_t)s->info_corners, codes = (int32_t)s->codes;
 
 		world_close();
-		damage_lanes(points, lanes, corners);
+		damage_ends(points, lanes, corners, infos, info_corners, codes);
 	}
 }
 
@@ -856,14 +1021,14 @@ static nav_reading vor(const scene_t *s, const station_t *b, const vec3 *pos, in
 {
 	nav_reading r;
 
-	nav_read(&r, s, b->frequency, (angle_t)(nav_bearing(pos, &b->pos) + degrees * 65536 / 360), pos, 0);
+	nav_read(&r, s, b->frequency, (angle_t)(nav_true(nav_bearing(pos, &b->pos), &b->pos) + degrees * 65536 / 360), pos, 0);
 	return r;
 }
 
 static void test_nav(void)
 {
 	const char *error;
-	const scene_t *s = world_open("build/world/egpk.world", &error);
+	const scene_t *s = world_open("build/world", &error);
 	static const char *const ils[2] = { "IPP", "IKK" };
 	/* from the middle of the runway: worked out from the latitudes and longitudes */
 	static const struct { const char *name; int kind; double miles, bearing; } known[] = {
@@ -919,7 +1084,7 @@ static void test_nav(void)
 static void test_gps(void)
 {
 	const char *error;
-	const scene_t *s = world_open("build/world/egpk.world", &error);
+	const scene_t *s = world_open("build/world", &error);
 	vec3 pos = { 0, 0, FIX8(1000) }, p2;
 	const airport_t *a;
 	nav_reading r;
@@ -981,9 +1146,9 @@ static void test_gps(void)
 	/* the frequencies of the airport, one of them entered */
 	a = gps_airport(s, &pos);
 	CHECK(a && !strncmp(a->ident, "EGPK", 4), "the airport is not Prestwick");
-	for (n = 0; gps_line(s, a, n, &l); n++)
+	for (n = 0; gps_line(s, a, &pos, n, &l); n++)
 		ilss += l.vloc;
-	CHECK(n == 8 && ilss == 2, "%d frequencies, %d ILS", n, ilss);
+	CHECK(n == 9 && ilss == 2, "%d frequencies, %d ILS", n, ilss);
 	g.page = GPS_RADIO;
 	g.line = 0;
 	turn(&g, KNOB_MORE, 50, s, &pos);
@@ -1045,8 +1210,9 @@ static void fly_approach(const scene_t *s, int n, int start, const wind_t *weath
 	vec3 pos = at[start].pos;
 	gps_t g;
 	uint32_t i;
-	int step, legs = 0, was, low = 0;
-	double off, lost = 0, least = 1e9;
+	int step, legs = 0, was, low = 0, k;
+	double off, lost = 0, least = 1e9, round = 1e9;
+	int32_t missed = 0;             /* the height to climb to when going round, which is on the chart: feet */
 	/* come from outside, a little to one side */
 	angle_t in = nav_bearing(&pos, &at[start == a->turn ? a->turn + 1 : a->turn].pos);
 
@@ -1094,21 +1260,40 @@ static void fly_approach(const scene_t *s, int n, int start, const wind_t *weath
 	}
 	turn(&g, KNOB_OBS, 1, s, &f.pos);
 	CHECK(g.leg == a->land + 1 && g.use_gps, "going round: leg %d", g.leg);
+	for (k = a->land + 1; k < a->points; k++)
+		if (at[k].rule)
+			missed = gps_feet(at[k].pos.z);
+	if (!missed)                    /* not published as a rule: as high as it began */
+		missed = gps_feet(at[start].pos.z);
+	p = (pilot_t){ .knots = p.knots };
 	for (i = 0; i < 2400 * FLIGHT_HZ && !f.crashed; i++) {
 		vec3 level = f.pos;
 
 		gps_update(&g, s, &f);
 		gps_read(&r, &g, s, &f.pos, f.cam.heading);
+		if (!r.feet)
+			r.feet = missed;
 		by_needles(&p, &f, &r);
+		if (i % FLIGHT_HZ == 0) {
+			ground_t ground;
+
+			if (ground_find(s, f.pos.x, f.pos.y, &ground))
+				round = fmin(round, (f.pos.z - ground_height(&ground, f.pos.x, f.pos.y)) / 256.0 * 3.28);
+		}
 		level.z = last->pos.z;
 		if (g.leg == a->points - 1 && r.from)   /* went past: D again */
 			g.from = f.pos;
 		if (g.leg == a->points - 1 && nav_distance(&level, &last->pos) < 500)
 			break;
 	}
-	printf("  %.4s %-6s from %-5s, wind %03d/%02d: %4d s, %3.0f m off the centre line at %d m, needle up to %3.0f, %5.0f ft clear; round to %s in %d s at %d ft\n",
-	       a->airport, a->name, at[start].name, weather->at[0].from, weather->at[0].knots, step / FLIGHT_HZ, off, low, lost, least, last->name, (int)i / FLIGHT_HZ, (int)flight_feet(&f));
-	CHECK(i < 2400 * FLIGHT_HZ && !f.crashed && (!ils || abs((int)flight_feet(&f) - (int)r.feet) < 200), "did not get to the hold: leg %d, %d feet", g.leg, (int)flight_feet(&f));
+	printf("  %.4s %-6s from %-5s, wind %03d/%02d: %4d s, %3.0f m off the centre line at %d m, needle up to %3.0f, %5.0f ft clear; round to %s in %d s at %d ft of %d, %.0f ft clear\n",
+	       a->airport, a->name, at[start].name, weather->at[0].from, weather->at[0].knots, step / FLIGHT_HZ, off, low, lost, least, last->name, (int)i / FLIGHT_HZ, (int)flight_feet(&f), (int)missed, round);
+	CHECK(i < 2400 * FLIGHT_HZ, "%.4s %s: did not get to the hold: leg %d", a->airport, a->name, g.leg);
+	/* there at its height, or on the way up to it */
+	CHECK(abs((int)flight_feet(&f) - (int)missed) < 200 || (flight_feet(&f) < missed && flight_climb(&f) > 200),
+	      "%.4s %s: at the hold at %d feet, not %d", a->airport, a->name, (int)flight_feet(&f), (int)missed);
+	/* it begins at 200, lower than the minimum where there are hills */
+	CHECK(round > 30, "%.4s %s: going round %.0f feet over the ground", a->airport, a->name, round);
 }
 
 /* Fly a departure from over its runway, or an arrival from its beginning, near every point. No
@@ -1122,8 +1307,8 @@ static void fly_route(const scene_t *s, int n)
 	gps_t g;
 	vec3 pos = a->at[0].pos;
 	angle_t in = nav_bearing(&pos, &a->at[1].pos);
-	double worst = 0, near = 1e9;
-	int was, step;
+	double worst = 0, near = 1e9, passed = 0, length = 0;
+	int was, step, i, most;
 
 	if (a->kind == PROC_DEPARTURE) {
 		runway_t from;
@@ -1147,13 +1332,17 @@ static void fly_route(const scene_t *s, int n)
 	pos.z = FIX8(300);
 	flight_aloft(&f, &pos, in);
 	load(&g, s, n, 0, &pos);
-	for (was = 0, step = 0; step < 9000 * FLIGHT_HZ && !f.crashed; step++) {
+	for (i = 1; i < a->points; i++)
+		length += hypot(a->at[i].pos.x - a->at[i - 1].pos.x, a->at[i].pos.y - a->at[i - 1].pos.y) / 256;
+	most = (int)(1800 + length / 30) * FLIGHT_HZ;   /* 75 knots is 38 m a second */
+	for (was = 0, step = 0; step < most && !f.crashed; step++) {
 		vec3 level = f.pos;
 		double d;
 
 		gps_update(&g, s, &f);
-		if (g.leg != was) {     /* turned early, but not far from it */
-			worst = fmax(worst, near);
+		if (g.leg != was) {     /* turned early, but not far from it: it is nearest during the turn */
+			worst = fmax(worst, passed);
+			passed = near;
 			near = 1e9;
 			was = g.leg;
 		}
@@ -1164,18 +1353,26 @@ static void fly_route(const scene_t *s, int n)
 		level.z = a->at[was].pos.z;
 		d = nav_distance(&level, &a->at[was].pos);
 		near = fmin(near, d);
+		if (was) {
+			level.z = a->at[was - 1].pos.z;
+			passed = fmin(passed, nav_distance(&level, &a->at[was - 1].pos));
+		}
 		if (was == a->points - 1 && (r.from || d < 100))
 			break;
 	}
 	worst = fmax(worst, near);
+	if (was)
+		worst = fmax(worst, passed);
 	printf("  %.4s %-8s %.4s: %4d s, %2d points, at most %4.0f m from one\n", a->airport, a->name, a->runway, step / FLIGHT_HZ, (int)a->points, worst);
-	CHECK(step < 9000 * FLIGHT_HZ && !f.crashed && worst < 1000, "%s: leg %d, %.0f m from a point", a->name, was, worst);
+	CHECK(step < most && !f.crashed && worst < 1000, "%s: leg %d, %.0f m from a point", a->name, was, worst);
 }
+
+static int share, share_of = 1;         /* for a test that takes long: which part of it to do */
 
 static void test_approach(void)
 {
 	const char *error;
-	const scene_t *s = world_open("build/world/egpk.world", &error);
+	const scene_t *s = world_open("build/world", &error);
 	vec3 pos = { 0, 0, FIX8(1000) };
 	gps_t g;
 	uint32_t i;
@@ -1189,6 +1386,8 @@ static void test_approach(void)
 
 		if (!strncmp(a->airport, "EGPK", 4))
 			kinds[a->kind]++;
+		if (i % (uint32_t)share_of != (uint32_t)share)
+			continue;
 		if (a->land < 0) {
 			fly_route(s, (int)i);
 			continue;
@@ -1527,7 +1726,7 @@ static void run_radio(atc_t *a, const gps_t *g, const scene_t *s, const flight_t
 	CHECK(heard, "did not hear \"%s\", but \"%s\" / \"%s\"", want, a->text, a->order);
 }
 
-static void call(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const flight_t *f, const char *what)
+static void say_it(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const flight_t *f, const char *what)
 {
 	const char *item[ATC_ITEMS];
 	int n = atc_menu(a, g, f, item);
@@ -1538,6 +1737,29 @@ static void call(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const fligh
 			return;
 		}
 	CHECK(0, "\"%s\" is not on the menu", what);
+}
+
+/* The same; but one who is ready gets the clearance to leave the zone too, by the first way on the list, or for circuits. */
+static void call(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const flight_t *f, const char *what)
+{
+	const char *item[ATC_ITEMS];
+	int i;
+
+	say_it(a, t, g, s, f, what);
+	if (strncmp(what, "READY", 5) || !a->ready)
+		return;
+	if (a->choosing) {
+		atc_menu(a, g, f, item);
+		atc_say(a, t, g, s, f, 0);
+	}
+	for (i = 0; i < 600 && a->route != ROUTE_CLEARED; i++) {
+		if (t)
+			traffic_update(t, s, f, 100);
+		atc_update(a, t, g, s, f, 100);
+		if (a->read_back && !a->queued && !a->text[0])
+			say_it(a, t, g, s, f, "READ BACK");
+	}
+	CHECK(a->route == ROUTE_CLEARED, "no clearance through the zone: %s", a->order);
 }
 
 /* A GPS approach to the runway without an ILS, cleared by approach and handed to the tower, among
@@ -1610,6 +1832,8 @@ static void go_north(const scene_t *s, int ask)
 	run_radio(&a, &g, s, &f, 2, NULL);
 	call(&a, NULL, &g, s, &f, "CHECK IN");
 	run_radio(&a, &g, s, &f, 15, "IDENTIFIED");
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	CHECK(a.squawk == 04520, "Prestwick gave us %04o", (unsigned)a.squawk);
 	for (i = 0; i < 900 && !a.contact; i++) {
 		f.pos.y += FIX8(56);
 		if (ask && i == 60) {
@@ -1628,6 +1852,8 @@ static void go_north(const scene_t *s, int ask)
 	CHECK(atc_menu(&a, &g, &f, item) > 1 && !strcmp(item[0], "CHECK IN"), "Glasgow offers %s", item[0]);
 	call(&a, NULL, &g, s, &f, "CHECK IN");
 	run_radio(&a, &g, s, &f, 16, "GLASGOW APPROACH, IDENTIFIED");
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	CHECK(a.squawk >= 02601 && a.squawk <= 02617, "Glasgow gave us %04o", (unsigned)a.squawk);
 	run_radio(&a, &g, s, &f, 60, NULL);
 	CHECK(!a.contact && !a.read_back, "sent away again: %s", a.order);
 	call(&a, NULL, &g, s, &f, "REQUEST VECTORS");
@@ -1641,11 +1867,11 @@ static void request(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const fl
 	int i, heard = 0, passed = 0;
 
 	call(a, t, g, s, f, "CONTACT WITH REQUEST");
-	for (i = 0; i < 100; i++) {
+	for (i = 0; i < 160; i++) {
 		atc_update(a, t, g, s, f, 100);
 		passed |= strstr(a->text, "PASS YOUR MESSAGE") != NULL;
 	}
-	CHECK(passed && atc_hint(a, g, hint) && !strcmp(hint, "SPACE: PASS YOUR MESSAGE"), "they do not listen: %s", hint);
+	CHECK(passed && atc_hint(a, g, hint) && !strcmp(hint, "SPACE: PASS YOUR MESSAGE"), "%s: they do not listen: %s; %s", what, hint, a->text);
 	call(a, t, g, s, f, what);
 	for (i = 0; i < 200 && !heard; i++) {
 		atc_update(a, t, g, s, f, 100);
@@ -1711,7 +1937,7 @@ static void change_plans(const scene_t *s)
 	call(&a, NULL, &g, s, &f, "CONTACT WITH REQUEST");
 	run_radio(&a, &g, s, &f, 8, "G-IG, PASS YOUR MESSAGE");
 	call(&a, NULL, &g, s, &f, "DISREGARD");
-	run_radio(&a, &g, s, &f, 5, "ROGER");
+	run_radio(&a, &g, s, &f, 9, "ROGER");
 	CHECK(a.doing == ATC_CIRCUIT && offered(&a, &g, &f, "DOWNWIND TO LAND"), "disregarded, but something changed");
 	call(&a, NULL, &g, s, &f, "FINAL");
 	run_radio(&a, &g, s, &f, 14, "CLEARED TOUCH AND GO");
@@ -1729,6 +1955,21 @@ static void change_plans(const scene_t *s)
 	f.pos.z = r.at.z + FIX8(100);
 	run_radio(&a, &g, s, &f, 8, "REPORT DOWNWIND");
 	CHECK(!a.may_land && a.doing == ATC_CIRCUIT, "still cleared to land");
+	/* it is for that runway only: not at another airport */
+	{
+		flight_t there = f;
+		gps_t other = g;
+		atc_t b = a;
+
+		for (i = 0; strncmp(s->airport[i].ident, "EGPF", 4); i++)
+			;
+		there.pos = s->airport[i].pos;
+		there.pos.z += FIX8(300);
+		b.may_land = b.may_take_off = b.down = 1;
+		other.com = s->channel[s->airport[i].channel].khz;
+		run_radio(&b, &other, s, &there, 1, NULL);
+		CHECK(b.airport == &s->airport[i] && !b.may_land && !b.may_take_off && !b.down, "cleared at Glasgow by Prestwick");
+	}
 	/* orbit, with the runway to the right */
 	flight_aloft(&f, &at, (angle_t)(r.course - DEG(60)));
 	a.coming = 1;
@@ -1758,9 +1999,12 @@ static void change_plans(const scene_t *s)
 	t.plane[0].height += FIX8(400);
 	for (i = 0; i < 200; i++)
 		atc_update(&a, &t, &g, s, &f, 100);
-	CHECK(a.doing == ATC_LEAVING && !a.wanted && strstr(a.order, "LEAVE THE CIRCUIT APPROVED"), "never called back: %s", a.order);
-	call(&a, &t, &g, s, &f, "READ BACK");
-	run_radio(&a, &g, s, &f, 12, NULL);
+	CHECK(a.doing == ATC_LEAVING && !a.wanted && a.choosing, "never called back: %s", a.order);
+	atc_say(&a, &t, &g, s, &f, 0);
+	CHECK(strstr(a.order, "CLEARED TO LEAVE THE CONTROL ZONE VIA "), "no way out of the circuit: %s", a.order);
+	run_radio(&a, &g, s, &f, 16, NULL);
+	call(&a, NULL, &g, s, &f, "READ BACK");
+	run_radio(&a, &g, s, &f, 12, "READBACK CORRECT");
 	/* changed our mind */
 	request(&a, NULL, &g, s, &f, "CIRCUITS, TOUCH AND GO", "JOIN DOWNWIND");
 	CHECK(a.doing == ATC_CIRCUIT && a.coming, "not in the circuit");
@@ -1809,7 +2053,7 @@ static void change_plans(const scene_t *s)
 static void test_atc(void)
 {
 	const char *error;
-	const scene_t *s = world_open("build/world/egpk.world", &error);
+	const scene_t *s = world_open("build/world", &error);
 	static const struct { int miles, from, feet; } starts[] = {
 		{ 5, 0, 2000 }, { 12, 90, 4000 }, { 15, 180, 3000 }, { 15, 270, 3000 }, { 20, 300, 5000 }, { 3, 121, 1500 }, { 3, 301, 1500 },
 		{ 20, 121, 3000 }, { 18, 45, 3500 }, { 22, 225, 2500 }, { 1, 30, 1000 }, { 22, 270, 4000 },
@@ -1885,7 +2129,7 @@ static void test_atc(void)
 	CHECK(atc_hint(&a, &g, hint) && strstr(hint, "CHECK IN WITH PRESTWICK APPROACH"), "hint: %s", hint);
 	call(&a, NULL, &g, s, &f, "CHECK IN");
 	run_radio(&a, &g, s, &f, 5, "FEET, OUTBOUND");
-	run_radio(&a, &g, s, &f, 14, "OWN NAVIGATION");
+	run_radio(&a, &g, s, &f, 14, "LEAVE THE ZONE VIA ");
 	CHECK(a.met && !atc_hint(&a, &g, hint), "not checked in");
 	/* without asking */
 	g.com = 118155;
@@ -1950,6 +2194,84 @@ static void see_the_line(const scene_t *s, const camera_t *cam)
 }
 
 /* From the holding point for the wind: off the runway, cleared from there, and able to get onto it. */
+/* Ready once at the holding point of a field, some time after the others began: we do as we are told, and say nothing but what
+ * is to be read back. We must get away, by the rules. late: not before a clearance has been taken back from us. */
+static void wait_our_turn(const scene_t *s, const char *where, int from, int start, int late, int *seen)
+{
+	static const char *const said[] = { "LINE UP AND WAIT", "BEHIND THE LANDING", "BEHIND THE DEPARTING", "DELAY DUE TO WAKE", "CAUTION WAKE", "IMMEDIATE", "HOLD POSITION" };
+	static flying_t y;
+	plan_t plan = { 0 };
+	traffic_t *t = &y.traffic;
+	atc_t *a = &y.atc;
+	flight_t *f = &y.f;
+	char last[ATC_TEXT] = "", log[2000] = "";
+	int i, k, rolling = 0, entered = 0, rounds = 0, was_round[TRAFFIC] = { 0 };
+	fix8 aside = 0;
+
+	strcpy(plan.from, where);
+	flying_planned(&y, s, &plan);
+	wind_set(&f->weather, 0, from, 10);
+	for (i = 0; i < start * 10; i++)
+		traffic_update(t, s, f, 100);
+	for (k = 0; k < (int)s->airports; k++)
+		if (!strncmp(s->airport[k].ident, where, 4))
+			for (i = 0; i < s->airport[k].channels; i++)
+				if (strstr(s->channel[s->airport[k].channel + i].name, "TOWER"))
+					y.gps.com = s->channel[s->airport[k].channel + i].khz;
+	{       /* beside the beginning of the runway that they use */
+		const angle_t c = t->runway.course;
+		vec3 at = t->runway.at;
+
+		aside = t->aside > 0 ? FIX8(-90) : FIX8(90);
+		at.x += fx_mul14(FIX8(40), fx_sin(c)) + fx_mul14(aside, fx_cos(c));
+		at.y += fx_mul14(FIX8(40), fx_cos(c)) - fx_mul14(aside, fx_sin(c));
+		f->pos = at;
+		f->on_ground = 1;
+	}
+	atc_update(a, t, &y.gps, s, f, 100);
+	call(a, t, &y.gps, s, f, "READY FOR DEPARTURE, LEAVING");
+	for (i = 0; i < 2500 * 10 && rolling < 250; i++) {
+		traffic_update(t, s, f, 100);
+		atc_update(a, t, &y.gps, s, f, 100);
+		if (strcmp(a->order, last)) {
+			strcpy(last, a->order);
+			snprintf(log + strlen(log), sizeof log - strlen(log), "%d s %.90s; ", i / 10, last);
+			for (k = 0; k < (int)(sizeof said / sizeof *said); k++)
+				seen[k] += strstr(last, said[k]) != NULL;
+		}
+		if (offered(a, &y.gps, f, "READ BACK") && !a->text[0] && !a->queued)
+			call(a, t, &y.gps, s, f, "READ BACK");
+		CHECK(!offered(a, &y.gps, f, "READY FOR DEPARTURE, LEAVING") || !strstr(a->order, "HOLD"), "asked to say it again");
+		/* 12 s to the middle of the runway, when we may and whoever we wait for has passed */
+		if (!a->read_back && (a->may_take_off || a->waiting == ATC_WAIT_RUNWAY) && a->behind < 0 && entered < 120 && (!late || strstr(log, "CANCEL TAKE-OFF"))) {
+			const angle_t c = t->runway.course;
+			const fix8 step = -aside / 120;
+
+			f->pos.x += fx_mul14(step, fx_cos(c));
+			f->pos.y -= fx_mul14(step, fx_sin(c));
+			entered++;
+		}
+		if (entered >= 120 && a->may_take_off && !a->read_back) {
+			if (!rolling) {
+				const int32_t up = traffic_since(t, &t->gone) + 20;
+
+				CHECK(up >= 118, "%s: up %d s behind the %s", where, (int)up, t->gone.name);
+				CHECK(traffic_on_runway(t) < 0, "%s: rolling with another on the runway", where);
+			}
+			rolling++;
+		}
+		for (k = 0; k < TRAFFIC; k++) {
+			rounds += t->plane[k].round && t->plane[k].leg == FLY_UPWIND && !was_round[k];
+			was_round[k] = t->plane[k].round && t->plane[k].leg == FLY_UPWIND;
+			CHECK(!entered || !t->plane[k].cleared || k == a->behind || rolling, "%s: %s is cleared to land with us on the runway", where, t->plane[k].call);
+		}
+	}
+	printf("ready: %s after %d: up at %d s, %d went round: %s\n", where, start, i / 10, rounds, log);
+	CHECK(rolling >= 250, "%s after %d: never away", where, start);
+	CHECK(!strstr(log, "CANCEL") == !late && !strstr(log, "14 MILE FINAL"), "%s after %d: %s", where, start, log);
+	CHECK(rounds == 0, "%s after %d: %d had to go round for us", where, start, rounds);
+}
+
 static void from_the_hold(const scene_t *s, int from, int knots, const char *runway)
 {
 	const controls_t still = { 0 };
@@ -2013,7 +2335,7 @@ static void from_the_hold(const scene_t *s, int from, int knots, const char *run
 static void test_traffic(void)
 {
 	const char *error;
-	const scene_t *s = world_open("build/world/egpk.world", &error);
+	const scene_t *s = world_open("build/world", &error);
 	static const struct { int miles, from, feet, wind; } starts[] = {
 		{ 5, 0, 2000, 150 }, { 12, 90, 4000, 250 }, { 15, 270, 3000, 150 }, { 3, 301, 1500, 250 }, { 20, 300, 5000, 150 }, { 22, 225, 2500, 250 },
 	};
@@ -2063,9 +2385,11 @@ static void test_traffic(void)
 	atc_open(&a, &f);
 	run_others(&a, &t, &g, s, &f, 300, "GOING AROUND");
 	call(&a, &t, &g, s, &f, "READY FOR DEPARTURE, CIRCUITS");
-	run_others(&a, &t, &g, s, &f, 20, "HOLD POSITION");
+	run_others(&a, &t, &g, s, &f, 20, "CESSNA GOING AROUND");
 	CHECK(!a.may_take_off, "cleared to take off under another");
 	run_others(&a, &t, &g, s, &f, 120, "CLEARED FOR TAKE-OFF");
+	/* and then we stay there */
+	run_others(&a, &t, &g, s, &f, 400, "TAKE OFF IMMEDIATELY OR VACATE RUNWAY");
 	/* downwind behind the others: told whom to follow, and when to turn */
 	traffic_open(&t);
 	f.on_ground = 0;
@@ -2099,14 +2423,81 @@ static void keys(menu_t *m, const char *typed)
 		CHECK(menu_key(m, *typed) == MENU_STAY, "the menu wants something at %s", typed);
 }
 
+/* Wherever a flight starts, the radio is on somebody who answers: not a recording, nor nobody if there is anybody. */
+static void check_first_call(const scene_t *s)
+{
+	static flying_t y;
+	uint32_t i;
+	int k, places = 0;
+
+	for (i = 0; i < s->airports; i++) {
+		const airport_t *a = &s->airport[i];
+		const char *on = NULL;
+		int ground = 0, tower = 0;
+		plan_t p = { 0 };
+
+		memcpy(p.from, a->ident, 4);
+		if (!a->channels || !flying_can_begin(s, p.from))
+			continue;
+		flying_planned(&y, s, &p);
+		for (k = 0; k < a->channels; k++) {
+			const channel_t *c = &s->channel[a->channel + k];
+
+			ground |= strstr(c->name, "GROUND") != NULL;
+			tower |= strstr(c->name, "TOWER") != NULL;
+			if (c->khz == y.gps.com && !on)
+				on = c->name;
+		}
+		CHECK(on && (!ground || strstr(on, "GROUND")) && (ground || !tower || strstr(on, "TOWER")), "%s begins on %ld, %s", p.from, (long)y.gps.com, on ? on : "nobody");
+		places++;
+	}
+	CHECK(places > 100, "only %d airports to begin at", places);
+}
+
+/* A flight saved at Heathrow is not loaded where only Scotland is installed; one from Prestwick is, whatever else there is. */
+static void other_scenery(void)
+{
+	static const char *const files[] = { "build/test.london", "build/test.scotland" };
+	static const char *const links[][2] = { { "../world/uk.nav", "build/some/uk.nav" }, { "../world/scotland", "build/some/scotland" } };
+	static flying_t y;
+	plan_t plan = { 0 };
+	const char *error;
+	const scene_t *s = world_open("build/world", &error);
+	int k;
+
+	for (k = 0; s && k < 2; k++) {
+		strcpy(plan.from, k ? "EGPK" : "EGLL");
+		memset(&y, 0, sizeof y);
+		flying_planned(&y, s, &plan);
+		error = flying_save(&y, s, files[k]);
+		CHECK(!error, "saving: %s", error);
+	}
+	world_close();
+	mkdir("build/some", 0777);
+	for (k = 0; k < 2; k++)
+		CHECK(!symlink(links[k][0], links[k][1]), "cannot make %s", links[k][1]);
+	s = world_open("build/some", &error);
+	CHECK(s, "no scenery: %s", error);
+	for (k = 0; s && k < 2; k++) {
+		error = flying_load(&y, s, files[k]);
+		CHECK(k ? !error : error && strstr(error, "INSTALLED"), "%s: %s", files[k], error ? error : "loaded into the sea");
+	}
+	world_close();
+	for (k = 0; k < 2; k++) {
+		remove(files[k]);
+		remove(links[k][1]);
+	}
+	rmdir("build/some");
+}
+
 static void test_plan(void)
 {
 	static const char file[] = "build/test.flight";
 	static flying_t y, z;
 	static menu_t m;
 	const char *error;
-	const scene_t *s = world_open("build/world/egpk.world", &error);
-	const plans_t *p = plans_open("build/world/egpk.plans", &error);
+	const scene_t *s = world_open("build/world", &error);
+	const plans_t *p = plans_open("build/world/uk.plans", &error);
 	const camera_t start = { { 0, 0, 0 }, 0, 0, 0 };
 	char runway[4], (*saved)[MENU_NAME + 1];
 	leg_t all;
@@ -2128,6 +2519,13 @@ static void test_plan(void)
 	CHECK(n == 1 && !strcmp(p->field[found[0]].ident, "EGPK"), "Prestwick: %d found", n);
 	n = plan_find(p, "", &p->field[plan_field(p, "EGPK")].pos, found);
 	CHECK(n == p->fields && !strcmp(p->field[found[0]].ident, "EGPK"), "%d of %ld airports", n, (long)p->fields);
+	/* each that one can start from can be chosen */
+	for (i = 0; i < (int32_t)s->airports; i++) {
+		char ident[5] = "";
+
+		memcpy(ident, s->airport[i].ident, 4);
+		CHECK(!flying_can_begin(s, ident) || plan_field(p, ident) >= 0, "%s is in the scenery, but not in the plans", ident);
+	}
 	n = plan_find(p, "EGP", &p->field[plan_field(p, "EGPK")].pos, found);
 	for (k = 1; k < n; k++)
 		CHECK(strncmp(p->field[found[k]].ident, "EGP", 3) || !strncmp(p->field[found[k - 1]].ident, "EGP", 3), "codes do not come first");
@@ -2203,6 +2601,7 @@ static void test_plan(void)
 	CHECK(pairs > 1000, "only %d pairs with a route low enough", pairs);
 	printf("plan: %d pairs of airports have a route we can fly\n", pairs);
 
+	check_first_call(s);
 	/* through the menu: to Glasgow by IFR */
 	CHECK(menu_open(&m, s, p, &y), "no menu");
 	menu_show(&m);
@@ -2221,8 +2620,8 @@ static void test_plan(void)
 	CHECK(runway[0], "no runway in use");
 	/* from where there is no scenery it says so */
 	menu_show(&m);
-	keys(&m, "\4\r\rEGLL\r\4\4\4\4\r");
-	CHECK(m.line == PLAN_FLY && m.message, "Heathrow without scenery can be flown from");
+	keys(&m, "\4\r\rEGJJ\r\4\4\4\4\r");
+	CHECK(m.line == PLAN_FLY && m.message, "Jersey without scenery can be flown from");
 
 	/* a flight comes back as it was, and goes on the same */
 	y.f.weather.at[0].knots = 12;
@@ -2258,6 +2657,12 @@ static void test_plan(void)
 		putc(c, f);
 		fclose(f);
 	}
+	/* a disk that is full or cannot be written to leaves the old one alone */
+	mkdir("build/unfinished", 0777);
+	CHECK(flying_save(&y, s, file) != NULL, "saved without a place for it");
+	rmdir("build/unfinished");
+	CHECK(!flying_load(&z, s, file) && !memcmp(&y, &z, sizeof y), "the old one is lost");
+	CHECK(!flying_save(&y, s, file) && !flying_save(&y, s, file) && access("build/unfinished", F_OK), "it is not replaced");
 	f = fopen(file, "wb");
 	fclose(f);
 	CHECK(flying_load(&z, s, file) != NULL, "an empty file loaded");
@@ -2280,6 +2685,7 @@ static void test_plan(void)
 	menu_close(&m);
 	plans_close();
 	world_close();
+	other_scenery();
 }
 
 /* ---- an IFR flight: its clearance, and the plan in the GPS */
@@ -2328,12 +2734,25 @@ static void follow(flying_t *y, const scene_t *s)
 	CHECK(y->gps.stop == y->gps.stops - 1 && y->gps.leg < 0, "stuck at stop %d, leg %d", y->gps.stop, y->gps.leg);
 }
 
+/* The code in an order: one of those for flights by instruments? */
+static int ifr_code(const scene_t *s, const char *order)
+{
+	const char *at = strstr(order, "SQUAWK ");
+	const long code = at ? strtol(at + 7, NULL, 8) : 0;
+	uint32_t i;
+
+	for (i = 0; i < s->codes; i++)
+		if (code >= s->code[i].from && code <= s->code[i].to)
+			return 1;
+	return 0;
+}
+
 static void test_ifr(void)
 {
 	static flying_t y;
 	const char *error, *item[ATC_ITEMS];
-	const scene_t *s = world_open("build/world/egpk.world", &error);
-	const plans_t *p = plans_open("build/world/egpk.plans", &error);
+	const scene_t *s = world_open("build/world", &error);
+	const plans_t *p = plans_open("build/world/uk.plans", &error);
 	char hint[ATC_TEXT] = "";
 	int32_t i;
 	int n, k, found = 0;
@@ -2358,7 +2777,7 @@ static void test_ifr(void)
 	CHECK(!y.atc.may_take_off, "off without a clearance");
 	call(&y.atc, NULL, &y.gps, s, &y.f, "OPEN IFR FLIGHT PLAN");
 	run_radio(&y.atc, &y.gps, s, &y.f, 12, "CLEARED TO GLASGOW");
-	CHECK(strstr(y.atc.order, "DIRECT TRN") && strstr(y.atc.order, "CLIMB FL085") && strstr(y.atc.order, "SQUAWK 4"), "cleared: %s", y.atc.order);
+	CHECK(strstr(y.atc.order, "DIRECT TRN") && strstr(y.atc.order, "CLIMB FL085") && ifr_code(s, y.atc.order), "cleared: %s", y.atc.order);
 	printf("ifr: %s\n", y.atc.order);
 	CHECK(!y.atc.ifr.cleared, "cleared without the read back");
 	call(&y.atc, NULL, &y.gps, s, &y.f, "READ BACK");
@@ -2409,7 +2828,7 @@ static void test_ifr(void)
 		y.gps.com = !strcmp(from, "EGPK") ? 118155 : 121705;
 		run_radio(&y.atc, &y.gps, s, &y.f, 1, NULL);
 		call(&y.atc, NULL, &y.gps, s, &y.f, "OPEN IFR FLIGHT PLAN");
-		CHECK(strstr(y.atc.order, "SQUAWK 4") && strlen(y.atc.order) + 30 < ATC_TEXT, "%s to %s: %s", from, y.plan.to, y.atc.order);
+		CHECK(ifr_code(s, y.atc.order) && strlen(y.atc.order) + 30 < ATC_TEXT, "%s to %s: %s", from, y.plan.to, y.atc.order);
 		run_radio(&y.atc, &y.gps, s, &y.f, 14, NULL);
 		call(&y.atc, NULL, &y.gps, s, &y.f, "READ BACK");
 		CHECK((y.gps.leg >= 0) == (strstr(y.atc.queue[0].text, " DEPARTURE,") != NULL), "%s to %s: the GPS has another way", from, y.plan.to);
@@ -2422,8 +2841,408 @@ static void test_ifr(void)
 	world_close();
 }
 
+/* From the holding point to another airfield in a straight line, by eye or by instruments, with everything done on the radio that
+ * we are told to. Who we talked to, and with which code, goes into log. */
+static void journey(flying_t *y, const scene_t *s, const char *from, const char *to, int feet, int ifr, char *log, size_t size)
+{
+	const char *item[ATC_ITEMS];
+	char text[96], last[96] = "";
+	const airport_t *goal;
+	plan_t p = { 0 };
+	int i, n, left = 0, calls_there = 0;
+
+	log[0] = 0;
+	strcpy(p.from, from);
+	flying_planned(y, s, &p);
+	for (i = 0; strncmp(s->airport[i].ident, to, 4); i++)
+		;
+	goal = &s->airport[i];
+	y->gps.target = i;
+	run_radio(&y->atc, &y->gps, s, &y->f, 1, NULL);
+	if (ifr) {                      /* as if it had been cleared */
+		y->atc.ifr.filed = y->atc.ifr.cleared = 1;
+		y->atc.squawk = 03401;
+		strcpy(y->atc.ifr.to, to);
+		y->atc.ifr.feet = feet;
+	}
+	for (i = 0; i < 4 * 3600; i++) {
+		const vec3 *at = &y->f.pos;
+		const angle_t way = nav_bearing(at, &goal->pos);
+
+		if (left) {             /* a second at 70 m/s */
+			vec3 next = *at;
+
+			next.x += 70 * fx_sin(way) / 64;
+			next.y += 70 * fx_cos(way) / 64;
+			if (next.z < feet * 78)
+				next.z += FIX8(4);
+			flight_aloft(&y->f, &next, way);
+			if (nav_distance(&next, &goal->pos) < 4000)
+				break;
+		}
+		run_radio(&y->atc, &y->gps, s, &y->f, 1, NULL);
+		n = atc_menu(&y->atc, &y->gps, &y->f, item);
+		if (y->atc.kind != ATC_NOBODY) {
+			snprintf(text, sizeof text, "%.*s%s %04o; ", y->atc.airport ? 4 : 23, y->atc.airport ? y->atc.airport->ident : y->atc.area->area.control,
+			         y->atc.kind == ATC_INFO ? "" : ((const char *[]){ "", " ATIS", " TWR", " APP", " GND", " RAD" })[y->atc.kind], (unsigned)y->atc.squawk);
+			if (strcmp(text, last) && !y->atc.read_back && y->atc.met) {
+				if (strlen(log) + strlen(text) < size)
+					strcat(log, text);
+				strcpy(last, text);
+			}
+		}
+		if (y->atc.text[0] || y->atc.queued)
+			continue;
+		if (y->atc.choosing)    /* the first are the circuits */
+			atc_say(&y->atc, NULL, &y->gps, s, &y->f, y->atc.ready ? 0 : 1);
+		else if (n && offered(&y->atc, &y->gps, &y->f, "READ BACK")) {
+			call(&y->atc, NULL, &y->gps, s, &y->f, "READ BACK");
+			if (y->f.on_ground && y->atc.may_take_off)
+				left = 1;
+		} else if (y->atc.next && y->atc.next != y->gps.com) {
+			CHECK(y->gps.com_next == y->atc.next && !y->gps.tune_vloc, "%s to %s: %ld is not in the standby", from, to, (long)y->atc.next);
+			gps_turn(&y->gps, KNOB_SWAP, s, &y->f.pos);
+			calls_there = 0;
+		} else if (n && !strcmp(item[0], "CHECK IN") && !calls_there++)
+			atc_say(&y->atc, NULL, &y->gps, s, &y->f, 0);
+		else if (y->f.on_ground && !left && y->atc.kind == ATC_TOWER && y->atc.met)
+			call(&y->atc, NULL, &y->gps, s, &y->f, "READY FOR DEPARTURE, LEAVING");
+		else if (y->f.on_ground && y->atc.kind == ATC_RADIO)
+			left = 1;
+	}
+	printf("information: %s to %s%s, %d min: %s\n", from, to, ifr ? " by IFR" : "", i / 60, log);
+	CHECK(i < 4 * 3600, "%s to %s: never there", from, to);
+}
+
+static void test_information(void)
+{
+	static flying_t y;
+	const char *error;
+	const scene_t *s = world_open("build/world", &error);
+	char log[1200];
+	uint32_t i;
+	int32_t e, n;
+	int nobody = 0;
+
+	CHECK(s && s->infos > 8 && s->codes, "no information areas");
+	if (!s)
+		return;
+	/* somebody everywhere over the land, at any height we can reach */
+	for (i = 0; i < s->airports; i++)
+		for (n = 0; n < 3 && !strncmp(s->airport[i].ident, "EG", 2) && s->airport[i].ident[2] != 'J'; n++) {
+			vec3 at = s->airport[i].pos;    /* not the Channel Islands: they are France's */
+
+			at.z = (1000 + n * 5000) * 78;
+			nobody += !gps_information(s, &at);
+		}
+	CHECK(!nobody, "nobody to ask over %d places", nobody);
+	for (e = 0; e < (int32_t)s->infos; e++)
+		CHECK(s->info[e].squawk == 07401 || s->info[e].squawk == 01177, "%s has %lo", s->info[e].area.name, (long)s->info[e].squawk);
+
+	journey(&y, s, "EGPK", "EGPI", 3000, 0, log, sizeof log);
+	CHECK(strstr(log, "EGPK TWR 4520; EGPK APP 4520; EGPK APP 7000; SCOTTISH INFORMATION 7401; SCOTTISH INFORMATION 7000; EGPI RAD 7000; "), "%s", log);
+	journey(&y, s, "EGPO", "EGPE", 3000, 0, log, sizeof log);
+	CHECK(strstr(log, "EGPO TWR 7000; SCOTTISH INFORMATION 7401; SCOTTISH INFORMATION 7000; EGPE APP 6177; "), "%s", log);
+	journey(&y, s, "EGPK", "EGPF", 2000, 0, log, sizeof log);
+	CHECK(!strstr(log, "INFORMATION") && strstr(log, "EGPF APP 26"), "%s", log);
+	journey(&y, s, "EGPK", "EGCC", 4500, 0, log, sizeof log);
+	CHECK(strstr(log, "SCOTTISH INFORMATION 7401; ") && strstr(log, "LONDON INFORMATION 1177; ") && strstr(log, "EGCC APP 73"), "%s", log);
+	journey(&y, s, "EGPF", "EGPB", 12000, 1, log, sizeof log);
+	CHECK(strstr(log, "SCOTTISH INFORMATION 3401; ") && !strstr(log, " 7"), "%s", log);
+	journey(&y, s, "EGLL", "EGHQ", 9000, 0, log, sizeof log);
+	CHECK(strstr(log, "EGLL APP 7000; LONDON INFORMATION 1177; ") && strstr(log, "LONDON INFORMATION 7000; EGHQ APP 1747; "), "%s", log);
+	world_close();
+}
+
+/* On the frequency of the first who gives clearances there; 0 = nobody does. */
+static int at_the_field(flying_t *y, const scene_t *s, const airport_t *p)
+{
+	plan_t plan = { 0 };
+
+	memcpy(plan.from, p->ident, 4);
+	if (!flying_can_begin(s, plan.from))
+		return 0;
+	flying_planned(y, s, &plan);
+	run_radio(&y->atc, &y->gps, s, &y->f, 1, NULL);
+	return y->atc.airport == p && (y->atc.kind == ATC_TOWER || y->atc.kind == ATC_GROUND);
+}
+
+/* Out of every control zone, by every way there is. */
+static void test_zones(void)
+{
+	static flying_t y;
+	const char *error, *item[ATC_ITEMS];
+	const scene_t *s = world_open("build/world", &error);
+	atc_t *a = &y.atc;
+	uint32_t i;
+	int k, n, v, page, zones = 0, free = 0, ways = 0, sides = 0, longest = 0;
+
+	CHECK(s, "no scenery: %s", error);
+	for (i = 0; s && i < s->airports; i++) {
+		const airport_t *p = &s->airport[i];
+		int mine = 0, listed = 0;
+
+		if (!at_the_field(&y, s, p))
+			continue;
+		if (!a->zone) {
+			free++;
+			call(a, NULL, &y.gps, s, &y.f, "CHECK IN");
+			run_radio(a, &y.gps, s, &y.f, 25, NULL);
+			CHECK(!a->choosing && !offered(a, &y.gps, &y.f, "REQUEST VFR CLEARANCE"), "%.4s: a clearance for nothing", p->ident);
+			continue;
+		}
+		zones++;
+		for (v = 0; v < (int)s->visuals; v++)
+			for (k = 0; k < 3; k++) {
+				const vec3 at = { s->visual[v].at.x, s->visual[v].at.y, p->pos.z };
+
+				mine += !strncmp(s->visual[v].airport[k], p->ident, 4) && nav_distance(&at, &p->pos) > 3 * 1852;
+			}
+		call(a, NULL, &y.gps, s, &y.f, "CHECK IN");
+		run_radio(a, &y.gps, s, &y.f, 25, NULL);
+		if (!a->choosing)
+			call(a, NULL, &y.gps, s, &y.f, "REQUEST VFR CLEARANCE");
+		for (page = 0; a->choosing && a->page == page && page < 9; page++) {
+			for (k = 0; k < a->exits; k++) {
+				static flying_t z;
+
+				z = y;
+				listed += z.atc.exit[k].at >= 0;
+				sides += z.atc.exit[k].at < -1;
+				atc_say(&z.atc, NULL, &z.gps, s, &z.f, k);
+				n = (int)strlen(z.atc.order);
+				longest = n > longest ? n : longest;
+				CHECK(z.atc.read_back && strstr(z.atc.order, "CLEARED ") && strstr(z.atc.order, "NOT ABOVE ") && n + 30 < ATC_TEXT, "%.4s: %s", p->ident, z.atc.order);
+				CHECK(z.atc.circuits || (z.atc.not_above >= 2000 && z.atc.not_above < 6000), "%.4s: %d feet", p->ident, z.atc.not_above);
+				CHECK(strlen(z.atc.exit[k].name) <= 38, "%.4s: too long for the menu: %s", p->ident, z.atc.exit[k].name);
+				ways++;
+			}
+			n = atc_menu(a, &y.gps, &y.f, item);
+			CHECK(n == a->exits + 2 && !strcmp(item[n - 2], "MORE"), "%.4s: no MORE", p->ident);
+			atc_say(a, NULL, &y.gps, s, &y.f, n - 2);
+		}
+		CHECK(listed == mine, "%.4s: %d ways out of %d are listed", p->ident, listed, mine);
+	}
+	printf("zones: %d, and %d towers outside; %d ways, %d by the compass; the longest has %d letters\n", zones, free, ways, sides, longest);
+	CHECK(zones > 20 && free > 5, "%d zones, %d outside", zones, free);
+
+	/* and into them, from 25 miles away on eight sides, to land */
+	for (i = 0, n = 0; s && i < s->airports; i++) {
+		const airport_t *p = &s->airport[i];
+
+		for (k = 0; k < 8; k++) {
+			vec3 at = p->pos;
+
+			if (!at_the_field(&y, s, p) || !a->zone)
+				break;
+			at.x += 25 * 1852 * fx_sin((angle_t)(k << 13)) / 64;
+			at.y += 25 * 1852 * fx_cos((angle_t)(k << 13)) / 64;
+			at.z += FIX8(1000);
+			flight_aloft(&y.f, &at, nav_bearing(&at, &p->pos));
+			atc_open(a, &y.f);
+			y.gps.target = (int)i;
+			for (page = 0; page < p->channels; page++)      /* approach, or else the tower */
+				if (strstr(s->channel[p->channel + page].name, "APPROACH") || strstr(s->channel[p->channel + page].name, "RADAR"))
+					break;
+			for (v = 0; page == p->channels && v < p->channels; v++)
+				if (strstr(s->channel[p->channel + v].name, "TOWER"))
+					page = v;
+			y.gps.com = s->channel[p->channel + page].khz;
+			run_radio(a, &y.gps, s, &y.f, 1, NULL);
+			if (a->airport != p || (a->kind != ATC_APPROACH && a->kind != ATC_TOWER))
+				continue;               /* they do not hear us there */
+			say_it(a, NULL, &y.gps, s, &y.f, "CHECK IN");
+			if (!a->choosing)
+				continue;               /* inside already */
+			atc_say(a, NULL, &y.gps, s, &y.f, 0);
+			CHECK(a->read_back && strstr(a->order, "CLEARED TO ENTER THE CONTROL ZONE ") && a->not_above >= 2000 && a->not_above < 6000
+			      && strlen(a->order) + 30 < ATC_TEXT, "%.4s from side %d: %s", p->ident, k, a->order);
+			if (a->via_at >= 0) {
+				const vec3 to = { s->visual[a->via_at].at.x, s->visual[a->via_at].at.y, at.z };
+
+				/* on our side of the airport, if it has points all round */
+				CHECK(strncmp(p->ident, "EGPK", 4) || nav_distance(&at, &to) < 26 * 1852, "Prestwick from side %d: %s", k, a->order);
+			}
+			n++;
+		}
+	}
+	printf("zones: %d ways in\n", n);
+	CHECK(n > 100, "only %d ways in", n);
+
+	/* Prestwick to the south east: asked for the route once ready, and away without saying it again */
+	for (i = 0; s && strncmp(s->airport[i].ident, "EGPK", 4); i++)
+		;
+	if (s && at_the_field(&y, s, &s->airport[i])) {
+		vec3 at;
+
+		run_radio(a, &y.gps, s, &y.f, 1, NULL);
+		say_it(a, NULL, &y.gps, s, &y.f, "READY FOR DEPARTURE, LEAVING");
+		run_radio(a, &y.gps, s, &y.f, 12, "HOLD POSITION, PASS YOUR ROUTE OUT OF THE CONTROL ZONE");
+		for (k = 0; k < 3 && !offered(a, &y.gps, &y.f, "CUMNOCK, 11 NM E"); k++) {
+			say_it(a, NULL, &y.gps, s, &y.f, "MORE");
+		}
+		say_it(a, NULL, &y.gps, s, &y.f, "CUMNOCK");
+		v = a->via_at;
+		run_radio(a, &y.gps, s, &y.f, 14, "CLEARED TO LEAVE THE CONTROL ZONE VIA CUMNOCK, NOT ABOVE 2000 FEET, VFR, QNH 1013, SQUAWK 4520");
+		say_it(a, NULL, &y.gps, s, &y.f, "READ BACK");
+		run_radio(a, &y.gps, s, &y.f, 25, "RUNWAY 12, CLEARED FOR TAKE-OFF");
+		CHECK(a->may_take_off && a->squawk == 04520, "not away: %s", a->order);
+		say_it(a, NULL, &y.gps, s, &y.f, "READ BACK");
+		run_radio(a, &y.gps, s, &y.f, 8, NULL);
+		at = s->airport[i].pos;
+		at.z += FIX8(500);
+		at.y -= FIX8(6000);
+		flight_aloft(&y.f, &at, DEG(120));
+		run_radio(a, &y.gps, s, &y.f, 14, "CONTACT PRESTWICK APPROACH");
+		say_it(a, NULL, &y.gps, s, &y.f, "READ BACK");
+		run_radio(a, &y.gps, s, &y.f, 9, NULL);
+		gps_turn(&y.gps, KNOB_SWAP, s, &y.f.pos);
+		run_radio(a, &y.gps, s, &y.f, 2, NULL);
+		say_it(a, NULL, &y.gps, s, &y.f, "CHECK IN");
+		run_radio(a, &y.gps, s, &y.f, 16, "LEAVE THE ZONE VIA CUMNOCK, NOT ABOVE 2000 FEET, REPORT CUMNOCK");
+		at.x = s->visual[v].at.x;
+		at.y = s->visual[v].at.y;
+		flight_aloft(&y.f, &at, DEG(180));
+		run_radio(a, &y.gps, s, &y.f, 9, NULL);
+		say_it(a, NULL, &y.gps, s, &y.f, "REPORT CUMNOCK");
+		run_radio(a, &y.gps, s, &y.f, 4, "G-IG, CUMNOCK, SOUTHBOUND");
+		run_radio(a, &y.gps, s, &y.f, 14, "CONTACT SCOTTISH INFORMATION 119.875, SQUAWK 7000");
+		CHECK(!offered(a, &y.gps, &y.f, "REPORT CUMNOCK"), "to report twice");
+		/* and back again: remain outside, in by Cumnock, and to the tower there */
+		at.x += FIX8(15000);
+		at.y -= FIX8(15000);
+		flight_aloft(&y.f, &at, DEG(300));
+		atc_open(a, &y.f);
+		y.gps.target = (int)i;
+		y.gps.com = 129455;
+		run_radio(a, &y.gps, s, &y.f, 1, NULL);
+		say_it(a, NULL, &y.gps, s, &y.f, "CHECK IN");
+		run_radio(a, &y.gps, s, &y.f, 20, "REMAIN OUTSIDE CONTROLLED AIRSPACE, PASS YOUR ENTRY POINT");
+		say_it(a, NULL, &y.gps, s, &y.f, "CUMNOCK");
+		run_radio(a, &y.gps, s, &y.f, 5, "REQUEST TO ENTER THE ZONE VIA CUMNOCK, TO LAND");
+		run_radio(a, &y.gps, s, &y.f, 14, "CLEARED TO ENTER THE CONTROL ZONE VIA CUMNOCK, NOT ABOVE 2000 FEET, VFR, QNH 1013, REPORT CUMNOCK, SQUAWK 4520");
+		say_it(a, NULL, &y.gps, s, &y.f, "READ BACK");
+		run_radio(a, &y.gps, s, &y.f, 14, "READBACK CORRECT");
+		at.x = s->visual[v].at.x;
+		at.y = s->visual[v].at.y;
+		flight_aloft(&y.f, &at, DEG(300));
+		run_radio(a, &y.gps, s, &y.f, 3, NULL);
+		say_it(a, NULL, &y.gps, s, &y.f, "REPORT CUMNOCK");
+		run_radio(a, &y.gps, s, &y.f, 4, "G-IG, CUMNOCK, NORTH WESTBOUND");
+		run_radio(a, &y.gps, s, &y.f, 12, "CONTACT PRESTWICK TOWER 118.155");
+		say_it(a, NULL, &y.gps, s, &y.f, "READ BACK");
+		run_radio(a, &y.gps, s, &y.f, 8, NULL);
+		gps_turn(&y.gps, KNOB_SWAP, s, &y.f.pos);
+		run_radio(a, &y.gps, s, &y.f, 2, NULL);
+		say_it(a, NULL, &y.gps, s, &y.f, "CHECK IN");
+		run_radio(a, &y.gps, s, &y.f, 18, "JOIN DOWNWIND FOR RUNWAY 12");
+		/* and for circuits */
+		at_the_field(&y, s, &s->airport[i]);
+		say_it(a, NULL, &y.gps, s, &y.f, "READY FOR DEPARTURE, CIRCUITS");
+		run_radio(a, &y.gps, s, &y.f, 14, "CLEARED VISUAL CIRCUITS RUNWAY 12, LEFT HAND, NOT ABOVE HEIGHT 1500 FEET, QNH 1013, SQUAWK 7010");
+		say_it(a, NULL, &y.gps, s, &y.f, "READ BACK");
+		run_radio(a, &y.gps, s, &y.f, 25, "RUNWAY 12, CLEARED FOR TAKE-OFF");
+	}
+	world_close();
+}
+
+/* With a voice, the text waits for its sound and lasts as long; without one it does not. */
+static void test_voiced(void)
+{
+	const char *error;
+	const scene_t *s = world_open("build/world", &error);
+	static flying_t y;
+	atc_t *const a = &y.atc;
+	char key[48];
+	int i, k, n;
+
+	CHECK(s, "no scenery: %s", error);
+	for (i = 0; s && i < (int)s->airports && strncmp(s->airport[i].ident, "EGPK", 4); i++)
+		;
+	for (k = 0; s && k < 2; k++) {
+		at_the_field(&y, s, &s->airport[i]);
+		run_radio(a, &y.gps, s, &y.f, 20, NULL);
+		a->voiced = 1;
+		say_it(a, NULL, &y.gps, s, &y.f, "READY FOR DEPARTURE, CIRCUITS");
+		CHECK(a->queued && !a->made, "nothing is to be said");
+		CHECK(!strcmp(atc_voice(a, ATC_WE, a->queue[0].text, key), "WE"), "our voice is %s", key);
+		CHECK(!strcmp(atc_voice(a, ATC_THEY, "", key), "PRESTWICK TOWER"), "their voice is %s", key);
+		CHECK(!strcmp(atc_voice(a, ATC_OTHERS, "G-BOAT, DOWNWIND", key), "G-BOAT"), "the other's voice is %s", key);
+		for (n = 0; n < 100; n++) {
+			atc_update(a, NULL, &y.gps, s, &y.f, 100);
+			CHECK(!a->text[0], "\"%s\" is shown before it is heard", a->text);
+		}
+		a->made = k ? -1 : 4000;
+		atc_update(a, NULL, &y.gps, s, &y.f, 100);
+		CHECK(a->text[0] && !a->made, "it is not shown when it can be heard");
+		for (n = 0; n < 200 && a->text[0]; n++)
+			atc_update(a, NULL, &y.gps, s, &y.f, 100);
+		CHECK(k || (n >= 39 && n <= 41), "it was shown for %d00 ms, not 4000", n);
+		/* the answer waits as well */
+		for (n = 0; n < 100; n++)
+			atc_update(a, NULL, &y.gps, s, &y.f, 100);
+		CHECK(a->queued && !a->text[0], "the answer is not waiting for its voice");
+	}
+	world_close();
+}
+
+static void test_ready(void)
+{
+	static const struct { const char *where; int from; } fields[] = { { "EGPK", 300 }, { "EGPF", 230 }, { "EGPH", 240 }, { "EGLL", 270 }, { "EGCC", 230 }, { "EGPD", 340 } };
+	const char *error;
+	const scene_t *s = world_open("build/world", &error);
+	int i, k, seen[7] = { 0 };
+
+	CHECK(s, "no scenery: %s", error);
+	for (i = 0; s && i < (int)(sizeof fields / sizeof *fields); i++)
+		for (k = 0; k < 14; k++)
+			wait_our_turn(s, fields[i].where, fields[i].from, 60 + k * 27, 0, seen);
+	wait_our_turn(s, "EGPK", 300, 107, 1, seen);
+	wait_our_turn(s, "EGPH", 240, 201, 1, seen);
+	printf("ready: line up %d, behind landing %d, behind departing %d, wake delay %d, caution %d, immediate %d, hold %d\n", seen[0], seen[1], seen[2], seen[3],
+	       seen[4], seen[5], seen[6]);
+	for (i = 0; i < 7; i++)
+		CHECK(seen[i], "they never say number %d", i);
+	world_close();
+}
+
+/* Parked in calm air, what one sees stands still, wherever it is: every jump of the view is a flicker. */
+static void stand_still(void)
+{
+	static const controls_t none = { 0 };
+	static flying_t y;
+	const char *error;
+	const scene_t *s = world_open("build/world", &error);
+	uint32_t i;
+	int k, moves, fields = 0;
+
+	for (i = 0; s && i < s->airports; i++) {
+		plan_t plan = { 0 };
+		camera_t was;
+
+		memcpy(plan.from, s->airport[i].ident, 4);
+		if (!flying_can_begin(s, plan.from))
+			continue;
+		memset(&y, 0, sizeof y);
+		flying_planned(&y, s, &plan);
+		flight_run(&y.f, &none, s, 5 * FLIGHT_HZ);
+		was = y.f.cam;
+		for (k = moves = 0; k < 10 * FLIGHT_HZ; k++) {
+			flight_run(&y.f, &none, s, 1);
+			moves += memcmp(&was, &y.f.cam, sizeof was) != 0;
+			was = y.f.cam;
+		}
+		CHECK(!moves, "parked at %s, the view moves %d times in 10 seconds", plan.from, moves);
+		fields++;
+	}
+	CHECK(fields > 300, "only %d airfields", fields);
+	printf("flight: the view stands still at %d airfields\n", fields);
+	world_close();
+}
+
 static void test_flying(void)
 {
+	stand_still();
 	failures += test_flight();
 }
 
@@ -2431,10 +3250,15 @@ int main(int argc, char **argv)
 {
 	static const struct { const char *name; void (*run)(void); } parts[] = {
 		{ "maths", test_maths }, { "matrix", test_matrix }, { "clip", test_clip },
-		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "nav", test_nav }, { "gps", test_gps }, { "airspace", test_airspace }, { "visual", test_visual }, { "approach", test_approach }, { "atc", test_atc }, { "traffic", test_traffic }, { "world", test_world }, { "plan", test_plan }, { "ifr", test_ifr }, { "flight", test_flying },
+		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "nav", test_nav }, { "gps", test_gps }, { "airspace", test_airspace }, { "visual", test_visual }, { "approach", test_approach }, { "atc", test_atc }, { "traffic", test_traffic }, { "world", test_world }, { "plan", test_plan }, { "ifr", test_ifr }, { "information", test_information }, { "ready", test_ready }, { "zones", test_zones }, { "voiced", test_voiced }, { "flight", test_flying },
 	};
 	size_t i;
 
+	if (argc == 4) {
+		share_of = atoi(argv[3]);
+		share = atoi(argv[2]) - 1;
+		argc = 2;
+	}
 	alarm(60);
 	for (i = 0; i < sizeof parts / sizeof parts[0]; i++)
 		if (argc == 2 && !strcmp(argv[1], parts[i].name)) {
@@ -2442,9 +3266,9 @@ int main(int argc, char **argv)
 			if (failures)
 				printf("%s: %d checks FAILED\n", argv[1], failures);
 			else
-				printf("%s: passed\n", argv[1]);
+				printf(share_of > 1 ? "%s, part %d of %d: passed\n" : "%s: passed\n", argv[1], share + 1, share_of);
 			return failures != 0;
 		}
-	printf("usage: test_core maths|matrix|clip|fill|frames|panel|papi|nav|gps|airspace|visual|approach|atc|traffic|world|plan|ifr|flight\n");
+	printf("usage: test_core maths|matrix|clip|fill|frames|panel|papi|nav|gps|airspace|visual|approach|atc|traffic|world|plan|ifr|information|ready|zones|voiced|flight\n");
 	return 2;
 }

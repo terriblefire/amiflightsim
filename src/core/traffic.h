@@ -26,6 +26,7 @@ typedef struct {
 	fix8 floor;                     /* the height at which its wheels touch */
 	uint32_t wait;                  /* steps */
 	int32_t turned;                 /* in an orbit */
+	int round;                      /* it did not land: it goes round again */
 	int cleared, slower;            /* slower: for room on final */
 	int route, way;                 /* the point it is flying to */
 	int32_t rest;                   /* seconds from there to the runway */
@@ -33,6 +34,12 @@ typedef struct {
 	int32_t want;                   /* knots */
 	fix8 rise;                      /* a step, to be as high as the point there */
 } plane_t;
+
+/* One over 17 tonnes, whose wake a light one behind it must mind. */
+typedef struct {
+	char name[12];
+	uint32_t at;                    /* the step in which it left the ground, or touched it; 0 = there was none */
+} wake_t;
 
 typedef struct {
 	const airport_t *airport;       /* where they are, or NULL */
@@ -47,13 +54,17 @@ typedef struct {
 	uint32_t next;                  /* one, by steps */
 	uint32_t seed;
 
-	/* us; ATC says the first four, if it knows */
+	/* us; ATC says the first six numbers, if it knows */
 	int coming, departing, first;   /* to land; to take off; an emergency */
+	int promised, behind;           /* the runway is ours next, but after this plane if it is not -1 */
+	uint32_t patience;              /* steps that those downwind have waited for us to use it */
 	int cleared;                    /* to land */
 	runway_t ours;                  /* the runway we want, if it has a length */
 	int final, on_runway;
 	int headwind;                   /* knots, on the way in */
 	int32_t along, side, knots;     /* metres, over the ground */
+
+	wake_t gone, landed;            /* the last ones */
 
 	int order[TRAFFIC + 1], coming_in;      /* the next to land first */
 	int32_t eta[TRAFFIC + 1];       /* seconds to the runway, if they turn in now */
@@ -74,8 +85,13 @@ int traffic_number(const traffic_t *t);                 /* our place in the orde
 int32_t traffic_spare(const traffic_t *t);              /* seconds more than needed behind the one ahead */
 int traffic_ahead(const traffic_t *t);                  /* which plane that is, -1 = none */
 int traffic_on_runway(const traffic_t *t);              /* one that is on it, or -1 */
+int traffic_over_runway(const traffic_t *t);            /* the same, or one that goes round low over it */
 /* One that stops a take-off with so many seconds until it is off the ground, or -1. */
 int traffic_in_way(const traffic_t *t, int seconds);
+/* The first to land of those on their way in who have turned towards the runway, but not this one: seconds, and which (-1). */
+int32_t traffic_next(const traffic_t *t, int but, int *who);
+int32_t traffic_since(const traffic_t *t, const wake_t *w);     /* seconds; many if there was none */
+int traffic_heavier(const traffic_t *t, int n);                 /* over 17 tonnes */
 int traffic_near(const traffic_t *t, const flight_t *f);        /* one in the air within a mile and 500 feet of us, or -1 */
 /* "CESSNA ON 2 MILE FINAL" */
 const char *traffic_text(const traffic_t *t, int n, char s[64]);

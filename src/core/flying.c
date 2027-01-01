@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "core/flying.h"
+#include "core/world.h"
 
 static const airport_t *airport_of(const scene_t *s, const char *ident)
 {
@@ -75,14 +76,15 @@ void flying_runway(const flying_t *y, const scene_t *s, const char *airport, cha
 /* ---- to and from a file */
 
 #define MAGIC   0x41465347L             /* 'AFSG' */
-#define VERSION 1
+#define VERSION 2
 
 /* The parts that lead elsewhere, as numbers. */
-enum { ATC_AIRPORT, TRAFFIC_AIRPORT, ATC_ILS_OF, TRAFFIC_ILS, OUR_ILS, LINKS };
+enum { ATC_AIRPORT, TRAFFIC_AIRPORT, ATC_ILS_OF, TRAFFIC_ILS, OUR_ILS, ATC_AREA, LINKS };
 
 typedef struct {
 	uint32_t magic, version, size, data, sum;       /* data: which scenery's */
 	int32_t link[LINKS];                            /* -1 = nowhere */
+	int32_t land;                                   /* on_land() */
 } head_t;
 
 static uint32_t sum_of(const void *p, size_t n, uint32_t sum)
@@ -102,8 +104,18 @@ static uint32_t data_of(const scene_t *s)
 	sum = sum_of(s->waypoint, s->waypoints * sizeof *s->waypoint, sum);
 	sum = sum_of(s->visual, s->visuals * sizeof *s->visual, sum);
 	sum = sum_of(s->way, s->ways * sizeof *s->way, sum);
+	sum = sum_of(s->info_corner, s->info_corners * sizeof *s->info_corner, sum);
 	return sum_of(s->corner, s->corners * sizeof *s->corner, sum);
 }
+
+/* Where it has to have scenery: 1 = here, 2 = where it starts again. Not over the open sea. The parts that are installed may
+ * differ from when it was saved, as long as these are there. */
+static int on_land(const flying_t *y)
+{
+	return (world_tile(y->f.pos.x, y->f.pos.y) != NULL) | (world_tile(y->start.pos.x, y->start.pos.y) != NULL) << 1;
+}
+
+static uint32_t head_sum(const head_t *h) { return sum_of(&h->link, sizeof h->link + sizeof h->land, 1); }
 
 static int32_t airport_number(const scene_t *s, const airport_t *a)
 {
@@ -120,10 +132,17 @@ const char *flying_save(const flying_t *y, const scene_t *s, const char *path)
 	flying_t *copy = malloc(sizeof *copy);
 	head_t h;
 	FILE *out;
+	static const char name[] = "unfinished";        /* not longer: Amiga disks take 30 letters */
+	const char *const slash = strrchr(path, '/');
+	const size_t drawer = slash ? (size_t)(slash + 1 - path) : 0;
+	char *fresh = malloc(drawer + sizeof name);
 	int ok;
 
-	if (!copy)
+	if (!copy || !fresh) {
+		free(copy);
+		free(fresh);
 		return "NOT ENOUGH MEMORY";
+	}
 	memcpy(copy, y, sizeof *copy);
 	memset(&h, 0, sizeof h);
 	h.magic = MAGIC;
@@ -132,27 +151,37 @@ const char *flying_save(const flying_t *y, const scene_t *s, const char *path)
 	h.data = data_of(s);
 	h.link[ATC_AIRPORT] = airport_number(s, y->atc.airport);
 	h.link[TRAFFIC_AIRPORT] = airport_number(s, y->traffic.airport);
+	h.link[ATC_AREA] = y->atc.area ? (int32_t)(y->atc.area - s->info) : -1;
 	h.link[ATC_ILS_OF] = ils_number(s, &y->atc.runway);
 	h.link[TRAFFIC_ILS] = ils_number(s, &y->traffic.runway);
 	h.link[OUR_ILS] = ils_number(s, &y->traffic.ours);
 	copy->atc.airport = copy->traffic.airport = NULL;
+	copy->atc.area = NULL;
 	copy->atc.runway.ils = copy->traffic.runway.ils = copy->traffic.ours.ils = NULL;
 	copy->traffic.scene = NULL;
-	h.sum = sum_of(copy, sizeof *copy, sum_of(h.link, sizeof h.link, 1));
-	out = fopen(path, "wb");
+	h.land = on_land(y);
+	h.sum = sum_of(copy, sizeof *copy, head_sum(&h));
+	/* the old one goes when the new one is safe */
+	memcpy(fresh, path, drawer);
+	strcpy(fresh + drawer, name);
+	out = fopen(fresh, "wb");
 	ok = out && fwrite(&h, sizeof h, 1, out) == 1 && fwrite(copy, sizeof *copy, 1, out) == 1;
 	if (out && fclose(out))
 		ok = 0;
 	free(copy);
-	if (!ok && out)
+	if (ok && rename(fresh, path)) {        /* an Amiga does not, onto one that is there */
 		remove(path);
+		ok = !rename(fresh, path);
+	} else if (!ok && out)
+		remove(fresh);
+	free(fresh);
 	return ok ? NULL : "COULD NOT WRITE THE FILE";
 }
 
 const char *flying_load(flying_t *y, const scene_t *s, const char *path)
 {
 	const int32_t most[LINKS] = { (int32_t)s->airports, (int32_t)s->airports, (int32_t)s->procedures, (int32_t)s->procedures,
-	                              (int32_t)s->procedures };
+	                              (int32_t)s->procedures, (int32_t)s->infos };
 	flying_t *copy = malloc(sizeof *copy);
 	const char *error = NULL;
 	FILE *in = fopen(path, "rb");
@@ -169,23 +198,27 @@ const char *flying_load(flying_t *y, const scene_t *s, const char *path)
 		error = "SAVED BY ANOTHER VERSION OF AMIFS";
 	else if (h.data != data_of(s))
 		error = "SAVED WITH OTHER SCENERY";
-	else if (fread(copy, sizeof *copy, 1, in) != 1 || h.sum != sum_of(copy, sizeof *copy, sum_of(h.link, sizeof h.link, 1)))
+	else if (fread(copy, sizeof *copy, 1, in) != 1 || h.sum != sum_of(copy, sizeof *copy, head_sum(&h)))
 		error = "THE FILE IS DAMAGED";
 	for (i = 0; !error && i < LINKS; i++)
 		if (h.link[i] < -1 || h.link[i] >= most[i])
 			error = "THE FILE IS DAMAGED";
+	if (!error && h.land & ~on_land(copy))
+		error = "THE SCENERY WHERE IT IS HAS NOT BEEN INSTALLED";
 	if (in)
 		fclose(in);
 	if (!error) {
 #define AIRPORT(n) (h.link[n] < 0 ? NULL : &s->airport[h.link[n]])
 #define ILS(n)     (h.link[n] < 0 ? NULL : &s->procedure[h.link[n]])
 		copy->atc.airport = AIRPORT(ATC_AIRPORT);
+		copy->atc.area = h.link[ATC_AREA] < 0 ? NULL : &s->info[h.link[ATC_AREA]];
 		copy->traffic.airport = AIRPORT(TRAFFIC_AIRPORT);
 		copy->atc.runway.ils = ILS(ATC_ILS_OF);
 		copy->traffic.runway.ils = ILS(TRAFFIC_ILS);
 		copy->traffic.ours.ils = ILS(OUR_ILS);
 		copy->traffic.scene = s;
 		memcpy(y, copy, sizeof *y);
+		world_near(&y->f.pos);
 	}
 	free(copy);
 	return error;

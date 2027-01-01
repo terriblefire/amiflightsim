@@ -40,6 +40,7 @@ typedef struct {
 	vtx16 *vert;
 	face_t *face;
 	uint16_t *index;
+	uint32_t at;                    /* where it is in its file; not in memory while vert is NULL */
 } mesh_t;
 
 void mesh_finish(mesh_t *m);            /* works out ground_verts */
@@ -75,6 +76,7 @@ typedef struct {
 	char ident[4], name[24];
 	vec3 pos;
 	int32_t strip, strips, channel, channels;
+	int32_t basic, from, to;        /* squawk codes: for those who only want to be known; for others. 0 = has none */
 } airport_t;
 
 typedef struct { fix8 x0, y0, x1, y1; } strip_t;                /* a runway */
@@ -152,6 +154,15 @@ typedef struct {
 	fix8 reach;                     /* and from there to its sides */
 } airspace_t;
 
+/* A flight information area: airspace, with who answers there. */
+typedef struct {
+	airspace_t area;
+	int32_t squawk;
+	int32_t control;                /* to flights by instruments they are CONTROL, not INFORMATION */
+} info_t;
+
+typedef struct { int32_t from, to; } codes_t;           /* squawks */
+
 typedef struct { char name[16]; vec2 end[2]; } airway_t;        /* a piece of one, or of several */
 
 /* A place to find by eye, which an aerodrome sends visitors to. As in tools/visual.py, like lane_t. */
@@ -172,9 +183,22 @@ typedef struct {
 	const vec2 *at;                 /* inwards; the file does not have this */
 } lane_t;
 
+/* A picture of land in palette colours, south first. */
+typedef struct {
+	int32_t wide, high;             /* cells */
+	int32_t cell;                   /* metres across one */
+	int32_t west, south;            /* metres: the picture's corner */
+	uint8_t *at;
+} picture_t;
+
 typedef struct {
 	uint32_t objects;
 	object_t *object;
+	/* What can be seen from where we are, in the same order, and then the open sea; NULL = everything is
+	 * always there. See world_near(). */
+	object_t **near;
+	uint32_t nears;
+	uint32_t most_corners;          /* of any face; 0 = not known */
 	uint32_t stations;
 	station_t *station;
 	uint32_t airports, strips, channels;
@@ -195,13 +219,15 @@ typedef struct {
 	airspace_t *airspace;
 	vec2 *corner;
 	airway_t *airway;
+	uint32_t infos, info_corners, codes;
+	info_t *info;
+	vec2 *info_corner;
+	codes_t *code;                  /* for flights by instruments */
 	uint32_t visuals, lanes, lane_corners;
 	visual_t *visual;
 	lane_t *lane;
 	vec2 *lane_corner;
-	/* a square picture of the land in palette colours, its middle at 0, 0, south first */
-	int32_t map_size, map_cell;     /* cells across, metres across a cell */
-	uint8_t *map;
+	picture_t map, country;         /* the land around us, and all of it in less detail; at = NULL: none */
 	fix8 range[LODS];               /* how far away each level is used */
 } scene_t;
 

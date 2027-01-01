@@ -50,7 +50,7 @@ static void draw_text(uint8_t *frame, const char *text, uint8_t ink)
 
 static void draw_menu(uint8_t *frame, const atc_t *a, const gps_t *g, const flight_t *f)
 {
-	static const char *const kinds[] = { "NOBODY HEARS YOU", "INFORMATION", "TOWER", "APPROACH", "GROUND", "RADIO" };
+	static const char *const kinds[] = { "NOBODY HEARS YOU", "INFORMATION", "TOWER", "APPROACH", "GROUND", "RADIO", "" };
 	const char *item[ATC_ITEMS];
 	const int n = atc_menu(a, g, f, item);
 	const rect_t box = { 30, 14, 290, 14 + 18 + (n ? n : 1) * 11 };
@@ -59,7 +59,7 @@ static void draw_menu(uint8_t *frame, const atc_t *a, const gps_t *g, const flig
 
 	lcd_fill(frame, &box, PAPER);
 	snprintf(text, sizeof text, "%ld.%03ld %.23s%s%s", (long)g->com / 1000, (long)g->com % 1000,
-	         a->airport ? a->airport->name : "", a->airport ? " " : "", kinds[a->kind]);
+	         a->airport ? a->airport->name : a->area ? a->area->area.control : "", a->airport ? " " : "", kinds[a->kind]);
 	lcd_text(frame, 36, 18, text, 1, OURS);
 	if (!n)
 		lcd_text(frame, 36, 31, a->kind == ATC_ATIS ? "A RECORDING: JUST LISTEN" : "TUNE THE COM RADIO: M", 1, DIM);

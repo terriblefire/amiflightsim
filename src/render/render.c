@@ -29,41 +29,57 @@ static char *room, *room_end;           /* left in it */
 static cvec *clip_a, *clip_b;
 static spt *corners;
 
-static const object_t *object_at(uint32_t i)
+static uint32_t room_shown, room_verts; /* in visible, and in verts and sides */
+
+/* Room for more, when a view needs more than any before it; what is there is lost. 0 = out of memory. */
+static int make_shown(uint32_t n)
 {
-	return i < scene->objects ? &scene->object[i] : &mover[i - scene->objects].object;
+	if (n <= room_shown)
+		return 1;
+	free(visible);
+	room_shown = 0;
+	if (!(visible = malloc(n * sizeof *visible)))
+		return 0;
+	room_shown = n;
+	return 1;
+}
+
+static int make_verts(uint32_t n)
+{
+	if (n <= room_verts)
+		return 1;
+	free(verts);
+	free(sides);
+	room_verts = 0;
+	verts = malloc(n * sizeof *verts);
+	sides = malloc(n * sizeof *sides);
+	if (!verts || !sides)
+		return 0;
+	room_verts = n;
+	return 1;
 }
 
 int render_open(const scene_t *s, const mover_t *moving, uint32_t count)
 {
-	uint32_t nv = 0, most = 0, i, j, l;
+	uint32_t most = s->most_corners, i, j, l;
 
 	scene = s;
 	mover = moving;
 	movers = count;
-	for (i = 0; i < s->objects + movers; i++) {
-		uint32_t v = 0;                 /* of its largest level: only one is drawn */
-
+	for (i = most ? s->objects : 0; i < s->objects + movers; i++)
 		for (l = 0; l < LODS; l++) {
-			const mesh_t *m = &object_at(i)->lod[l];
+			const mesh_t *m = i < s->objects ? &s->object[i].lod[l] : &mover[i - s->objects].object.lod[l];
 
-			if (m->verts > v)
-				v = m->verts;
 			for (j = 0; j < m->faces + m->decals; j++)
 				if (m->face[j].count > most)
 					most = m->face[j].count;
 		}
-		nv += v;
-	}
 	most += CLIP_PLANES;            /* each plane adds at most one corner */
-	visible = malloc((s->objects + movers) * sizeof *visible);
-	verts = malloc(nv * sizeof *verts);
-	sides = malloc(nv * sizeof *sides);
 	clip_a = malloc(most * sizeof *clip_a);
 	clip_b = malloc(most * sizeof *clip_b);
 	corners = malloc(most * sizeof *corners);
 	turned = malloc((movers + 1) * sizeof *turned);
-	if (turned && visible && verts && sides && clip_a && clip_b && corners)
+	if (turned && clip_a && clip_b && corners && make_shown((s->near ? s->nears : s->objects) + movers) && make_verts(4096))
 		return 1;
 	render_close();
 	return 0;
@@ -89,6 +105,7 @@ void render_close(void)
 	visible = NULL;
 	verts = NULL;
 	sides = NULL;
+	room_shown = room_verts = 0;
 	clip_a = clip_b = NULL;
 	corners = NULL;
 }
@@ -205,11 +222,27 @@ int face_corners(spt *to, const shown *s, const face_t *f)
 	return n;
 }
 
+/* The level for it, or the nearest to that which is in memory: it may still have to be read. */
+static const mesh_t *choose_mesh(const object_t *o, int l)
+{
+	int i;
+
+	for (i = l; i < LODS; i++)
+		if (o->lod[i].vert)
+			return &o->lod[i];
+		else if (!o->lod[i].verts)
+			return NULL;            /* too far for this one to have anything to show */
+	for (i = l; i-- > 0; )
+		if (o->lod[i].vert)
+			return &o->lod[i];
+	return NULL;
+}
+
 void render_prepare(const camera_t *cam)
 {
-	uint32_t used = 0;
-	shown *s = visible;
-	uint32_t i;
+	const uint32_t objects = scene->near ? scene->nears : scene->objects;
+	uint32_t used = 0, i;
+	shown *s, *end;
 
 	memset(&r_stats, 0, sizeof r_stats);
 	memset(r_bucket, 0, sizeof r_bucket);
@@ -217,14 +250,15 @@ void render_prepare(const camera_t *cam)
 	eye = cam->pos;
 	filling = NULL;
 	room = room_end = NULL;
-	/* From the last object to the first, for the buckets as above. Each is sorted straight
-	 * after its vertices are transformed, while the processor still has them in its cache. */
-	for (i = scene->objects + movers; i-- > 0; ) {
-		const object_t *o = object_at(i);
-		const mover_t *m = i < scene->objects ? NULL : &mover[i - scene->objects];
+	if (!make_shown(objects + movers))
+		return;
+	s = visible;
+	/* From the last object to the first, for the buckets as above. */
+	for (i = objects + movers; i-- > 0; ) {
+		const mover_t *m = i < objects ? NULL : &mover[i - objects];
+		const object_t *o = m ? &m->object : scene->near ? scene->near[i] : &scene->object[i];
 		const vec3 *at = m ? &m->at.pos : &o->origin;
 		vec3 d;
-		cvec t;
 		int l;
 
 		d.x = at->x - cam->pos.x;
@@ -232,26 +266,30 @@ void render_prepare(const camera_t *cam)
 		d.z = at->z - cam->pos.z;
 		if (m && !m->shown)
 			continue;
-		if ((l = choose_lod(&d, (int)o->detail)) < 0 || !locate(&t, o, &d))
+		if ((l = choose_lod(&d, (int)o->detail)) < 0 || !locate(&s->origin, o, &d))
 			continue;
-		if (!o->lod[l].faces)
-			continue;               /* too far for this one to have anything to show */
-		s->mesh = &o->lod[l];
+		if (!(s->mesh = choose_mesh(o, l)) || !s->mesh->faces)
+			continue;
 		s->place = at;
 		s->turn = &view;
 		if (m) {
 			turned_matrix(&turned[m - mover], &view, &m->at);
 			s->turn = &turned[m - mover];
 		}
+		s->decals_ready = 0;
+		used += s->mesh->verts;
+		s++;
+	}
+	if (!make_verts(used))
+		return;
+	/* Each is sorted straight after its vertices are transformed, while the processor still has them in its cache. */
+	for (end = s, s = visible, used = 0; s < end; s++) {
 		s->vert = verts + used;
 		s->side = sides + used;
-		s->origin = t;
-		s->decals_ready = 0;
 		transform(s, 0, s->mesh->ground_verts);
 		if (make_room(s->mesh->faces * POLY_SIZE(CLIP_PLANES + 1) + s->mesh->indices * sizeof(spt)))
 			room = sort_faces(s, room);
 		used += s->mesh->verts;
-		s++;
 		r_stats.objects++;
 	}
 }

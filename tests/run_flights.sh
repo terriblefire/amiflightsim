@@ -15,11 +15,11 @@ fly()
 	dir=$all/$1$2
 	mkdir -p "$dir"
 	cp "$exe" "$dir/flights"
-	cp build/world/egpk.world build/world/egpk.nav "$dir/"
-	build/flights-host build/world/egpk.world "$1" 24000 $2 >"$dir/host.txt" 2>&1
+	tests/put_scenery.sh "$dir"
+	build/flights-host build/world "$1" 24000 $2 >"$dir/host.txt" 2>&1
 	# this many of its frames at most: three times what it takes
 	AIMATIC_RUN_FRAMES=6000 "$AIMATIC/kit/amiga_run.sh" a1200 "$dir" "failat 21
-flights egpk.world $1 24000 $2 >out.txt" >"$dir/log" 2>&1
+flights scenery $1 24000 $2 >out.txt" >"$dir/log" 2>&1
 	if grep -q '^end:' "$dir/host.txt" && cmp -s "$dir/host.txt" "$dir/out.txt"; then
 		echo "$cpu flights $1 $2: the same as on the Mac, $(sed -n 's/^end: //p' "$dir/out.txt")"
 	else

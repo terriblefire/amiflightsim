@@ -201,7 +201,7 @@ static void one_flight(const scene_t *s, const airport_t *there, int is_wild, lo
 		traffic_show(&traffic, &f.cam.pos);
 		if (frames % 8 == 0) {
 			if (open)
-				gps_draw(frame, &g, s, &f, &nav);
+				gps_draw(frame, &g, s, &f, &nav, a.squawk);
 			else {
 				render_prepare(&f.cam);
 				render_draw(frame);
@@ -237,7 +237,7 @@ int main(int argc, char **argv)
 	int is_wild;
 
 	if (argc < 4) {
-		printf("usage: flights WORLD SEED FRAMES [AIRPORT]\n");
+		printf("usage: flights SCENERY SEED FRAMES [AIRPORT]\n");
 		return 20;
 	}
 	catch_traps();

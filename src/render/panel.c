@@ -286,11 +286,11 @@ static void heading(uint8_t *frame, const flight_t *f, const nav_reading *nav)
 	const int kind = nav->received ? nav->kind : 0;
 	const uint8_t color = kind == NAV_GPS ? COLOR(RAMP_MAGENTA, 15) : GREEN;
 	const int aside = nav->needle * 9 / NAV_FULL, up = nav->has_glide ? nav->glide * 9 / NAV_FULL : 10;
-	int32_t v = (uint8_t)((f->cam.heading + 128) >> 8), to;
+	int32_t v = (uint8_t)((nav_true(f->cam.heading, &f->pos) + 128) >> 8), to;
 	uint8_t *mid;
 	int i;
 
-	to = (nav->course + 128) >> 8 & 255;
+	to = (nav_true(nav->course, &f->pos) + 128) >> 8 & 255;
 	mid = turned(frame, HEADING, kind ? v | to << 8 | (aside + 16) << 16 | (up + 16) << 21 | kind << 26 : v);
 	if (!mid)
 		return;
@@ -386,7 +386,7 @@ void panel_radio(uint8_t *frame, const nav_reading *nav)
 	if (!nav->received)
 		n += snprintf(line + n, sizeof line - (size_t)n, " NO SIGNAL");
 	else if (nav->kind != NAV_ILS)
-		n += snprintf(line + n, sizeof line - (size_t)n, " %s %03lu", nav->from ? "FROM" : "TO", (unsigned long)nav->course * 360 >> 16);
+		n += snprintf(line + n, sizeof line - (size_t)n, " %s %03lu", nav->from ? "FROM" : "TO", (unsigned long)nav->shown * 360 >> 16);
 	if (nav->miles10 >= 0)
 		n += snprintf(line + n, sizeof line - (size_t)n, "  %ld.%ld NM", (long)nav->miles10 / 10, (long)nav->miles10 % 10);
 	if (nav->missed)

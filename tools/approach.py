@@ -28,16 +28,13 @@ class Ground:
         path = self.cache / (f"Copernicus_DSM_COG_10_{'NS'[lat < 0]}{abs(lat):02}_00_"
                              f"{'EW'[lon < 0]}{abs(lon):03}_00_DEM.tif")
         if not path.exists():
-            raise SystemExit(f"approaches need {path.name}: run tools/fetch.sh")
+            return np.zeros((1, 1))             # open sea: tools/fetch.sh gets all of the land
         with rasterio.open(path) as f:
             return f.read(1)
 
     def height(self, lon, lat):
         """Of the ground here; 0 where there is no data."""
-        try:
-            t = self.tile(math.floor(lat), math.floor(lon))
-        except SystemExit:
-            return 0.0
+        t = self.tile(math.floor(lat), math.floor(lon))
         return float(t[int((math.ceil(lat) - lat) * t.shape[0]), int((lon - math.floor(lon)) * t.shape[1])])
 
     def highest(self, a, b, side=SIDE):
@@ -69,8 +66,8 @@ def read_approaches(sources, project, ground, stations):
     fixes = [(first(f, "designator"), np.array(project(*at[::-1]))) for path in sources
              for f in read_features(path)["DesignatedPoint"].values()
              if (at := lat_lon(f, "location")) and first(f, "designator", default="")[-1:].isalnum()]
-    out = []
-    for s in ils:
+
+    def one(s):
         threshold = np.array(s["threshold"][:2])
         c = math.radians(s["course"])
         inward, right = np.array([math.sin(c), math.cos(c)]), np.array([math.cos(c), -math.sin(c)])
@@ -96,7 +93,7 @@ def read_approaches(sources, project, ground, stations):
             if level >= ground.highest(turn, final) + CLEAR_LEVEL:
                 break
         else:
-            raise SystemExit(f"no approach to {s['airport']} {s['runway']} clears the ground")
+            raise procedures.LeftOut("none clears the ground")
         turn = on_line(float(np.dot(threshold - final, inward)) + LEG)
         sides = [turn - right * LEG, turn + right * LEG]
         join = [_hundreds(max(JOIN, level, ground.highest(p, turn) + CLEAR), True) for p in sides]
@@ -115,9 +112,15 @@ def read_approaches(sources, project, ground, stations):
         print(f"  approach {s['airport']} {r}: " + ", ".join(f"{n} {z / FOOT:.0f}" for n, _, z in points)
               + f" ft; final fix {np.dot(threshold - final, inward) / MILE:.1f} miles out, slope clears by {margin / FOOT:.0f} ft")
         if margin < 100 * FOOT:
-            raise SystemExit("the glide slope is too near the ground")
-        out.append(procedures.procedure(
+            raise procedures.LeftOut("the glide slope is too near the ground")
+        return procedures.procedure(
             s["airport"], r, "ILS " + r, procedures.ILS, frequency=s["frequency"], joins=3, turn=2, land=4,
             # only the turn is flown round before its point
-            points=[procedures.waypoint(n, p, z, procedures.AT, over=i > 2) for i, (n, p, z) in enumerate(points)]))
+            points=[procedures.waypoint(n, p, z, procedures.AT, over=i > 2) for i, (n, p, z) in enumerate(points)])
+    out = []
+    for s in ils:
+        try:
+            out.append(one(s))
+        except procedures.LeftOut as why:
+            print(f"  approach {s['airport']} {s['runway']} is left out: {why}")
     return out

@@ -72,15 +72,14 @@ def miles(line):
     return sum(metres(a, b) for a, b in zip(line, line[1:])) / MILE
 
 
-def pack(folder, project, reach):
-    """What is within reach of the middle of the flat map, from the files of all countries."""
+def pack(folder, project, box):
+    """What is in a box on the flat map, from the files of all countries."""
     def flat(at):
         return project(at[1], at[0])
 
     def packed(places):
         return b"".join(struct.pack(">2i", *(round(v * 256) for v in p)) for p in places)
 
-    box = shapely.box(-reach, -reach, reach, reach)
     points, lanes, corners = [], [], []
     for path in sorted(folder.glob("*/visual.json")):
         points += [p for p in json.loads(path.read_text())["points"] if box.contains(shapely.Point(flat(p["at"])))]

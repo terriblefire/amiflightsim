@@ -17,6 +17,7 @@ void testframe_flight(flight_t *f, nav_reading *nav, const views_t *views, int n
 {
 	memset(f, 0, sizeof *f);
 	views->get(n, &f->cam);
+	world_near(&f->cam.pos);
 	f->pos = f->cam.pos;
 	f->airspeed = n * 128;
 	f->v[2] = (n % 21 - 10) * 65536;
@@ -37,7 +38,7 @@ void testframe_draw(uint8_t *frame, const views_t *views, int n, const scene_t *
 	nav_reading nav;
 
 	testframe_flight(&f, &nav, views, n, scene);
-	if (scene->map && n >= views->count - TEST_GPS) {       /* the GPS, on each of its pages */
+	if (scene->map.at && n >= views->count - TEST_GPS) {       /* the GPS, on each of its pages */
 		gps_t g;
 		int i;
 
@@ -93,7 +94,7 @@ void testframe_draw(uint8_t *frame, const views_t *views, int n, const scene_t *
 			g.use_gps = 1;
 		}
 		gps_read(&nav, &g, scene, &f.pos, f.cam.heading);
-		gps_draw(frame, &g, scene, &f, &nav);
+		gps_draw(frame, &g, scene, &f, &nav, ATC_VFR);
 		{
 			atc_t radio;            /* somebody on the air, and what can be said */
 

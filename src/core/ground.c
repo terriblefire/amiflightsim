@@ -3,6 +3,7 @@
 
 #include "core/ground.h"
 #include "core/palette.h"
+#include "core/world.h"
 
 /* Is x, y (mesh units) in the face, seen from above? */
 static int inside(const mesh_t *m, const face_t *f, int32_t x, int32_t y)
@@ -30,9 +31,8 @@ static int32_t slope(int32_t n, int32_t nz)
 	return nz ? -n * 16384 / nz : 0;
 }
 
-static void plane(const object_t *o, const face_t *f, ground_t *g)
+static void plane(const object_t *o, const mesh_t *m, const face_t *f, ground_t *g)
 {
-	const mesh_t *m = &o->lod[0];
 	const uint16_t *ix = m->index + f->first;
 	const vtx16 *a = &m->vert[ix[0]];
 	const vtx16 *b = &m->vert[ix[f->count / 3]], *c = &m->vert[ix[f->count * 2 / 3]];
@@ -49,38 +49,46 @@ static void plane(const object_t *o, const face_t *f, ground_t *g)
 	g->water = (f->color & 0xf0) == COLOR(RAMP_WATER, 0);
 }
 
-int ground_find(const scene_t *s, fix8 x, fix8 y, ground_t *g)
+/* on this object? */
+static int find_on(const object_t *o, const mesh_t *m, fix8 x, fix8 y, ground_t *g)
 {
 	static const object_t *last_o;          /* the aircraft is mostly where it just was */
-	static const face_t *last_f;
-	uint32_t i, k;
+	static uint32_t last;
+	const int unit = 256 >> m->scale;
+	const int32_t mx = (x - o->origin.x) / unit, my = (y - o->origin.y) / unit;
+	uint32_t n;
 
-	for (i = 0; i < s->objects; i++) {
-		const object_t *o = &s->object[i];
-		const mesh_t *m = &o->lod[0];
-		int unit = 256 >> m->scale;
-		int32_t mx, my;
+	for (n = o == last_o && last < m->faces ? 0 : 1; n <= m->faces; n++) {
+		const uint32_t k = n ? n - 1 : last;
+		const face_t *f = &m->face[k];
 
-		if (labs(x - o->origin.x) > FIX8(4000) || labs(y - o->origin.y) > FIX8(4000))
-			continue;
-		mx = (x - o->origin.x) / unit;
-		my = (y - o->origin.y) / unit;
-		if (o == last_o && last_f >= m->face && last_f < m->face + m->faces
-		    && inside(m, last_f, mx, my)) {
-			plane(o, last_f, g);
+		if (f->count > 2 && !(f->color & FACE_SKIRT) && inside(m, f, mx, my)) {
+			last_o = o;
+			last = k;
+			plane(o, m, f, g);
 			return 1;
 		}
-		for (k = 0; k < m->faces; k++) {
-			const face_t *f = &m->face[k];
-
-			if (f->count > 2 && !(f->color & FACE_SKIRT) && inside(m, f, mx, my)) {
-				last_o = o;
-				last_f = f;
-				plane(o, f, g);
-				return 1;
-			}
-		}
 	}
+	return 0;
+}
+
+int ground_find(const scene_t *s, fix8 x, fix8 y, ground_t *g)
+{
+	uint32_t i;
+
+	if (world_loaded()) {
+		const object_t *o = world_tile(x, y);
+		const mesh_t *m = o ? world_finest(o) : NULL;
+
+		if (m && find_on(o, m, x, y, g))
+			return 1;
+	} else
+		for (i = 0; i < s->objects; i++) {
+			const object_t *o = &s->object[i];
+
+			if (labs(x - o->origin.x) <= FIX8(4000) && labs(y - o->origin.y) <= FIX8(4000) && find_on(o, &o->lod[0], x, y, g))
+				return 1;
+		}
 	memset(g, 0, sizeof *g);
 	g->water = 1;
 	return 0;

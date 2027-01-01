@@ -23,15 +23,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Python for the sine table
-        run: apt-get update -q && apt-get install -y -q --no-install-recommends python3.11
+        run: apt-get update -q && apt-get install -y -q --no-install-recommends python3.11 curl gcc libc6-dev
       - name: Build
-        run: make -j4 build/amifs.030 build/amifs.060 build/flights.030 build/flights.060 build/sendkeys
+        run: make -j4 build/amifs.030 build/amifs.060 build/flights.030 build/flights.060 build/sendkeys build/AmiFS-voice
       - uses: actions/upload-artifact@v6
         with:
           name: amifs
           path: |
             build/amifs.030
             build/amifs.060
+            build/AmiFS-voice
+            build/flite/COPYING
             README.md
             COPYING
 
@@ -53,7 +55,7 @@ jobs:
             cache/*.json
           key: scenery-${{ hashFiles('tools/fetch.sh') }}
       - name: Build
-        run: make -j4 build/amifs-host build/test_core build/flights-host
+        run: make -j4 build/amifs-host build/test_core build/flights-host build/test_voice
       - name: Scenery
         run: make world
       - name: Test
@@ -62,10 +64,10 @@ jobs:
         with:
           name: scenery
           path: |
-            build/world/egpk.world
-            build/world/egpk.nav
-            build/world/egpk.plans
-            build/world/egpk.credits.txt
+            build/world/*/*.world
+            build/world/uk.nav
+            build/world/uk.plans
+            build/world/uk.credits.txt
 
   # vLATEST is always what is on main and has passed: its tag moves, its links stay
   release:
@@ -94,16 +96,17 @@ jobs:
         run: |
           {
             echo "A flight simulator for a 68030 or 68060 Amiga with AGA, 8 MB of fast RAM (better 16) and a PAL screen."
+            echo "\`amifs.lha\` has the program and the scenery of Scotland. For more, unpack \`amifs-england-wales.lha\` or \`amifs-ireland.lha\` (so far Northern Ireland) in the same place: each adds its part, and all of them take 115 MB of disk."
             echo "Nothing to install: unpack \`amifs.lha\` anywhere (\`lha x amifs.lha\`), open the AmiFS drawer and double-click the icon for your processor. ReadMe.txt has the keys."
             echo
-            echo "**This is a test release: it has only been run in an emulator so far.** Not for real navigation."
+            echo "**This is a test release: it has been run on a real 68060, but never on a real 68030.** Not for real navigation."
             echo
-            echo "Made from commit $GITHUB_SHA. Programs: GPL v2 or later. Sources of the scenery and their terms: Credits.txt in the drawer."
+            echo "Made from commit $GITHUB_SHA. Programs: GPL v2 or later. Sources of the scenery and their terms: Credits.txt in the scenery drawer."
           } > notes.md
           if gh release view vLATEST >/dev/null 2>&1; then
-            gh release upload vLATEST build/release/amifs.lha --clobber
+            gh release upload vLATEST build/release/*.lha --clobber
             gh api -X PATCH "repos/$GH_REPO/git/refs/tags/vLATEST" -f sha="$GITHUB_SHA" -F force=true --silent
             gh release edit vLATEST --notes-file notes.md --title "vLATEST (test release)" --prerelease
           else
-            gh release create vLATEST build/release/amifs.lha --target "$GITHUB_SHA" --notes-file notes.md --title "vLATEST (test release)" --prerelease
+            gh release create vLATEST build/release/*.lha --target "$GITHUB_SHA" --notes-file notes.md --title "vLATEST (test release)" --prerelease
           fi

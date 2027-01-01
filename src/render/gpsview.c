@@ -81,7 +81,7 @@ static void frequency(uint8_t *frame, int y, int32_t khz, int tuned, uint8_t ink
 	lcd_text(frame, 44, y, s, 2, tuned ? BLACK : ink);
 }
 
-static void draw_radios(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f)
+static void draw_radios(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f, int squawk)
 {
 	nav_reading r;
 	char text[24];
@@ -100,6 +100,8 @@ static void draw_radios(uint8_t *frame, const gps_t *g, const scene_t *s, const 
 	}
 	snprintf(text, sizeof text, "GS %ldKT", (long)flight_ground_knots(f));
 	lcd_text(frame, 43, 108, text, 1, WHITE);
+	snprintf(text, sizeof text, "SQK %04o", (unsigned)squawk);      /* the transponder has no panel of its own yet */
+	lcd_text(frame, 43, 119, text, 1, WHITE);
 }
 
 static void draw_foot(uint8_t *frame, const gps_t *g)
@@ -231,15 +233,15 @@ static void draw_nav(uint8_t *frame, const gps_t *g, const scene_t *s, const fli
 	field(frame, PAGE_X, FIELD_Y(0), "DIS NM", text);
 	strcpy(text, "---");
 	if (nav->kind)
-		degrees(text, sizeof text, nav->course);
+		degrees(text, sizeof text, nav->shown);
 	field(frame, PAGE_X + 62, FIELD_Y(0), nav->kind == NAV_VOR || nav->kind == NAV_ILS ? "CRS" : "DTK", text);
 	strcpy(text, "---");
 	if (nav->kind)
-		degrees(text, sizeof text, nav->bearing);
+		degrees(text, sizeof text, nav_true(nav->bearing, &f->pos));
 	field(frame, PAGE_X + 118, FIELD_Y(0), "BRG", text);
 	snprintf(text, sizeof text, "%ld", (long)speed);
 	field(frame, PAGE_X, FIELD_Y(1), "GS KT", text);
-	degrees(text, sizeof text, flight_track(f));
+	degrees(text, sizeof text, nav_true(flight_track(f), &f->pos));
 	field(frame, PAGE_X + 62, FIELD_Y(1), "TRK", text);
 	strcpy(text, "---");
 	if (far && speed > 5) {
@@ -272,28 +274,57 @@ static void on_map(const map_t *m, fix8 x, fix8 y, int32_t *px, int32_t *py)
 	*py = OWN_Y - (fx_mul14(dx, m->sin) + fx_mul14(dy, m->cos)) * 16 / m->scale;
 }
 
+/* Going over a picture of the land with 16 more bits to a cell. */
+typedef struct {
+	const picture_t *of;
+	int32_t u, v, rx, ry;           /* at the start of a line, and a step of one pixel to the right */
+} scan_t;
+
+static void begin_scan(scan_t *c, const picture_t *p, const map_t *m)
+{
+	const int32_t step = m->scale * 4096 / p->cell;
+
+	c->of = p;
+	c->rx = fx_mul14(step, m->cos);
+	c->ry = -fx_mul14(step, m->sin);
+	c->u = (m->pos.x - FIX8(p->west)) / p->cell * 256 + (page.x0 - OWN_X) * c->rx - (OWN_Y - page.y0) * c->ry;
+	c->v = (m->pos.y - FIX8(p->south)) / p->cell * 256 + (page.x0 - OWN_X) * c->ry + (OWN_Y - page.y0) * c->rx;
+}
+
+/* What is there, -1 = it is outside. */
+static int land_at(const picture_t *p, int32_t u, int32_t v)
+{
+	const int32_t i = u >> 16, j = v >> 16;
+
+	return i >= 0 && i < p->wide && j >= 0 && j < p->high ? p->at[j * p->wide + i] : -1;
+}
+
 static void draw_land(uint8_t *frame, const map_t *m, const scene_t *s)
 {
-	/* in cells with 16 more bits, for a step of one pixel to the right */
-	const int32_t step = m->scale * 4096 / s->map_cell;
-	const int32_t rx = fx_mul14(step, m->cos), ry = -fx_mul14(step, m->sin);
-	const int32_t size = s->map_size;
-	int32_t u0, v0;
+	scan_t near, far;
 	int x, y;
 
-	u0 = m->pos.x / s->map_cell * 256 + size * 32768;
-	v0 = m->pos.y / s->map_cell * 256 + size * 32768;
-	u0 += (page.x0 - OWN_X) * rx - (OWN_Y - page.y0) * ry;
-	v0 += (page.x0 - OWN_X) * ry + (OWN_Y - page.y0) * rx;
-	for (y = page.y0; y < page.y1; y++, u0 += ry, v0 -= rx) {
+	begin_scan(&near, &s->map, m);
+	begin_scan(&far, &s->country, m);
+	for (y = page.y0; y < page.y1; y++) {
 		uint8_t *d = frame + y * SCREEN_W + page.x0;
-		int32_t u = u0, v = v0;
+		int32_t u = near.u, v = near.v, fu = far.u, fv = far.v;
 
-		for (x = page.x0; x < page.x1; x++, u += rx, v += ry) {
-			const int32_t i = u >> 16, j = v >> 16;
+		for (x = page.x0; x < page.x1; x++) {
+			int c = land_at(near.of, u, v);
 
-			*d++ = i >= 0 && i < size && j >= 0 && j < size ? s->map[j * size + i] : BLACK;
+			if (c < 0 && (c = land_at(far.of, fu, fv)) < 0)
+				c = BLACK;
+			*d++ = (uint8_t)c;
+			u += near.rx;
+			v += near.ry;
+			fu += far.rx;
+			fv += far.ry;
 		}
+		near.u += near.ry;
+		near.v -= near.rx;
+		far.u += far.ry;
+		far.v -= far.rx;
 	}
 }
 
@@ -397,7 +428,7 @@ static void draw_pointer(uint8_t *frame, const gps_t *g, const map_t *m, const s
 	y2 = page.y0 + (name[first_line(name)] ? 20 : 11);
 	box(frame, page.x0, page.y0, page.x1, y2 + 9, BLACK);
 	draw_name(frame, page.y0 + 2, page.y0 + 11, name, GREEN);
-	snprintf(text, sizeof text, "%03lu %3ld.%ldNM", (unsigned long)nav_bearing(pos, &to) * 360 >> 16, (long)miles / 10, (long)miles % 10);
+	snprintf(text, sizeof text, "%03lu %3ld.%ldNM", (unsigned long)nav_true(nav_bearing(pos, &to), pos) * 360 >> 16, (long)miles / 10, (long)miles % 10);
 	lcd_text(frame, PAGE_X, y2, text, 1, GREEN);
 	lcd_text(frame, page.x1 - 2 - LCD_W * (int)strlen(key), y2, key, 1, CYAN);
 }
@@ -433,7 +464,7 @@ static void draw_map(uint8_t *frame, const gps_t *g, const scene_t *s, const fli
 	place_t p;
 	int n;
 
-	if (s->map)
+	if (s->map.at)
 		draw_land(frame, &m, s);
 	for (i = 0; !g->less && i < s->airways; i++) {
 		on_map(&m, s->airway[i].end[0].x, s->airway[i].end[0].y, &x, &y);
@@ -517,7 +548,7 @@ static void draw_map(uint8_t *frame, const gps_t *g, const scene_t *s, const fli
 	if (g->pointing)
 		draw_pointer(frame, g, &m, s, &f->pos);
 	else {
-		snprintf(text, sizeof text, "%03lu", (unsigned long)up * 360 >> 16);
+		snprintf(text, sizeof text, "%03lu", (unsigned long)nav_true(up, &f->pos) * 360 >> 16);
 		box(frame, OWN_X - 11, page.y0, OWN_X + 11, page.y0 + 10, BLACK);
 		lcd_text(frame, OWN_X - 9, page.y0 + 2, text, 1, WHITE);
 	}
@@ -567,7 +598,7 @@ static void draw_nearest(uint8_t *frame, const gps_t *g, const scene_t *s, const
 		ink = list_line(frame, (int)y, first + i == g->line);
 		miles = nav_miles10(nav_distance(&f->pos, &p.pos));
 		snprintf(text, sizeof text, "%-4.4s %s %03lu%4ld.%ld", p.ident, kinds[p.kind],
-		         (unsigned long)nav_bearing(&f->pos, &p.pos) * 360 >> 16, (long)miles / 10, (long)miles % 10);
+		         (unsigned long)nav_true(nav_bearing(&f->pos, &p.pos), &f->pos) * 360 >> 16, (long)miles / 10, (long)miles % 10);
 		lcd_text(frame, PAGE_X, (int)y, text, 1, ink);
 		if (p.kind == NAV_VOR)
 			snprintf(text, sizeof text, "%ld.%02ld", (long)p.frequency / 100, (long)p.frequency % 100);
@@ -593,11 +624,11 @@ static void draw_channels(uint8_t *frame, const gps_t *g, const scene_t *s, cons
 	}
 	snprintf(text, sizeof text, "%.4s %.23s", a->ident, a->name);
 	lcd_text(frame, PAGE_X, 7, text, 1, CYAN);
-	for (i = 0; i < LINES && gps_line(s, a, first + i, &l); i++) {
+	for (i = 0; i < LINES && gps_line(s, a, &f->pos, first + i, &l); i++) {
 		const uint8_t ink = list_line(frame, LINE_Y(i), first + i == g->line);
 		const long khz = (long)l.frequency * (l.vloc ? 10 : 1);
 
-		snprintf(text, sizeof text, l.vloc ? "ILS %.4s" : "%.11s", l.name);
+		snprintf(text, sizeof text, l.vloc ? "ILS %.4s" : "%.20s", l.name);
 		lcd_text(frame, PAGE_X, LINE_Y(i), text, 1, ink);
 		snprintf(text, sizeof text, "%ld.%03ld", khz / 1000, khz % 1000);
 		lcd_text(frame, page.x1 - 4 - LCD_W * 7, LINE_Y(i), text, 1, ink);
@@ -698,7 +729,7 @@ static void draw_runways(uint8_t *frame, const scene_t *s, const flight_t *f)
 		int ahead, right;
 
 		wind_on(&f->weather, heading, &ahead, &right);
-		snprintf(text, sizeof text, "%03lu  %s%3d  CROSS%3d %s", (unsigned long)heading * 360 >> 16,
+		snprintf(text, sizeof text, "%03lu  %s%3d  CROSS%3d %s", (unsigned long)nav_true(heading, &from) * 360 >> 16,
 		         ahead < 0 ? "TAIL" : "HEAD", abs(ahead), abs(right), right < 0 ? "LEFT" : right ? "RIGHT" : "");
 		lcd_text(frame, PAGE_X, LINE_Y(i), text, 1, ahead < 0 ? KEY_NOTE : WHITE);
 	}
@@ -819,7 +850,7 @@ static void draw_plan(uint8_t *frame, const gps_t *g, const flight_t *f)
 			ink = MAGENTA;
 		snprintf(text, sizeof text, "%c%-16.16s%4ld.%ldNM ", g->leg < 0 && n == g->stop ? '>' : ' ', g->fix[n].name, (long)miles / 10, (long)miles % 10);
 		if (n)
-			snprintf(text + strlen(text), 4, "%03lu", (unsigned long)nav_bearing(&before, &at) * 360 >> 16);
+			snprintf(text + strlen(text), 4, "%03lu", (unsigned long)nav_true(nav_bearing(&before, &at), &before) * 360 >> 16);
 		lcd_text(frame, PAGE_X, LINE_Y(i), text, 1, ink);
 	}
 }
@@ -833,7 +864,7 @@ void gps_message(uint8_t *frame, const gps_t *g)
 	lcd_text(frame, SCREEN_W - 5 - LCD_W * 5, 6, "MSG N", 1, BLACK);
 }
 
-void gps_draw(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f, const nav_reading *nav)
+void gps_draw(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *f, const nav_reading *nav, int squawk)
 {
 	draw_case(frame);
 	lcd_fill(frame, &screen, EDGE);
@@ -850,6 +881,6 @@ void gps_draw(uint8_t *frame, const gps_t *g, const scene_t *s, const flight_t *
 	case GPS_PLAN:    draw_plan(frame, g, f); break;
 	case GPS_WIND:    draw_wind(frame, g, s, f); break;
 	}
-	draw_radios(frame, g, s, f);
+	draw_radios(frame, g, s, f, squawk);
 	draw_foot(frame, g);
 }

@@ -6,11 +6,13 @@ to be built from real-world scenery and navigation data. GPL v2 or later, see `C
 **To fly it**, download `amifs.lha` from the
 [vLATEST release](https://github.com/terriblefire/amiflightsim/releases/tag/vLATEST), unpack it
 anywhere on your Amiga (`lha x amifs.lha`) and double-click the icon for your processor. Nothing is
-installed. It is a test release: it has not been run on a real Amiga yet.
+installed. It comes with Scotland; `amifs-england-wales.lha` and `amifs-ireland.lha` (so far Northern Ireland) add their
+parts when they are unpacked in the same place. All of it takes 115 MB of disk. It is a test release: it has been run on a real 68060, but never on a real 68030.
 
-So far: the flat-shaded renderer, 104 km square of real scenery round EGPK (Glasgow
+So far: the flat-shaded renderer, real scenery of the whole United Kingdom with 329 airports, starting at EGPK (Glasgow
 Prestwick), and a light aircraft of the Cessna 172 class to fly over it, with the six basic
-instruments. The airport has its buildings, runway markings and lights, and working PAPIs. There is no engine sound yet.
+instruments. The airports have their buildings, runway markings and lights, and working PAPIs. The radio is spoken as well as shown,
+everybody in a voice of their own. There is no engine sound yet.
 
 ## Building it
 
@@ -18,13 +20,14 @@ instruments. The airport has its buildings, runway markings and lights, and work
     make fetch           download the scenery's source data to cache/ (make does it if need be)
     make -j8 test        unit tests
     make -j2 test-amiga  Amiga frames in FS-UAE against the Mac's, byte for byte, and flights at random
+    make test-voice-060  the radio's voice in FS-UAE against the Mac's, sample for sample
     make test-input      keys, played into the emulated Amiga
     make bench           relative timings of the 68030 build
     make run CPU=68030   fly it in FS-UAE
     make release         build/release/amifs.lha, the drawer for an Amiga
 
-On the Amiga, `egpk.world`, `egpk.nav` and `egpk.plans` go in the same drawer as the program; without the first
-two there is only a small made-up test scene, and without the last no planning of flights.
+On the Amiga, the drawer `scenery` goes beside the program, with `uk.nav`, `uk.plans` and a drawer for each part of the country, whose
+`.world` files are 104 km square. Any of the parts will do: what is not there is open sea. Without any there is only a small made-up test scene, and without the last no planning of flights.
 
 It needs `m68k-amigaos-gcc`, `vasmm68k_mot`, Python 3.11, and `~/git/aimatic` for the emulator.
 
@@ -78,8 +81,27 @@ without a clearance: ask the tower for one before you cross them.
 Air traffic control talks to you by text, on the frequency you have tuned: the tower, approach, and
 the recorded information. Other aircraft use the nearest airfield with a tower: two light ones fly
 circuits, and a jet comes and goes if there is an ILS and enough runway. The tower puts all of you in
-one order to land, tells you whom to follow and when to turn in, and holds you until the runway is
-free. The aircraft and their call signs are made up.
+one order to land, tells you whom to follow and when to turn in. The aircraft and their call signs are made up.
+
+Out of an airport in a control zone you need a clearance to fly by eye. Say READY FOR DEPARTURE, LEAVING and the tower asks
+for your route; or ask before that with REQUEST VFR CLEARANCE. Space shows the visual reference points of the airport,
+those towards the GPS's destination first; MORE shows the next ones. They clear you to leave the zone by the one you choose, not
+above a height: 2000 feet, or more over hills, unless `lanes.json` knows better. If the GPS leads nowhere yet it
+leads to that point. For circuits they clear you for those, not above 1500 feet over the ground. Near a reference point REPORT says
+that you are there and which way you fly: G-IG, CUMNOCK, SOUTHBOUND. At the one where you leave they send you to the next
+frequency.
+
+It is the same on the way in. Check in with approach, or the tower if there is none, while you are still outside; if the GPS
+leads there they ask where you want to enter, and otherwise REQUEST JOIN AND LANDING does it. The shortest way is
+the first on the list. They clear you to enter by that point, again not above a height. Report there, and you go to the
+tower to join the circuit.
+
+Say READY FOR DEPARTURE once: the tower keeps your place and calls you, by the rules of the CAA's manuals for controllers
+(CAP 493) and for radio (CAP 413). LINE UP AND WAIT is onto the runway, but not off it yet. BEHIND THE LANDING BOEING, LINE
+UP BEHIND means when that one has passed you. Take off only when cleared to, and at once if it is IMMEDIATE: somebody is about
+to land. Behind a departing aircraft of over 17 tonnes you wait two minutes for its wake, or three if you start more
+than 200 metres along the runway; behind a light one, only until it is off the ground. If you are too slow
+onto the runway for one that lands, they take the clearance back and call you again.
 
 To change frequency when told to: read it back, F6, then Space and CHECK IN, which says who and where
 you are and what you are doing. The first words at the foot of the view say what to press. With the
@@ -93,7 +115,12 @@ within a mile and 500 feet they may tell you to wait, and call you back.
 Approach hands you to the next airport when you leave and come nearer to it, or when you ask with
 REQUEST HANDOVER: to where the GPS leads, or else the nearest ahead that can hear you.
 
-Prestwick and Glasgow are built in full. Other airports are only on the GPS so far.
+All of the UK's airports that we have data for are built. Where no holding points are mapped you start on the runway.
+
+On the way, information services look after you: away from an airport, its controllers send you to the one for the
+area, such as Scottish Information, which passes you on at the area's edge and to your destination when you come near. The
+GPS has their frequency too, behind those of the nearest airport on the RADIO page. Everybody gives you a squawk code of
+their own, set when you read it back; it is shown in the GPS, under the ground speed. 7000 is for when you have none.
 
 The GPS works like the well-known panel units with a talking and a navigation radio. It covers the
 view while it is up, and the aircraft keeps flying. Its other keys are written beside the screen:
@@ -164,8 +191,22 @@ The scenery is made by `tools/make_world.py` from Copernicus elevation, ESA Worl
 NATS's UK beacons, frequencies, waypoints, visual reference points and procedures, FlightGear's airport layouts, and
 OpenStreetMap's buildings (few have a height there, so most heights are guesses). NATS does not allow its
 data sets to be passed on as they are, so `tools/fetch.sh` downloads them. What is made from them is only in
-`egpk.nav`, and [its terms](https://nats-uk.ead-it.com/cms-nats/opencms/en/agb/) allow that, at your own
+`uk.nav`, and [its terms](https://nats-uk.ead-it.com/cms-nats/opencms/en/agb/) allow that, at your own
 risk. The pack's credits file has to go with it.
+
+## The radio's voice
+
+`AmiFS-voice` goes beside the program, which starts it. Without it the radio is text only. It is
+[Flite](https://github.com/festvox/flite) of Carnegie Mellon University (its own, BSD-like licence) with its 8 kHz American
+voice. `tools/flite.py` takes the part that is needed and makes our changes; the voice data is unpacked when it is built, and
+the arithmetic is in whole numbers, so one program serves the 68030 and the 68060 and needs no FPU. On a 68060 at 50 MHz the
+making of the sound takes about 6% as long as the sound. It gets at most 22% of the processor from AmiFS.
+All of a call is made before it is played, so it does not break up, and its text appears when it starts. If a sound is not
+ready after 30 seconds, the text comes without it.
+
+Pitch, speed and size of a voice are drawn at random for each person and each session. `data/<country>/spoken.txt` has the names
+that have to be spelled differently to be said right. `build/voice-host LINES OUT.wav WAV` lets you hear a text on the Mac, and
+`AmiFS-voice "some words"` on the Amiga.
 
 ## Gazetteers
 
@@ -182,13 +223,16 @@ not be passed on. For another country, write a `tools/<country>.py` like `tools/
 AmiFS does not use the gazetteer yet.
 
 The same command makes `data/<country>/airspace.json`: control zones and areas, aerodrome traffic zones, danger,
-prohibited and restricted areas, and the airways with their points. `make_world.py` puts what is within 60
-miles of the airport into the scenery for the GPS's map, unless it only starts at FL195 or above. Areas for
+prohibited and restricted areas, and the airways with their points. `make_world.py` puts it
+into the scenery for the GPS's map, unless it only starts at FL195 or above. Areas for
 drones, gas, kites and gliders, and those used only to plan flights, are not in the file.
+
+It also makes `data/<country>/information.json`: the flight information areas, by day, with who answers in each, and the
+squawk codes that each airport gives out. The UK's are read from two charts of the AIP and from NATS's list of codes.
 
 It also makes `data/<country>/routes.json`, from NATS's Standard Route Document: the routes between two airports of the
 country that it publishes, with their levels. `tools/make_plans.py` packs those of all countries for the planning,
-with all their airports, into `egpk.plans`.
+with all their airports, into `uk.plans`.
 
 It also makes `data/<country>/visual.json`, the visual reference points of the whole country (the UK has 404),
 from a list that NATS brings out when something in it changes; its date is in `tools/fetch.sh` too.

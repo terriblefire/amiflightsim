@@ -277,8 +277,28 @@ const airport_t *gps_airport(const scene_t *s, const vec3 *pos)
 	return best;
 }
 
-int gps_line(const scene_t *s, const airport_t *a, int n, line_t *out)
+const info_t *gps_information(const scene_t *s, const vec3 *pos)
 {
+	const int32_t feet = pos->z / 64 * 105 / 128;
+	const info_t *under = NULL;
+	uint32_t i;
+
+	for (i = 0; i < s->infos; i++) {
+		const info_t *p = &s->info[i];
+
+		if (!gps_under(&p->area, pos))
+			continue;
+		if (feet >= p->area.low && feet < p->area.high)
+			return p;
+		if (!under)
+			under = p;
+	}
+	return under;           /* there is none at that height: whoever is above or below */
+}
+
+int gps_line(const scene_t *s, const airport_t *a, const vec3 *pos, int n, line_t *out)
+{
+	const info_t *info;
 	uint32_t i;
 
 	if (!a || n < 0)
@@ -290,6 +310,13 @@ int gps_line(const scene_t *s, const airport_t *a, int n, line_t *out)
 		return 1;
 	}
 	n -= (int)a->channels;
+	info = gps_information(s, pos);
+	if (info && !n--) {
+		out->name = info->area.control;
+		out->frequency = info->area.khz;
+		out->vloc = 0;
+		return 1;
+	}
 	for (i = 0; i < s->stations; i++) {
 		const station_t *b = &s->station[i];
 
@@ -303,9 +330,24 @@ int gps_line(const scene_t *s, const airport_t *a, int n, line_t *out)
 	return 0;
 }
 
+/* Whom an aircraft on the ground calls first; NULL = there is nobody. Information is a recording where there is a tower. */
+static const channel_t *first_call(const scene_t *s, const airport_t *a)
+{
+	static const char *const order[] = { "GROUND", "TOWER", "RADIO", "INFO", "APPROACH", "RADAR", "" };
+	size_t k;
+	int n;
+
+	for (k = 0; a && k < sizeof order / sizeof *order; k++)
+		for (n = 0; n < a->channels; n++)
+			if (strstr(s->channel[a->channel + n].name, order[k]))
+				return &s->channel[a->channel + n];
+	return NULL;
+}
+
 void gps_open(gps_t *g, const scene_t *s, const vec3 *pos)
 {
 	const airport_t *a = gps_airport(s, pos);
+	const channel_t *call = first_call(s, a);
 	line_t l;
 	int n;
 
@@ -316,14 +358,14 @@ void gps_open(gps_t *g, const scene_t *s, const vec3 *pos)
 	g->page = GPS_MAP;
 	g->range = 3;
 	g->tune_vloc = 1;
-	/* the airport's own frequencies to begin with */
-	for (n = 0; gps_line(s, a, n, &l); n++)
+	/* the airport's own frequencies to begin with; the first other one, usually its information, stands by */
+	if (call)
+		g->com = call->khz;
+	for (n = 0; gps_line(s, a, pos, n, &l); n++)
 		if (l.vloc)
 			g->vloc = l.frequency;
-		else if (n == 0)
+		else if (l.frequency != g->com && g->com_next == COM_LOW)
 			g->com_next = l.frequency;
-		else if (n == 1)
-			g->com = l.frequency;
 	for (n = 0; n < (int)s->stations; n++)
 		if (s->station[n].kind == NAV_VOR) {
 			g->vloc_next = s->station[n].frequency;
@@ -601,6 +643,11 @@ static void fly_to(gps_t *g, int place, const vec3 *pos)
 	g->page = GPS_NAV;
 }
 
+void gps_to_visual(gps_t *g, const scene_t *s, int i, const vec3 *pos)
+{
+	fly_to(g, gps_places(s) + i, pos);
+}
+
 /* The page of an airspace, and the map's pointer, have the knobs first: 0 = they have no use for this one. */
 static int turn_airspace(gps_t *g, knob k, const scene_t *s, const vec3 *pos)
 {
@@ -710,7 +757,7 @@ void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos)
 			if (g->line + n >= 0 && gps_nearest(s, pos, g->line + n) >= 0)
 				g->line += n;
 		} else if (g->page == GPS_RADIO) {
-			if (gps_line(s, gps_airport(s, pos), g->line + n, &l))
+			if (gps_line(s, gps_airport(s, pos), pos, g->line + n, &l))
 				g->line += n;
 		} else if (g->page == GPS_WIND) {
 			if (g->line + n >= 0 && g->line + n < WIND_LINES)
@@ -738,7 +785,7 @@ void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos)
 		else if (g->page == GPS_NEAREST) {
 			if (gps_place(s, gps_nearest(s, pos, g->line), &p) && p.kind == NAV_VOR)
 				standby(g, 1, p.frequency);
-		} else if (g->page == GPS_RADIO && gps_line(s, gps_airport(s, pos), g->line, &l))
+		} else if (g->page == GPS_RADIO && gps_line(s, gps_airport(s, pos), pos, g->line, &l))
 			standby(g, l.vloc, l.frequency);
 		break;
 	case KNOB_CLEAR:
@@ -772,7 +819,7 @@ void gps_turn(gps_t *g, knob k, const scene_t *s, const vec3 *pos)
 	case KNOB_COURSE:
 		b = nav_tuned(s, g->vloc, pos, 0);
 		if (b)
-			g->course = nav_bearing(pos, &b->pos);
+			g->course = nav_true(nav_bearing(pos, &b->pos), &b->pos);
 		break;
 	}
 }
@@ -793,6 +840,7 @@ static void read_course(nav_reading *out, const gps_t *g, const scene_t *s, cons
 	for (i = 0; i < (p.kind >= GPS_FIX ? 7 : 4) && p.ident[i]; i++)
 		out->name[i] = p.ident[i];
 	out->course = nav_bearing(&g->from, &p.pos);
+	out->shown = nav_true(out->course, pos);
 	out->bearing = nav_bearing(pos, &p.pos);
 	metres = away(pos, &p.pos);
 	out->miles10 = nav_miles10(metres);
@@ -943,8 +991,13 @@ void gps_update(gps_t *g, const scene_t *s, const flight_t *f)
 	int next, on;
 
 	g->track = flight_track(f);
-	for (next = 0; next < 4 && s->airspaces; next++)        /* some at a time: a round takes a second or two */
+	/* some at a time: a round takes a second or two. Far from here most need no more than a look. */
+	for (next = on = 0; next < 4 && on < 64 && s->airspaces; on++) {
+		const airspace_t *z = &s->airspace[g->checked % s->airspaces];
+
+		next += labs(f->pos.x - z->centre.x) - FIX8(60000) < z->reach && labs(f->pos.y - z->centre.y) - FIX8(60000) < z->reach;
 		watch_airspace(g, s, f);
+	}
 	if (g->leg < 0) {
 		if (g->stop >= 0 && g->stop + 1 < g->stops) {
 			const vec3 here = level_with(&g->fix[g->stop].at, &f->pos), there = level_with(&g->fix[g->stop + 1].at, &f->pos);

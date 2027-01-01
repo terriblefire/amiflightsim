@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Pack what `make` and `make world` built as build/release/amifs.lha: a drawer to unpack anywhere
-on an Amiga, with an icon for each processor. LHA is the command of an lha that can pack; if not
+"""Pack what `make` and `make world` built for an Amiga: build/release/amifs.lha is a drawer to unpack
+anywhere, with an icon for each processor and the scenery of HOME. Each other part of the country is an
+archive of its own, amifs-PART.lha, which adds its files to that drawer when it is unpacked in the same place. LHA is the command of an lha that can pack; if not
 given, it is the one in the Docker image of the Amiga compiler.
 
     tools/release.py [VERSION]          VERSION is said in the guide"""
@@ -17,6 +18,7 @@ from icon import DRAWER, PROJECT, TOOL, aircraft, icon, leaf
 ROOT = Path(__file__).parent.parent
 BUILD, OUT = ROOT / "build", ROOT / "build/release"
 STACK = 256 * 1024
+HOME = "scotland"
 IMAGE = re.search(r"container: (\S+)", (ROOT / ".github/workflows/build.yml").read_text()).group(1)
 
 GUIDE = """\
@@ -40,9 +42,22 @@ Esc brings up the menu, and QUIT there ends it. It writes nothing to your disk
 but the flights you save, in the drawer "flights" beside it. To get rid of it,
 delete the drawer.
 
-There is no sound yet. The scenery is 104 km square round Glasgow Prestwick,
-from real data that is simplified and goes out of date. NEVER USE IT FOR REAL
-NAVIGATION. Credits.txt says where it comes from, and COPYING is the licence
+THE SCENERY is in the drawer "scenery", with a drawer for each part of the country,
+and AmiFS uses those that are there. This archive has Scotland. To add another part,
+unpack its archive in the same place as this one:
+
+    amifs-england-wales.lha     England, Wales and the Isle of Man
+    amifs-ireland.lha           so far Northern Ireland
+
+To take a part away, delete its drawer; keep the others. Where there is none it
+is open sea, and flights cannot start there. All of them take 115 MB of disk.
+
+THE VOICE of the radio is AmiFS-voice, which AmiFS starts by itself. It takes 3 MB of
+memory. Delete it if you would rather read, or if memory is short.
+It speaks with Flite by Carnegie Mellon University: Flite.txt is its licence.
+
+There is no engine sound yet. The scenery is from real data that is simplified and goes out of date. NEVER USE IT FOR REAL
+NAVIGATION. Credits.txt there says where it comes from, and COPYING is the licence
 of the programs, GPL version 2 or later. Their source is at
 https://github.com/terriblefire/amiflightsim
 
@@ -82,15 +97,29 @@ def main():
     (drawer / "ReadMe.txt").write_text(guide, encoding="latin-1")
     (drawer / "ReadMe.txt.info").write_bytes(icon(PROJECT, leaf(), 215, 22, 8192, "SYS:Utilities/MultiView"))
     shutil.copyfile(ROOT / "COPYING", drawer / "COPYING")
-    for kind in ("world", "nav", "plans"):
-        shutil.copyfile(BUILD / f"world/egpk.{kind}", drawer / f"egpk.{kind}")
-    credits = (BUILD / "world/egpk.credits.txt").read_text()
-    (drawer / "Credits.txt").write_text(credits, encoding="latin-1")
+    shutil.copyfile(BUILD / "AmiFS-voice", drawer / "AmiFS-voice")
+    (drawer / "AmiFS-voice").chmod(0o755)
+    (drawer / "Flite.txt").write_text("AmiFS-voice contains Flite, changed for AmiFS: tools/flite.py in its source has the changes.\n\n"
+                                      + (BUILD / "flite/COPYING").read_text(encoding="latin-1"), encoding="latin-1")
+    scenery = drawer / "scenery"
+    scenery.mkdir()
+    for part in (BUILD / "world").glob("*/"):
+        shutil.copytree(part, scenery / part.name)
+    for kind in ("nav", "plans"):
+        shutil.copyfile(BUILD / f"world/uk.{kind}", scenery / f"uk.{kind}")
+    # it has to go with every part
+    (scenery / "Credits.txt").write_text((BUILD / "world/uk.credits.txt").read_text(), encoding="latin-1")
     lha = os.environ["LHA"].split() if "LHA" in os.environ else [
         "docker", "run", "--rm", "--platform", "linux/amd64", "-u", f"{os.getuid()}:{os.getgid()}",
         "-v", f"{OUT}:/w", "-w", "/w", IMAGE, "/opt/amiga/bin/lha"]
-    subprocess.run([*lha, "aq1", "amifs.lha", "AmiFS.info", "AmiFS"], cwd=OUT, check=True)
-    print(f"{OUT / 'amifs.lha'}: {(OUT / 'amifs.lha').stat().st_size / 1e6:.1f} MB")
+    credits = "AmiFS/scenery/Credits.txt"
+    parts = {p.name: [str(f.relative_to(OUT)) for f in sorted(p.iterdir())] for p in sorted(scenery.iterdir()) if p.is_dir()}
+    others = {part: [*files, credits] for part, files in parts.items() if part != HOME}
+    first = ["AmiFS.info", *(f"AmiFS/{p.name}" for p in sorted(drawer.iterdir()) if p != scenery),
+             *(f"AmiFS/scenery/{name}" for name in ("uk.nav", "uk.plans")), *parts[HOME], credits]
+    for name, files in {"amifs": first, **{f"amifs-{part}": files for part, files in others.items()}}.items():
+        subprocess.run([*lha, "aq1", f"{name}.lha", *files], cwd=OUT, check=True)
+        print(f"{OUT / name}.lha: {(OUT / f'{name}.lha').stat().st_size / 1e6:.1f} MB")
 
 
 main()

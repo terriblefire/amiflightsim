@@ -1,0 +1,22 @@
+# How the voice has to read a name to say it right: the word on the radio, and what to read instead.
+# Only words that Flite, which is American, gets wrong. One a line.
+ALNWICK annick
+BERWICK berrick
+BICESTER bister
+CULZEAN cullane
+CUMNOCK cum nock
+EDINBURGH edin burra
+GLASGOW glaz go
+GLOUCESTER gloster
+GREENOCK green ock
+KIRKCALDY kir coddy
+KIRKCUDBRIGHT kir coo bree
+LEICESTER lester
+MAUCHLINE mock lin
+MILNGAVIE mull guy
+NORWICH norridge
+PENICUIK penny cook
+PRESTWICK press twick
+READING redding
+WARWICK worrick
+WORCESTER wooster

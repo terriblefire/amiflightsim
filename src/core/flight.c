@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "core/flight.h"
+#include "core/world.h"
 #include "render/render.h"
 
 /* These are worked out by the compiler: there is no floating point at run time. */
@@ -55,6 +56,9 @@ static int32_t lift(int32_t alpha, int32_t flaps)
 	return cl;
 }
 
+/* How much further an angle is than the rounded one in use, in 1/65536 of its units. */
+static int32_t beyond(angle_t rounded, uint32_t exact) { return (int32_t)(exact - ((uint32_t)rounded << 16)); }
+
 /* Wheels: a sprung nose wheel ahead of the centre of gravity and two mains behind it. */
 static void wheels(flight_t *f, const controls_t *c, const ground_t *g, const matrix_t *m,
                    int32_t accel[3], int32_t turn[3])
@@ -80,7 +84,9 @@ static void wheels(flight_t *f, const controls_t *c, const ground_t *g, const ma
 		if (z >= 0)
 			continue;
 		touching++;
-		push = -z * 41 - (f->v[2] + fx_mul14(f->q, a) - fx_mul14(f->p, r)) / 2 * 9;
+		/* and what the angles are beyond those of m: 2 pi * 41 / 2^32, for the springs would else push for ever between two */
+		push = -z * 41 - ((a * (beyond(f->cam.pitch, f->pitch) >> 4) - r * (beyond(f->cam.roll, f->roll) >> 4)) >> 18)
+		     - (f->v[2] + fx_mul14(f->q, a) - fx_mul14(f->p, r)) / 2 * 9;
 		if (push <= 0)
 			continue;
 		if (push > Q16(60))
@@ -254,6 +260,18 @@ static void feel_turn(flight_t *f, int32_t rate, int16_t sr, int16_t cr)
 	f->turning = banked + f->skid / 16;
 }
 
+/* On its wheels the aircraft never quite comes to rest: the springs work in whole numbers. Where that is on the edge between
+ * two angles the view would jump to and fro, so it takes more than that to move it. In the air it follows at once. */
+#define REST 0x2000                     /* an eighth of the smallest angle */
+
+static void look(angle_t *shown, uint32_t exact, int resting)
+{
+	const int32_t off = beyond(*shown, exact);
+
+	if (!resting || off < -REST || off >= 0x10000 + REST)
+		*shown = (angle_t)(exact >> 16);
+}
+
 void flight_step(flight_t *f, const controls_t *c, const ground_t *g)
 {
 	int32_t accel[3] = { 0, 0, -GRAVITY }, turn[3] = { 0, 0, 0 };
@@ -261,6 +279,7 @@ void flight_step(flight_t *f, const controls_t *c, const ground_t *g)
 	matrix_t m;
 	int32_t cp, lean;
 	int16_t sr, cr;
+	fix8 eyes;
 	int i;
 
 	if (f->crashed)
@@ -306,11 +325,14 @@ void flight_step(flight_t *f, const controls_t *c, const ground_t *g)
 		f->heading += 0x80000000u;
 		f->roll += 0x80000000u;
 	}
-	f->cam.heading = (angle_t)(f->heading >> 16);
-	f->cam.pitch = (angle_t)(f->pitch >> 16);
-	f->cam.roll = (angle_t)(f->roll >> 16);
+	look(&f->cam.heading, f->heading, f->on_ground);
+	look(&f->cam.pitch, f->pitch, f->on_ground);
+	look(&f->cam.roll, f->roll, f->on_ground);
+	eyes = f->cam.pos.z;
 	f->cam.pos = f->pos;
 	f->cam.pos.z += EYE_UP;
+	if (f->on_ground && labs(f->cam.pos.z - eyes) < 2)      /* the same for the height: 4 mm */
+		f->cam.pos.z = eyes;
 }
 
 void flight_run(flight_t *f, const controls_t *c, const scene_t *scene, int steps)
@@ -320,6 +342,7 @@ void flight_run(flight_t *f, const controls_t *c, const scene_t *scene, int step
 	ground_find(scene, f->pos.x, f->pos.y, &g);
 	while (steps-- > 0)
 		flight_step(f, c, &g);
+	world_near(&f->pos);
 }
 
 void flight_start(flight_t *f, const camera_t *where, const scene_t *scene)
@@ -329,6 +352,7 @@ void flight_start(flight_t *f, const camera_t *where, const scene_t *scene)
 	memset(f, 0, sizeof *f);
 	f->cam = *where;
 	f->pos = where->pos;
+	world_near(&f->pos);
 	ground_find(scene, f->pos.x, f->pos.y, &g);
 	f->pos.z = ground_height(&g, f->pos.x, f->pos.y) + FIX8(1.17);
 	f->cam.pos.z = f->pos.z + EYE_UP;
@@ -341,6 +365,7 @@ void flight_aloft(flight_t *f, const vec3 *pos, angle_t heading)
 {
 	memset(f, 0, sizeof *f);
 	f->pos = f->cam.pos = *pos;
+	world_near(pos);
 	f->heading = (uint32_t)heading << 16;
 	f->cam.heading = heading;
 	f->v[0] = 38 * 4 * fx_sin(heading);

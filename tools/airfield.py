@@ -1,6 +1,5 @@
 """What stands on the airfield: buildings, runway markings and lights, as objects of their own
 so that each is only there when near enough to see."""
-import json
 import math
 from dataclasses import dataclass
 
@@ -42,7 +41,7 @@ def guess_height(tags, area):
     if "building:levels" in tags:
         return float(tags["building:levels"]) * 3.5 + 1
     side = math.sqrt(area)
-    if tags.get("aeroway") == "hangar" or tags["building"] in ("hangar", "industrial"):
+    if tags.get("aeroway") == "hangar" or tags.get("building") in ("hangar", "industrial"):
         return min(6 + side / 12, 20)
     return min(4 + side / 25, 10)
 
@@ -66,14 +65,16 @@ class Hold:
     course: int             # of the runway, either way
 
 
-def read_holds(path, project, field):
+def read_holds(elements, project, field):
     """Where aircraft hold before a runway, from the same answer. Not those farther back, for
     when the ILS must not be disturbed."""
+    if not field.runways:
+        return []
     strips = [(shapely.LineString([e[1] for e in ends]), width * (1 + 2 * SHOULDER * (ends[0][0] in field.shoulders)))
               for width, ends in field.runways]
     paved = shapely.union_all([p for _, p in field.pavements] + [s.buffer(w / 2, cap_style="flat") for s, w in strips])
     holds = []
-    for e in json.loads(path.read_text(encoding="utf-8"))["elements"]:
+    for e in elements:
         tags = e.get("tags", {})
         if e["type"] != "node" or tags.get("aeroway") != "holding_position" or tags.get("holding_position:type") == "ILS":
             continue
@@ -84,7 +85,8 @@ def read_holds(path, project, field):
             print(f"  {where} is left out: it is {paved.distance(p):.0f} m from the pavement we have")
             continue
         if next(a for a in shapely.get_parts(paved) if a.distance(p) <= 1).distance(strip) > 0:
-            raise SystemExit(f"no pavement from {where} to its runway")
+            print(f"  {where} is left out: no pavement from it to its runway")
+            continue
         across = []                     # the shortest way across is square to the taxiway
         for k in range(60):
             d = np.array([math.cos(k * math.pi / 60), math.sin(k * math.pi / 60)])
@@ -94,15 +96,30 @@ def read_holds(path, project, field):
         line = np.array(min(across, key=lambda c: c.length).coords)
         at, d = (line[0] + line[-1]) / 2, (line[-1] - line[0]) / math.dist(line[0], line[-1])
         ahead = np.array([-d[1], d[0]])
+        if math.dist(line[0], line[-1]) > 120 or strip.distance(p) > 300:
+            continue                    # out on the apron: it is not for the runway
         near = strip.interpolate(strip.project(p)).coords[0]
         if ahead @ (near - at) < 0:
             ahead = -ahead
         stand = at - ahead * BEHIND
         if not paved.contains(shapely.Point(stand).buffer(3)):
-            raise SystemExit(f"nowhere to stand behind {where}")
+            print(f"  {where} is left out: nowhere to stand behind it")
+            continue
         holds.append(Hold(at, ahead, math.dist(line[0], line[-1]), stand, compass(ahead),
                           compass(np.subtract(strip.coords[-1], strip.coords[0]))))
     return holds
+
+
+def runway_starts(field):
+    """Where a flight begins for want of a holding point: on the end of the runway."""
+    out = []
+    for _, ends in field.runways:
+        for (_, a, _), (_, b, _) in (ends, ends[::-1]):
+            course, length = compass(b - a), math.dist(a, b)
+            if not any(math.dist(h.stand, a) < length / 2 and abs((h.course - course + 0x4000) % 0x8000 - 0x4000) < 1820 for h in field.holds):
+                d = (b - a) / length
+                out.append(Hold(a, d, 0, a + d * 20, course, course))
+    return out
 
 
 def hold_objects(field, pavement):
@@ -146,10 +163,10 @@ def hold_objects(field, pavement):
         yield meshes, 2
 
 
-def read_buildings(path, project):
-    """The buildings, and where the control tower is, from an Overpass API answer."""
+def read_buildings(elements, project):
+    """The buildings, and where the control tower is, from what the Overpass API answered."""
     buildings, tower = [], None
-    for e in json.loads(path.read_text(encoding="utf-8"))["elements"]:
+    for e in elements:
         tags = e.get("tags", {})
         if e["type"] == "node" and tags.get("aeroway") == "tower":
             tower = project(e["lon"], e["lat"])
@@ -245,7 +262,8 @@ def pavement_parts(field):
         for area in shapely.get_parts(shape.difference(taken)):
             if area.geom_type != "Polygon":
                 continue
-            parts += [(part, color) for part in convex_parts(area)]
+            for piece in field.by_tile(area):       # the ground of another tile could hide what crosses its edge
+                parts += [(part, color) for part in convex_parts(piece)]
         taken = taken.union(shape)
     return parts
 
@@ -307,7 +325,7 @@ class Strip:
         return [Mesh(round(x), round(y)) for _ in range(LODS)]
 
 
-def runway_pieces(strip, width, shift, shift_far):
+def runway_pieces(strip, width, shift, shift_far, lit):
     """The centre line and the edge lights."""
     count = max(1, round(strip.length / PIECE))
     pieces = [strip.object(strip.length * (i + 0.5) / count) for i in range(count)]
@@ -319,24 +337,24 @@ def runway_pieces(strip, width, shift, shift_far):
     while s + 30 < strip.length - shift_far - 80:
         strip.bar(piece(s)[0], s, -0.5, 30, 1)
         s += 60
-    for i in range(int(strip.length // 60) + 1):
+    for i in range(int(strip.length // 60) + 1 if lit else 0):
         for d in (-width / 2 - 1.5, width / 2 + 1.5):
             for m in piece(i * 60)[:1 if i % 2 else 2]:
                 strip.light(m, i * 60, d, WHITE)
     return [(p, 1) for p in pieces]
 
 
-def runway_end(strip, width, shift, name, approach):
+def runway_end(strip, width, shift, name, approach, lit):
     """The markings at the threshold, its lights, those before it and those at the far end."""
     near, lights = strip.object(shift), strip.object(shift - 300)
     paint = near[0]
-    for k in range(4):
+    for k in range(min(4, int((width / 2 - 2.5) / 5) + 1)):
         for d in (2.5 + k * 5, -5.5 - k * 5):
             strip.bar(paint, shift + 6, d, 30, 3)
     strip.number(paint, shift + 48, name)
-    for d in (6, -14):
+    for d in (6, -14) if width > 28 and strip.length > 1200 else ():
         strip.bar(paint, shift + 400, d, 50, 8)
-    for m in near[:2]:
+    for m in near[:2] if lit else ():
         for k in range(8):
             strip.light(m, shift, (k - 3.5) * width / 8, GREEN, strip.back)
         for k in range(6):
@@ -375,8 +393,11 @@ def airport_objects(airport, field, names, buildings, tower, project):
     pavement = pavement_parts(field)
     out = list(pavement_objects(field, pavement)) + list(hold_objects(field, pavement))
     for width, ((a_name, a, a_shift), (b_name, b, b_shift)) in field.runways:
-        out += runway_pieces(Strip(field, a, b), width, a_shift, b_shift)
-        out += runway_end(Strip(field, a, b), width, a_shift, names[a_name], airport.approach[a_name])
-        out += runway_end(Strip(field, b, a), width, b_shift, names[b_name], airport.approach[b_name])
+        if a_name in field.soft:
+            continue
+        lit = a_name in airport.lit
+        out += runway_pieces(Strip(field, a, b), width, a_shift, b_shift, lit)
+        out += runway_end(Strip(field, a, b), width, a_shift, names[a_name], airport.approach[a_name], lit)
+        out += runway_end(Strip(field, b, a), width, b_shift, names[b_name], airport.approach[b_name], lit)
     out += building_objects(field, buildings, tower, eyes)
     return out + list(papi_objects(field, airport.papis, project))

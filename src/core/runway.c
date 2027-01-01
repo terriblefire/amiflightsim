@@ -32,7 +32,7 @@ void get_runway(runway_t *r, const scene_t *s, const airport_t *a, const strip_t
 	r->at = far ? two : one;
 	r->course = nav_bearing(&r->at, far ? &one : &two);
 	r->length = nav_distance(&one, &two);
-	n = ((int)(((uint32_t)r->course * 360 + 32768) >> 16) + 5) / 10;
+	n = ((int)(((uint32_t)nav_true(r->course, &r->at) * 360 + 32768) >> 16) + 5) / 10;
 	n = n ? n : 36;
 	snprintf(r->name, sizeof r->name, "%02d", n % 100);
 	r->ils = NULL;

@@ -1,4 +1,5 @@
 """Airport layouts from FlightGear's apt.dat (X-Plane 1000 format)."""
+import csv
 import gzip
 import math
 from dataclasses import dataclass, field
@@ -17,9 +18,23 @@ class Airport:
     pavements: list = field(default_factory=list)  # surface, name, [ring, ...]: the first is the outside
     approach: dict = field(default_factory=dict)   # runway name: kind of approach lights
     shoulders: set = field(default_factory=set)    # runway names: those with paved ones
+    lit: set = field(default_factory=set)          # the same: those with edge lights
     papis: list = field(default_factory=list)      # lat, lon, kind, landing heading, glide angle
-    frequencies: list = field(default_factory=list)  # kHz, name
+    frequencies: list = field(default_factory=list)  # kHz, kind (50 to 56), name
     tower: tuple = None                            # lat, lon, height of the eyes in it (feet)
+
+
+def ours(path):
+    """Whether an airport is one of the UK and open, by its code. OurAirports tells the country and what has closed; what it
+    does not have goes by its letters."""
+    with open(path, encoding="utf-8", newline="") as f:
+        listed = {r["ident"]: r for r in csv.DictReader(f)}
+
+    def is_ours(icao):
+        r = listed.get(icao)
+        return r["iso_country"] in ("GB", "IM") and r["type"] != "closed" if r else icao[:2] == "EG" or icao[:1] == "X"
+
+    return is_ours
 
 
 def _curve(a, b):
@@ -86,6 +101,8 @@ def read_airports(path, wanted):
             if code == "100":
                 ends = tuple((f[i], float(f[i + 1]), float(f[i + 2]), float(f[i + 3])) for i in (8, 17))
                 airport.runways.append((float(f[1]), int(f[2]), ends))
+                if f[6] != "0":
+                    airport.lit.update((f[8], f[17]))
                 if f[3] != "0":
                     airport.shoulders.update((f[8], f[17]))
                 airport.approach.update({f[i]: int(f[i + 6]) for i in (8, 17)})
@@ -94,7 +111,7 @@ def read_airports(path, wanted):
             elif code in ("50", "51", "52", "53", "54", "55", "56"):
                 # given in 10 kHz with the rest cut off: channels are 25 kHz apart
                 khz = int(f[1]) * 10
-                airport.frequencies.append((khz + 5 if khz % 50 == 20 else khz, " ".join(f[2:])))
+                airport.frequencies.append((khz + 5 if khz % 50 == 20 else khz, int(code), " ".join(f[2:])))
             elif code == "14":
                 airport.tower = float(f[1]), float(f[2]), float(f[3])
             elif code == "110":

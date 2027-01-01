@@ -187,11 +187,11 @@ static int worse(const link_t *l, const plan_t *plan, const scene_t *s, const ch
 
 static void add_point(plan_t *plan, const char *name, const char *way, const vec2 *pos)
 {
-	point_t *p = &plan->point[plan->points++];
+	point_t p = { .pos = *pos };
 
-	snprintf(p->name, sizeof p->name, "%s", name);
-	snprintf(p->way, sizeof p->way, "%s", way);
-	p->pos = *pos;
+	snprintf(p.name, sizeof p.name, "%s", name);
+	snprintf(p.way, sizeof p.way, "%s", way);
+	plan->point[plan->points++] = p;
 }
 
 /* By eye there is more than one way out of an airport and in: its lanes, or if it has none its
@@ -512,11 +512,11 @@ void plan_load(const plan_t *plan, gps_t *g, const vec3 *pos)
 	gps_fly_plan(g, 1, pos, 0);
 }
 
-const char *plan_height(int32_t feet, char s[12])
+const char *plan_height(int32_t feet, char s[PLAN_HEIGHT])
 {
 	if (feet > PLAN_LEVELS)
-		snprintf(s, 12, "FL%03d", (int)(feet / 100));
+		snprintf(s, PLAN_HEIGHT, "FL%03d", (int)(feet / 100));
 	else
-		snprintf(s, 12, "%d FT", (int)feet);
+		snprintf(s, PLAN_HEIGHT, "%d FT", (int)feet);
 	return s;
 }

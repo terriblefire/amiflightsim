@@ -77,9 +77,21 @@ def faults(airspace, airways, points):
     return out
 
 
-def pack(folder, project, reach):
-    """What is within reach of the middle of the flat map, from the files of all countries."""
-    box = shapely.box(-reach, -reach, reach, reach)
+def packed(a, kind, shape, corners):
+    """One as in the file; its corners go behind the others."""
+    ring = shape.exterior.coords[:-1]
+    corners += ring
+    return struct.pack(">28s4s24s8i", a["name"].encode()[:27], a.get("class", "").encode(), a.get("control", "").encode()[:23],
+                       round(a.get("mhz", 0) * 1000), kind, a["low"][0], ABOVE.index(a["low"][1]), a["high"][0],
+                       ABOVE.index(a["high"][1]), len(corners) - len(ring), len(ring))
+
+
+def flat_points(corners):
+    return b"".join(struct.pack(">2i", *(round(v * 256) for v in c)) for c in corners)
+
+
+def pack(folder, project, box):
+    """What is in a box on the flat map, from the files of all countries."""
     spaces, corners, legs = [], [], {}
     for path in sorted(folder.glob("*/airspace.json")):
         country = json.loads(path.read_text())
@@ -92,16 +104,26 @@ def pack(folder, project, reach):
             for a, b, low, _ in parts:
                 if low[0] < TOP and shapely.LineString([flat[a], flat[b]]).intersects(box):
                     legs.setdefault(tuple(sorted((flat[a], flat[b]))), set()).add(name)
-    out = b""
-    for kind, _, name, a, shape in sorted(spaces, key=lambda s: s[:3]):
-        ring = shape.exterior.coords[:-1]
-        out += struct.pack(">28s4s24s8i", name.encode()[:27], a.get("class", "").encode(), a.get("control", "").encode()[:23],
-                           round(a.get("mhz", 0) * 1000), kind,
-                           a["low"][0], ABOVE.index(a["low"][1]), a["high"][0], ABOVE.index(a["high"][1]),
-                           len(corners), len(ring))
-        corners += ring
+    out = b"".join(packed(a, kind, shape, corners) for kind, _, _, a, shape in sorted(spaces, key=lambda s: s[:3]))
     ways = b"".join(struct.pack(">16s4i", " ".join(sorted(names)).encode()[:15], *(round(v * 256) for p in ends for v in p))
                     for ends, names in sorted(legs.items()))
     print(f"  airspace: {len(spaces)} with {len(corners)} corners, {len(legs)} pieces of airway")
-    return (struct.pack(">3i", len(spaces), len(corners), len(legs)) + out
-            + b"".join(struct.pack(">2i", *(round(v * 256) for v in c)) for c in corners) + ways)
+    return struct.pack(">3i", len(spaces), len(corners), len(legs)) + out + flat_points(corners) + ways
+
+
+def information(folder, project, box):
+    """The flight information areas in it, like airspace, each with its squawk code; and the codes for flights by instruments."""
+    areas, corners, codes = b"", [], []
+    n = 0
+    for path in sorted(folder.glob("*/information.json")):
+        country = json.loads(path.read_text())
+        for a in country["area"]:
+            shape = shapely.Polygon([project(lon, lat) for lat, lon in outline(a["edge"])]).simplify(50)
+            if shape.intersects(box):
+                name = f"{a['service']} INFORMATION"
+                areas += packed({"name": name, "control": name, "mhz": a["mhz"], "low": [a["low"], "level"], "high": [a["high"], "level"]},
+                                0, shape, corners) + struct.pack(">2i", int(a["squawk"], 8), a["control"])
+                n += 1
+        codes += [[int(c, 8) for c in pair] for pair in country["ifr_squawk"]]
+    print(f"  information: {n} areas with {len(corners)} corners, {len(codes)} ranges of codes")
+    return struct.pack(">3i", n, len(corners), len(codes)) + areas + flat_points(corners) + b"".join(struct.pack(">2i", *c) for c in codes)
