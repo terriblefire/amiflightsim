@@ -76,7 +76,7 @@ void flying_runway(const flying_t *y, const scene_t *s, const char *airport, cha
 /* ---- to and from a file */
 
 #define MAGIC   0x41465347L             /* 'AFSG' */
-#define VERSION 2
+#define VERSION 3
 
 /* The parts that lead elsewhere, as numbers. */
 enum { ATC_AIRPORT, TRAFFIC_AIRPORT, ATC_ILS_OF, TRAFFIC_ILS, OUR_ILS, ATC_AREA, LINKS };

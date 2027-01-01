@@ -1771,27 +1771,49 @@ static void say_it(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const fli
 	CHECK(0, "\"%s\" is not on the menu", what);
 }
 
-/* The same; but one who is ready gets the clearance to leave the zone too, by the first way on the list, or for circuits. */
-static void call(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const flight_t *f, const char *what)
+static int offered(const atc_t *a, const gps_t *g, const flight_t *f, const char *what)
+{
+	const char *item[ATC_ITEMS];
+	int n = atc_menu(a, g, f, item);
+
+	while (n-- > 0)
+		if (!strcmp(item[n], what))
+			return 1;
+	return 0;
+}
+
+/* Before one is ready in a control zone one gets the clearance, by the first way on the list or for circuits. How long that took, in
+ * tenths of a second. */
+static int get_clearance(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const flight_t *f, int circuits)
 {
 	const char *item[ATC_ITEMS];
 	int i;
 
-	say_it(a, t, g, s, f, what);
-	if (strncmp(what, "READY", 5) || !a->ready)
-		return;
-	if (a->choosing) {
-		atc_menu(a, g, f, item);
-		atc_say(a, t, g, s, f, 0);
-	}
-	for (i = 0; i < 600 && a->route != ROUTE_CLEARED; i++) {
+	CHECK(!offered(a, g, f, "READY FOR DEPARTURE"), "ready before they know where to");
+	if (!a->choosing)
+		say_it(a, t, g, s, f, a->met ? "REQUEST VFR CLEARANCE" : "CHECK IN");
+	CHECK(a->choosing && atc_menu(a, g, f, item) > 1 && !strcmp(item[0], "VISUAL CIRCUITS"), "not asked which way");
+	atc_say(a, t, g, s, f, !circuits);
+	for (i = 0; i < 600 && (a->route != ROUTE_CLEARED || a->queued || a->text[0]); i++) {
 		if (t)
 			traffic_update(t, s, f, 100);
 		atc_update(a, t, g, s, f, 100);
 		if (a->read_back && !a->queued && !a->text[0])
 			say_it(a, t, g, s, f, "READ BACK");
 	}
-	CHECK(a->route == ROUTE_CLEARED, "no clearance through the zone: %s", a->order);
+	CHECK(a->route == ROUTE_CLEARED && a->circuits == circuits, "no clearance for the zone: %s", a->order);
+	return i;
+}
+
+/* As above; but READY, wherever it is and with a flight plan or not. */
+static void call(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const flight_t *f, const char *what)
+{
+	if (!strncmp(what, "READY", 5) && (a->zone || a->ifr.filed)) {
+		if (!a->ifr.filed && a->route != ROUTE_CLEARED)
+			get_clearance(a, t, g, s, f, strstr(what, "CIRCUITS") != NULL);
+		what = "READY FOR DEPARTURE";
+	}
+	say_it(a, t, g, s, f, what);
 }
 
 /* A GPS approach to the runway without an ILS, cleared by approach and handed to the tower, among
@@ -1916,17 +1938,6 @@ static void request(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const fl
 		call(a, t, g, s, f, "READ BACK");
 	for (i = 0; i < 50; i++)
 		atc_update(a, t, g, s, f, 100);
-}
-
-static int offered(const atc_t *a, const gps_t *g, const flight_t *f, const char *what)
-{
-	const char *item[ATC_ITEMS];
-	int n = atc_menu(a, g, f, item);
-
-	while (n-- > 0)
-		if (!strcmp(item[n], what))
-			return 1;
-	return 0;
 }
 
 /* Every change of plan there is, one after the other. */
@@ -2127,8 +2138,8 @@ static void test_atc(void)
 	run_radio(&a, &g, s, &f, 2, NULL);
 	CHECK(atc_hint(&a, &g, hint) && strstr(hint, "CHECK IN WITH PRESTWICK TOWER"), "hint: %s", hint);
 	call(&a, NULL, &g, s, &f, "CHECK IN");
-	run_radio(&a, &g, s, &f, 14, "RUNWAY IN USE 12, WIND 150 DEGREES 12 KNOTS, QNH 1013, REPORT READY");
-	CHECK(!atc_hint(&a, &g, hint) && !a.read_back, "still to do: %s", hint);
+	run_radio(&a, &g, s, &f, 14, "RUNWAY IN USE 12, WIND 150 DEGREES 12 KNOTS, QNH 1013, PASS YOUR ROUTE OUT OF THE CONTROL ZONE, OR CIRCUITS");
+	CHECK(atc_hint(&a, &g, hint) && strstr(hint, "CHOOSE YOUR WAY OUT") && !a.read_back, "the hint is: %s", hint);
 	call(&a, NULL, &g, s, &f, "READY FOR DEPARTURE, LEAVING");
 	{
 		const char *item[ATC_ITEMS];
@@ -2243,13 +2254,15 @@ static void wait_our_turn(const scene_t *s, const char *where, int from, int sta
 	strcpy(plan.from, where);
 	flying_planned(&y, s, &plan);
 	wind_set(&f->weather, 0, from, 10);
-	for (i = 0; i < start * 10; i++)
-		traffic_update(t, s, f, 100);
 	for (k = 0; k < (int)s->airports; k++)
 		if (!strncmp(s->airport[k].ident, where, 4))
 			for (i = 0; i < s->airport[k].channels; i++)
 				if (strstr(s->channel[s->airport[k].channel + i].name, "TOWER"))
 					y.gps.com = s->channel[s->airport[k].channel + i].khz;
+	traffic_update(t, s, f, 100);
+	atc_update(a, t, &y.gps, s, f, 100);
+	for (i = get_clearance(a, t, &y.gps, s, f, 0); i < start * 10; i++)
+		traffic_update(t, s, f, 100);
 	{       /* beside the beginning of the runway that they use */
 		const angle_t c = t->runway.course;
 		vec3 at = t->runway.at;
@@ -2273,7 +2286,7 @@ static void wait_our_turn(const scene_t *s, const char *where, int from, int sta
 		}
 		if (offered(a, &y.gps, f, "READ BACK") && !a->text[0] && !a->queued)
 			call(a, t, &y.gps, s, f, "READ BACK");
-		CHECK(!offered(a, &y.gps, f, "READY FOR DEPARTURE, LEAVING") || !strstr(a->order, "HOLD"), "asked to say it again");
+		CHECK(!offered(a, &y.gps, f, "READY FOR DEPARTURE") || !strstr(a->order, "HOLD"), "asked to say it again");
 		/* 12 s to the middle of the runway, when we may and whoever we wait for has passed */
 		if (!a->read_back && (a->may_take_off || a->waiting == ATC_WAIT_RUNWAY) && a->behind < 0 && entered < 120 && (!late || strstr(log, "CANCEL TAKE-OFF"))) {
 			const angle_t c = t->runway.course;
@@ -2415,6 +2428,9 @@ static void test_traffic(void)
 	g.com = 118155;
 	traffic_open(&t);
 	atc_open(&a, &f);
+	traffic_update(&t, s, &f, 100);
+	atc_update(&a, &t, &g, s, &f, 100);
+	get_clearance(&a, &t, &g, s, &f, 1);
 	run_others(&a, &t, &g, s, &f, 300, "GOING AROUND");
 	call(&a, &t, &g, s, &f, "READY FOR DEPARTURE, CIRCUITS");
 	run_others(&a, &t, &g, s, &f, 20, "CESSNA GOING AROUND");
@@ -2926,7 +2942,7 @@ static void journey(flying_t *y, const scene_t *s, const char *from, const char 
 		if (y->atc.text[0] || y->atc.queued)
 			continue;
 		if (y->atc.choosing)    /* the first are the circuits */
-			atc_say(&y->atc, NULL, &y->gps, s, &y->f, y->atc.ready ? 0 : 1);
+			atc_say(&y->atc, NULL, &y->gps, s, &y->f, 1);
 		else if (n && offered(&y->atc, &y->gps, &y->f, "READ BACK")) {
 			call(&y->atc, NULL, &y->gps, s, &y->f, "READ BACK");
 			if (y->f.on_ground && y->atc.may_take_off)
@@ -3007,6 +3023,7 @@ static void test_zones(void)
 	const scene_t *s = world_open("build/world", &error);
 	atc_t *a = &y.atc;
 	uint32_t i;
+	char hint[ATC_TEXT];
 	int k, n, v, page, zones = 0, free = 0, ways = 0, sides = 0, longest = 0;
 
 	CHECK(s, "no scenery: %s", error);
@@ -3101,24 +3118,35 @@ static void test_zones(void)
 	printf("zones: %d ways in\n", n);
 	CHECK(n > 100, "only %d ways in", n);
 
-	/* Prestwick to the south east: asked for the route once ready, and away without saying it again */
+	/* Prestwick to the south east: asked for the route at the first call, and ready only after that */
 	for (i = 0; s && strncmp(s->airport[i].ident, "EGPK", 4); i++)
 		;
 	if (s && at_the_field(&y, s, &s->airport[i])) {
 		vec3 at;
 
 		run_radio(a, &y.gps, s, &y.f, 1, NULL);
-		say_it(a, NULL, &y.gps, s, &y.f, "READY FOR DEPARTURE, LEAVING");
-		run_radio(a, &y.gps, s, &y.f, 12, "HOLD POSITION, PASS YOUR ROUTE OUT OF THE CONTROL ZONE");
+		CHECK(!offered(a, &y.gps, &y.f, "READY FOR DEPARTURE"), "ready at the first call");
+		say_it(a, NULL, &y.gps, s, &y.f, "CHECK IN");
+		run_radio(a, &y.gps, s, &y.f, 14, "PASS YOUR ROUTE OUT OF THE CONTROL ZONE, OR CIRCUITS");
+		/* never mind; and then it can be asked for, but one is not ready */
+		say_it(a, NULL, &y.gps, s, &y.f, "DISREGARD");
+		run_radio(a, &y.gps, s, &y.f, 8, NULL);
+		CHECK(!offered(a, &y.gps, &y.f, "READY FOR DEPARTURE"), "ready without a clearance");
+		CHECK(atc_hint(a, &y.gps, hint) && !strcmp(hint, "SPACE: REQUEST VFR CLEARANCE"), "the hint is: %s", hint);
+		say_it(a, NULL, &y.gps, s, &y.f, "REQUEST VFR CLEARANCE");
 		for (k = 0; k < 3 && !offered(a, &y.gps, &y.f, "CUMNOCK, 11 NM E"); k++) {
 			say_it(a, NULL, &y.gps, s, &y.f, "MORE");
 		}
 		say_it(a, NULL, &y.gps, s, &y.f, "CUMNOCK");
 		v = a->via_at;
 		run_radio(a, &y.gps, s, &y.f, 14, "CLEARED TO LEAVE THE CONTROL ZONE VIA CUMNOCK, NOT ABOVE 2000 FEET, VFR, QNH 1013, SQUAWK 4520");
+		CHECK(!offered(a, &y.gps, &y.f, "READY FOR DEPARTURE"), "ready before it is read back");
 		say_it(a, NULL, &y.gps, s, &y.f, "READ BACK");
-		run_radio(a, &y.gps, s, &y.f, 25, "RUNWAY 12, CLEARED FOR TAKE-OFF");
-		CHECK(a->may_take_off && a->squawk == 04520, "not away: %s", a->order);
+		run_radio(a, &y.gps, s, &y.f, 25, "READBACK CORRECT, REPORT READY FOR DEPARTURE");
+		CHECK(!a->may_take_off && !atc_hint(a, &y.gps, hint), "off before we are ready");
+		say_it(a, NULL, &y.gps, s, &y.f, "READY FOR DEPARTURE");
+		run_radio(a, &y.gps, s, &y.f, 12, "RUNWAY 12, CLEARED FOR TAKE-OFF");
+		CHECK(a->may_take_off && a->doing == ATC_LEAVING && a->squawk == 04520, "not away: %s", a->order);
 		say_it(a, NULL, &y.gps, s, &y.f, "READ BACK");
 		run_radio(a, &y.gps, s, &y.f, 8, NULL);
 		at = s->airport[i].pos;
@@ -3170,10 +3198,30 @@ static void test_zones(void)
 		run_radio(a, &y.gps, s, &y.f, 18, "JOIN DOWNWIND FOR RUNWAY 12");
 		/* and for circuits */
 		at_the_field(&y, s, &s->airport[i]);
-		say_it(a, NULL, &y.gps, s, &y.f, "READY FOR DEPARTURE, CIRCUITS");
+		say_it(a, NULL, &y.gps, s, &y.f, "CHECK IN");
+		run_radio(a, &y.gps, s, &y.f, 14, NULL);
+		say_it(a, NULL, &y.gps, s, &y.f, "VISUAL CIRCUITS");
 		run_radio(a, &y.gps, s, &y.f, 14, "CLEARED VISUAL CIRCUITS RUNWAY 12, LEFT HAND, NOT ABOVE HEIGHT 1500 FEET, QNH 1013, SQUAWK 7010");
 		say_it(a, NULL, &y.gps, s, &y.f, "READ BACK");
-		run_radio(a, &y.gps, s, &y.f, 25, "RUNWAY 12, CLEARED FOR TAKE-OFF");
+		run_radio(a, &y.gps, s, &y.f, 25, "REPORT READY FOR DEPARTURE");
+		say_it(a, NULL, &y.gps, s, &y.f, "READY FOR DEPARTURE");
+		run_radio(a, &y.gps, s, &y.f, 12, "RUNWAY 12, CLEARED FOR TAKE-OFF");
+		CHECK(a->doing == ATC_CIRCUIT, "not in the circuit");
+		/* called off, the clearance for the zone stands */
+		say_it(a, NULL, &y.gps, s, &y.f, "READ BACK");
+		run_radio(a, &y.gps, s, &y.f, 12, NULL);
+		say_it(a, NULL, &y.gps, s, &y.f, "CONTACT WITH REQUEST");
+		run_radio(a, &y.gps, s, &y.f, 12, NULL);
+		say_it(a, NULL, &y.gps, s, &y.f, "CANCEL DEPARTURE");
+		run_radio(a, &y.gps, s, &y.f, 12, "TAKE-OFF CLEARANCE CANCELLED");
+		CHECK(!a->may_take_off && a->route == ROUTE_CLEARED && offered(a, &y.gps, &y.f, "READY FOR DEPARTURE")
+		      && offered(a, &y.gps, &y.f, "REQUEST VFR CLEARANCE"), "the clearance is gone");
+		/* landed: another clearance before we are ready again */
+		say_it(a, NULL, &y.gps, s, &y.f, "READ BACK");
+		run_radio(a, &y.gps, s, &y.f, 12, NULL);
+		a->may_land = 1;
+		run_radio(a, &y.gps, s, &y.f, 12, "VACATE WHEN ABLE, CALL AGAIN FOR YOUR NEXT CLEARANCE");
+		CHECK(!offered(a, &y.gps, &y.f, "READY FOR DEPARTURE") && offered(a, &y.gps, &y.f, "REQUEST VFR CLEARANCE"), "ready at once after landing");
 	}
 	world_close();
 }
@@ -3195,7 +3243,7 @@ static void test_voiced(void)
 		at_the_field(&y, s, &s->airport[i]);
 		run_radio(a, &y.gps, s, &y.f, 20, NULL);
 		a->voiced = 1;
-		say_it(a, NULL, &y.gps, s, &y.f, "READY FOR DEPARTURE, CIRCUITS");
+		say_it(a, NULL, &y.gps, s, &y.f, "CHECK IN");
 		CHECK(a->queued && !a->made, "nothing is to be said");
 		CHECK(!strcmp(atc_voice(a, ATC_WE, a->queue[0].text, key), "WE"), "our voice is %s", key);
 		CHECK(!strcmp(atc_voice(a, ATC_THEY, "", key), "PRESTWICK TOWER"), "their voice is %s", key);

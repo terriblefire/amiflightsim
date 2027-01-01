@@ -53,7 +53,6 @@ typedef struct {
 	int zone;                       /* the airport is in one */
 	int route;                      /* one of ROUTE_... */
 	int circuits, entering;         /* it is for those; or into the zone, to land */
-	int ready;                      /* we have said that already: 1 = to leave, 2 = for circuits */
 	char via[40];
 	int via_at;                     /* that visual_t, or -1 */
 	int not_above;                  /* feet */

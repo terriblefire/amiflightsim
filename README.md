@@ -84,8 +84,9 @@ the recorded information. Other aircraft use the nearest airfield with a tower: 
 circuits, and a jet comes and goes if there is an ILS and enough runway. The tower puts all of you in
 one order to land, tells you whom to follow and when to turn in. The aircraft and their call signs are made up.
 
-Out of an airport in a control zone you need a clearance to fly by eye. Say READY FOR DEPARTURE, LEAVING and the tower asks
-for your route; or ask before that with REQUEST VFR CLEARANCE. Space shows the visual reference points of the airport,
+Out of an airport in a control zone you need a clearance to fly by eye, and the time for it is before you are ready. When you
+check in, Ground or the tower asks for your route out or whether you want circuits; REQUEST VFR CLEARANCE asks for it later, or
+for another one. READY FOR DEPARTURE is on the menu once you have read it back. Space shows the visual reference points of the airport,
 those towards the GPS's destination first; MORE shows the next ones. They clear you to leave the zone by the one you choose, not
 above a height: 2000 feet, or more over hills, unless `lanes.json` knows better. If the GPS leads nowhere yet it
 leads to that point. For circuits they clear you for those, not above 1500 feet over the ground. Near a reference point REPORT says

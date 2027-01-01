@@ -24,14 +24,14 @@ static int told(int heading, const flight_t *f)
 	return d ? d : 360;
 }
 
-enum { TAKE_OFF_CIRCUIT, TAKE_OFF_LEAVING, DOWNWIND, FINAL, JOIN, GO_AROUND, TRANSIT, VECTORS, OWN_NAV, HOMING, HANDOVER, CANCEL,
+enum { READY, TAKE_OFF_CIRCUIT, TAKE_OFF_LEAVING, DOWNWIND, FINAL, JOIN, GO_AROUND, TRANSIT, VECTORS, OWN_NAV, HOMING, HANDOVER, CANCEL,
        CHECK_IN, READ_BACK, SAY_AGAIN, FIELD_INFO, RADIO_CHECK, MAYDAY, ORBIT_DONE, REQUEST,
        /* and then one of these */
        ASK_LEAVE, ASK_FULL_STOP, ASK_CIRCUITS, ASK_VECTORS, ASK_ORBIT, ASK_VISUAL, ASK_DIVERT, ASK_CANCEL, DISREGARD,
        OPEN_PLAN, CANCEL_IFR, CLEARANCE, MORE, OVER_POINT, CALLS };        /* and from there on the ways out */
 
 static const char *const calls[CALLS] = {
-	"READY FOR DEPARTURE, CIRCUITS", "READY FOR DEPARTURE, LEAVING", "DOWNWIND TO LAND", "FINAL", "REQUEST JOIN AND LANDING",
+	"READY FOR DEPARTURE", "READY FOR DEPARTURE, CIRCUITS", "READY FOR DEPARTURE, LEAVING", "DOWNWIND TO LAND", "FINAL", "REQUEST JOIN AND LANDING",
 	"GOING AROUND", "REQUEST ZONE TRANSIT", "REQUEST VECTORS FOR THE ILS", "REQUEST APPROACH, OWN NAVIGATION",
 	"REQUEST HEADING TO THE FIELD", "REQUEST HANDOVER", "CANCEL APPROACH", "CHECK IN", "READ BACK", "SAY AGAIN", "REQUEST AIRFIELD INFORMATION",
 	"RADIO CHECK", "MAYDAY, ENGINE TROUBLE", "ORBIT COMPLETE", "CONTACT WITH REQUEST",
@@ -39,6 +39,8 @@ static const char *const calls[CALLS] = {
 	"DIVERT TO THE GPS DESTINATION", "CANCEL DEPARTURE", "DISREGARD",
 	"OPEN IFR FLIGHT PLAN", "CANCEL IFR, GO VFR", "REQUEST VFR CLEARANCE", "MORE", "",
 };
+
+#define PASS_ROUTE "PASS YOUR ROUTE OUT OF THE CONTROL ZONE, OR CIRCUITS"
 
 /* ---- talking */
 
@@ -254,7 +256,7 @@ static void listen(atc_t *a, const traffic_t *t, const gps_t *g, const scene_t *
 		a->zone = best && in_zone(s, best, &best->pos);
 	} else if (a->route == ROUTE_GIVEN)
 		a->route = ROUTE_NONE;
-	a->choosing = a->ready = 0;
+	a->choosing = 0;
 	if (best != a->airport || kind == ATC_TOWER)
 		a->wants_vectors = 0;
 	a->requesting = a->wanted = a->orbiting = 0;
@@ -676,6 +678,12 @@ static int time_to_go(const atc_t *a, const flight_t *f)
 	return labs(right) < 250 && out < 200 && -out < 400 ? AT_HOLD : -1;
 }
 
+/* By eye from an airport in a control zone: they want to know the way out, or that we stay in the circuit, before we are ready. */
+static int needs_route(const atc_t *a, const flight_t *f)
+{
+	return a->zone && f->on_ground && !a->ifr.filed && a->route != ROUTE_CLEARED && (a->kind == ATC_TOWER || a->kind == ATC_GROUND);
+}
+
 /* We have said that we are ready, and are not in the air yet. */
 static int departing(const atc_t *a)
 {
@@ -776,27 +784,27 @@ static void depart(atc_t *a, const traffic_t *t, const flight_t *f, int quiet)
 	}
 	if (!quiet)
 		return;
-	if (on < 0 && wait <= 0 && next >= (up ? 40 : 75)) {
+	if (on < 0 && wait <= 0 && next >= (up ? 40 : 90)) {
 		clear_to_go(a, t, f, next < (up ? 75 : 120) ? near : -1);
 		return;
 	}
 	minutes = (int)(left + 59) / 60;
 	snprintf(why, sizeof why, wake, minutes, minutes == 1 ? "" : "S");
 	if (a->waiting == ATC_WAIT_OFF) {
-		if (on < 0 && wait > 0 && next >= left + 40) {
+		if (on < 0 && wait > 0 && next >= left + 55) {
 			line_up(a, why);
 			a->delayed = 2;
 			return;
 		}
 		if (on < 0 && wait <= 60 && near >= 0 && next <= 60 && t->plane[near].leg == FLY_FINAL && traffic_number(t) == 0
-		    && t->order[0] == near && traffic_next(t, near, &after) >= next + 90) {
+		    && t->order[0] == near && traffic_next(t, near, &after) >= next + 105) {
 			line_up_behind(a, t, near, "LANDING");
 			return;
 		}
 		if (on >= 0) {
 			const plane_t *p = &t->plane[on];
 			const int leaves = p->leg == FLY_LINE_UP || p->leg == FLY_TAKE_OFF;
-			const int32_t need = !leaves ? 85 : (p->leg == FLY_LINE_UP ? 95 : 70) + (traffic_heavier(t, on) ? 120 : 0);
+			const int32_t need = !leaves ? 100 : (p->leg == FLY_LINE_UP ? 110 : 85) + (traffic_heavier(t, on) ? 120 : 0);
 
 			if (next >= need && wait <= need) {
 				if (p->leg == FLY_LINE_UP)
@@ -880,7 +888,8 @@ static void tower(atc_t *a, traffic_t *t, const scene_t *s, const flight_t *f)
 	if (f->on_ground) {
 		a->down = a->may_land;
 		if (a->may_land && flight_ground_knots(f) < 20) {
-			they_say(a, US ", WELCOME TO %.23s, VACATE WHEN ABLE, REPORT READY FOR DEPARTURE", a->airport->name);
+			they_say(a, US ", WELCOME TO %.23s, VACATE WHEN ABLE, %s", a->airport->name,
+			         a->zone ? "CALL AGAIN FOR YOUR NEXT CLEARANCE" : "REPORT READY FOR DEPARTURE");
 			stand_down(a);
 			a->doing = ATC_IDLE;
 			a->ifr.filed = a->ifr.cleared = 0;
@@ -1107,7 +1116,7 @@ static int choices(const atc_t *a, const gps_t *g, const flight_t *f, int out[AT
 	}
 	if (to_open(a) && ground)
 		out[n++] = OPEN_PLAN;
-	if (a->zone && a->met && ground && !a->ifr.filed && !a->route && !departing(a) && (a->kind == ATC_TOWER || a->kind == ATC_GROUND))
+	if (needs_route(a, f) && a->met && !a->route)
 		out[n++] = CLEARANCE;
 	if (!a->met && (!ground || a->kind != ATC_APPROACH))
 		out[n++] = CHECK_IN;
@@ -1118,10 +1127,18 @@ static int choices(const atc_t *a, const gps_t *g, const flight_t *f, int out[AT
 	if (heard)
 		out[n++] = SAY_AGAIN;
 	if (a->kind == ATC_TOWER && ground) {
-		if (!a->ifr.filed && !departing(a))     /* once is enough */
+		if (departing(a) || needs_route(a, f))
+			;                       /* once is enough; or too early */
+		else if (a->ifr.filed)
+			out[n++] = READY;
+		else if (a->zone) {
+			out[n++] = READY;
+			if (a->met)
+				out[n++] = CLEARANCE;   /* another one */
+		} else {
 			out[n++] = TAKE_OFF_CIRCUIT;
-		if (!departing(a))
 			out[n++] = TAKE_OFF_LEAVING;
+		}
 	} else if (a->kind == ATC_TOWER) {
 		if (a->doing == ATC_ILS || a->doing == ATC_JOINING || a->doing == ATC_CIRCUIT)
 			out[n++] = FINAL;
@@ -1221,7 +1238,7 @@ static void list_exits(atc_t *a, const gps_t *g, const scene_t *s, const flight_
 	a->exits = 0;
 	a->page = page;
 	a->choosing = 1;
-	if (!a->ready && f->on_ground && n++ >= first) {
+	if (f->on_ground && n++ >= first) {
 		strcpy(a->exit[0].name, "VISUAL CIRCUITS");
 		a->exit[a->exits++].at = VIA_CIRCUITS;
 	}
@@ -1275,15 +1292,6 @@ static int visual_feet(const atc_t *a, const scene_t *s, const vec3 *from, angle
 	return feet > 2000 ? feet : 2000;
 }
 
-static void clear_circuits(atc_t *a)
-{
-	char squawk[16];
-
-	a->route = ROUTE_GIVEN;
-	a->circuits = 1;
-	order(a, "CLEARED VISUAL CIRCUITS RUNWAY %s, LEFT HAND, NOT ABOVE HEIGHT 1500 FEET, QNH 1013%s", a->runway.name, squawk_text(a, CIRCUIT_CODE, squawk));
-}
-
 /* We have chosen one of the page. */
 static void clear_route(atc_t *a, const traffic_t *t, const scene_t *s, const flight_t *f, int chosen)
 {
@@ -1297,7 +1305,9 @@ static void clear_route(atc_t *a, const traffic_t *t, const scene_t *s, const fl
 	use_runway(a, t, s, f);
 	if (at == VIA_CIRCUITS) {
 		we_say(a, US ", REQUEST VISUAL CIRCUITS");
-		clear_circuits(a);
+		a->route = ROUTE_GIVEN;
+		a->circuits = 1;
+		order(a, "CLEARED VISUAL CIRCUITS RUNWAY %s, LEFT HAND, NOT ABOVE HEIGHT 1500 FEET, QNH 1013%s", a->runway.name, squawk_text(a, CIRCUIT_CODE, squawk));
 		return;
 	}
 	if (at >= 0) {
@@ -1318,13 +1328,19 @@ static void clear_route(atc_t *a, const traffic_t *t, const scene_t *s, const fl
 	      a->entering && at >= 0 ? ", REPORT " : "", a->entering && at >= 0 ? a->via + 4 : "", squawk_text(a, their_code(a, 0), squawk));
 }
 
+/* And which way out? They have asked. */
+static void choose_exit(atc_t *a, const gps_t *g, const scene_t *s, const flight_t *f)
+{
+	a->entering = 0;
+	list_exits(a, g, s, f, 0);
+}
+
 /* Which way do we want to come in? */
 static void ask_entry(atc_t *a, const gps_t *g, const scene_t *s, const flight_t *f, const char *before)
 {
 	stand_down(a);
 	a->route = ROUTE_NONE;
 	a->entering = 1;
-	a->ready = 0;
 	they_say(a, US ", %sREMAIN OUTSIDE CONTROLLED AIRSPACE, PASS YOUR ENTRY POINT", before);
 	list_exits(a, g, s, f, 0);
 }
@@ -1340,7 +1356,7 @@ static int must_taxi(atc_t *a, const flight_t *f)
 	return 1;
 }
 
-static void take_off(atc_t *a, const traffic_t *t, const gps_t *g, const scene_t *s, const flight_t *f, int circuit)
+static void take_off(atc_t *a, const traffic_t *t, const scene_t *s, const flight_t *f, int circuit)
 {
 	use_runway(a, t, s, f);
 	if (a->ifr.filed && !a->ifr.cleared) {
@@ -1349,19 +1365,6 @@ static void take_off(atc_t *a, const traffic_t *t, const gps_t *g, const scene_t
 	}
 	if (must_taxi(a, f))
 		return;
-	if (a->zone && !a->ifr.filed && (a->route != ROUTE_CLEARED || a->circuits != circuit)) {
-		a->ready = circuit ? 2 : 1;     /* we need not say it again */
-		if (circuit)
-			clear_circuits(a);
-		else {
-			a->route = ROUTE_NONE;
-			they_say(a, US ", HOLD POSITION, PASS YOUR ROUTE OUT OF THE CONTROL ZONE");
-			a->entering = 0;
-			list_exits(a, g, s, f, 0);
-		}
-		return;
-	}
-	a->ready = 0;
 	a->doing = circuit ? ATC_CIRCUIT : ATC_LEAVING;
 	stand_down(a);
 	a->handed_on = a->full_stop = 0;
@@ -1539,7 +1542,7 @@ static void check_in(atc_t *a, traffic_t *t, const gps_t *g, const scene_t *s, c
 	const int ils = a->kind == ATC_TOWER && a->doing == ATC_ILS;
 	const int entry = needs_entry(a, s, f) && a->doing != ATC_LEAVING && !on_approach(a) && !a->wants_vectors
 	                  && gps_destination(g, s) == (int)(a->airport - s->airport);
-	const int visual = a->zone && !a->ifr.filed && a->route != ROUTE_CLEARED;
+	const int visual = needs_route(a, f);
 	char name[48], wind[48], squawk[16];
 	int32_t right;
 
@@ -1567,19 +1570,19 @@ static void check_in(atc_t *a, traffic_t *t, const gps_t *g, const scene_t *s, c
 
 	if (a->kind == ATC_GROUND && f->on_ground) {
 		they_say(a, US ", %s, RUNWAY IN USE %s, %s, QNH 1013%s", name, a->runway.name, wind_text(f, wind),
-		         to_open(a) ? ", I HAVE YOUR FLIGHT PLAN, CALL TO OPEN IT" : visual ? ", PASS YOUR ROUTE OUT OF THE CONTROL ZONE, OR CIRCUITS" : "");
-		if (visual) {
-			a->entering = 0;
-			list_exits(a, g, s, f, 0);
-		}
+		         to_open(a) ? ", I HAVE YOUR FLIGHT PLAN, CALL TO OPEN IT" : visual ? ", " PASS_ROUTE : "");
+		if (visual)
+			choose_exit(a, g, s, f);
 		else if (!to_open(a))
 			hand_on(a, s, a->airport, ATC_TOWER);
 	} else if (a->kind == ATC_RADIO || a->kind == ATC_GROUND)
 		field_info(a, t, s, f);
 	else if (f->on_ground) {
-		if (!must_taxi(a, f))
+		if (visual)
+			choose_exit(a, g, s, f);
+		if (visual || !must_taxi(a, f))
 			they_say(a, US ", %s, RUNWAY IN USE %s, %s, QNH 1013, %s", name, a->runway.name, wind_text(f, wind),
-			         to_open(a) ? "I HAVE YOUR FLIGHT PLAN, CALL TO OPEN IT" : "REPORT READY FOR DEPARTURE");
+			         visual ? PASS_ROUTE : to_open(a) ? "I HAVE YOUR FLIGHT PLAN, CALL TO OPEN IT" : "REPORT READY FOR DEPARTURE");
 	} else if (entry) {
 		char before[96];
 
@@ -1691,7 +1694,6 @@ static void ask(atc_t *a, traffic_t *t, const gps_t *g, const scene_t *s, const 
 
 	if (item == ASK_CANCEL) {
 		a->may_take_off = a->waiting = 0;
-		a->route = ROUTE_NONE;
 		a->doing = ATC_IDLE;
 		order(a, "TAKE-OFF CLEARANCE CANCELLED, HOLD POSITION, REPORT READY FOR DEPARTURE");
 	} else if (item == ASK_CIRCUITS && (a->doing == ATC_IDLE || a->doing == ATC_LEAVING))
@@ -1805,6 +1807,10 @@ int atc_hint(const atc_t *a, const gps_t *g, char s[ATC_TEXT])
 		snprintf(s, ATC_TEXT, "SPACE: %s", a->ifr.given ? "READ BACK YOUR CLEARANCE" : "OPEN YOUR IFR FLIGHT PLAN");
 		return 1;
 	}
+	if (a->zone && a->met && !a->choosing && a->was_on_ground && !a->ifr.filed && !a->route && (a->kind == ATC_TOWER || a->kind == ATC_GROUND)) {
+		strcpy(s, "SPACE: REQUEST VFR CLEARANCE");
+		return 1;
+	}
 	if (a->met || a->kind == ATC_NOBODY || a->kind == ATC_ATIS || a->now - a->tuned > 20000)
 		return 0;
 	snprintf(s, ATC_TEXT, "SPACE: CHECK IN WITH ");
@@ -1832,10 +1838,15 @@ void atc_say(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const flight_t 
 			plan_open(a, g, s, f);
 		else if (a->route == ROUTE_GIVEN) {
 			a->route = ROUTE_CLEARED;
-			they_say(a, US ", READBACK CORRECT%s", a->ready || !f->on_ground || a->kind == ATC_GROUND ? "" : ", REPORT READY FOR DEPARTURE");
-			if (a->ready)
-				take_off(a, t, g, s, f, a->ready == 2);
-			else if (a->kind == ATC_GROUND && f->on_ground)
+			if (f->on_ground && a->kind == ATC_TOWER) {
+				const int taxi = time_to_go(a, f) < 0;
+
+				they_say(a, US ", READBACK CORRECT%s", taxi ? "" : ", REPORT READY FOR DEPARTURE");
+				if (taxi)
+					must_taxi(a, f);
+			} else
+				they_say(a, US ", READBACK CORRECT");
+			if (a->kind == ATC_GROUND && f->on_ground)
 				hand_on(a, s, a->airport, ATC_TOWER);
 		}
 		else if (a->contact) {          /* ready to swap in */
@@ -1868,8 +1879,6 @@ void atc_say(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const flight_t 
 		report_point(a, t, g, s, f);
 		return;
 	}
-	if (a->choosing && item == DISREGARD)
-		a->ready = 0;
 	a->choosing = 0;
 	if (item == CHECK_IN)
 		;                       /* says more, below */
@@ -1908,15 +1917,17 @@ void atc_say(atc_t *a, traffic_t *t, gps_t *g, const scene_t *s, const flight_t 
 	case CANCEL_IFR:
 		a->ifr.filed = a->ifr.given = a->ifr.cleared = a->read_back = 0;
 		a->squawk = ATC_VFR;
-		they_say(a, US ", IFR FLIGHT PLAN CANCELLED, VFR, %s", a->kind == ATC_TOWER ? "REPORT READY FOR DEPARTURE" : "ROGER");
-		if (a->kind == ATC_GROUND)
+		they_say(a, US ", IFR FLIGHT PLAN CANCELLED, VFR, %s", needs_route(a, f) ? PASS_ROUTE : a->kind == ATC_TOWER ? "REPORT READY FOR DEPARTURE" : "ROGER");
+		if (needs_route(a, f))
+			choose_exit(a, g, s, f);
+		else if (a->kind == ATC_GROUND)
 			hand_on(a, s, a->airport, ATC_TOWER);
 		break;
 	case SAY_AGAIN:
 		they_say(a, US ", %s", a->order);
 		break;
-	case TAKE_OFF_CIRCUIT: case TAKE_OFF_LEAVING:
-		take_off(a, t, g, s, f, item == TAKE_OFF_CIRCUIT);
+	case READY: case TAKE_OFF_CIRCUIT: case TAKE_OFF_LEAVING:
+		take_off(a, t, s, f, item == TAKE_OFF_CIRCUIT || (item == READY && !a->ifr.filed && a->circuits));
 		break;
 	case DOWNWIND:
 		if (t && traffic_spare(t) < 0) {
