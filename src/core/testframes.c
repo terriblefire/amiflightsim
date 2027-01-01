@@ -125,7 +125,7 @@ void testframe_draw(uint8_t *frame, const views_t *views, int n, const scene_t *
 		}
 	}
 	r_time = (uint32_t)n * 400;
-	render_prepare(&f.cam);
+	render_prepare(&f.cam, GLANCE_AHEAD);
 	render_draw(frame);
 	panel_background(frame);
 	panel_radio(frame, &nav);

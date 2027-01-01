@@ -203,7 +203,7 @@ static void one_flight(const scene_t *s, const airport_t *there, int is_wild, lo
 			if (open)
 				gps_draw(frame, &g, s, &f, &nav, a.squawk);
 			else {
-				render_prepare(&f.cam);
+				render_prepare(&f.cam, GLANCE_AHEAD);
 				render_draw(frame);
 				panel_radio(frame, &nav);
 			}

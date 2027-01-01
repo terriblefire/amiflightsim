@@ -55,7 +55,7 @@ static void one_frame(const flight_t *f, const nav_reading *nav, const atc_t *ra
 	ULONG t0 = timer_ticks(), t1, t2, t3;
 
 	r_time = timer_ms();
-	render_prepare(&f->cam);
+	render_prepare(&f->cam, input_glance());
 	t1 = timer_ticks();
 	render_draw(frame);
 	t2 = timer_ticks();

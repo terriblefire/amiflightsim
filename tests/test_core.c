@@ -71,6 +71,38 @@ static void test_matrix(void)
 }
 
 /* Clip random triangles; every corner left must be in view, but for rounding. */
+/* Level, a glance is the view of who has turned; banked, the wing tips stay where they are. */
+static void test_glance(void)
+{
+	camera_t cam = { { 0, 0, 0 }, DEG(37), 0, 0 };
+	matrix_t m, want;
+	int i, j, to;
+
+	for (to = 0; to < 8; to++) {
+		camera_t turned = cam;
+
+		turned.heading = (angle_t)(cam.heading + to * 8192);
+		camera_matrix(&m, &cam);
+		glance_matrix(&m, to);
+		camera_matrix(&want, &turned);
+		for (i = 0; i < 3; i++)
+			for (j = 0; j < 3; j++)
+				CHECK(abs(m.m[i][j] - want.m[i][j]) <= 4, "glance %d: %d %d is %d, not %d", to, i, j, m.m[i][j], want.m[i][j]);
+	}
+	/* banked 30 degrees to the right, one sees the sky on the left and the ground on the right */
+	cam.roll = DEG(30);
+	cam.pitch = DEG(5);
+	camera_matrix(&want, &cam);
+	m = want;
+	glance_matrix(&m, GLANCE_AHEAD);
+	CHECK(!memcmp(&m, &want, sizeof m), "ahead is not as it was");
+	glance_matrix(&m, GLANCE_LEFT);
+	CHECK(m.m[2][2] > 8000, "to the left it is not up: %d", m.m[2][2]);
+	m = want;
+	glance_matrix(&m, GLANCE_RIGHT);
+	CHECK(m.m[2][2] < -8000, "to the right it is not down: %d", m.m[2][2]);
+}
+
 static void test_clip(void)
 {
 	int i, k;
@@ -208,7 +240,7 @@ static void test_papi(void)
 			cam.pos.y = FIX8(2000);
 			cam.heading = DEG(180);
 		}
-		render_prepare(&cam);
+		render_prepare(&cam, GLANCE_AHEAD);
 		render_draw(frame);
 		for (i = 0; i < SCREEN_W * VIEW_H; i++) {
 			reds += frame[i] == COLOR(RAMP_SIGNAL, 0);
@@ -226,7 +258,7 @@ static void test_papi(void)
 		int x0 = SCREEN_W, x1 = 0, y0 = 0, y1 = 0;
 		double lean;
 
-		render_prepare(&cam);
+		render_prepare(&cam, GLANCE_AHEAD);
 		render_draw(frame);
 		for (i = 0; i < SCREEN_W * VIEW_H; i++)
 			if (frame[i] == COLOR(RAMP_GREY, 15)) {
@@ -475,7 +507,7 @@ static void check_parts(void)
 			CHECK(ground_find(s, a->pos.x, a->pos.y, &g) && !g.water, "no ground at %s", part[k].airport);
 			CHECK(ground_find(s, b->pos.x, b->pos.y, &g) == i, "%s: ground at %s", part[k].name, part[k].other);
 			render_open(s, NULL, 0);
-			render_prepare(&cam);
+			render_prepare(&cam, GLANCE_AHEAD);
 			render_draw(i ? whole : alone);
 			render_close();
 			world_close();
@@ -2179,7 +2211,7 @@ static void see_the_line(const scene_t *s, const camera_t *cam)
 	CHECK(render_open(s, NULL, 0), "no memory");
 	for (i = 0; i < 2; i++) {
 		r_time = (uint32_t)i * 600;
-		render_prepare(cam);
+		render_prepare(cam, GLANCE_AHEAD);
 		render_draw(frame[i]);
 	}
 	render_close();
@@ -3249,7 +3281,7 @@ static void test_flying(void)
 int main(int argc, char **argv)
 {
 	static const struct { const char *name; void (*run)(void); } parts[] = {
-		{ "maths", test_maths }, { "matrix", test_matrix }, { "clip", test_clip },
+		{ "maths", test_maths }, { "glance", test_glance }, { "matrix", test_matrix }, { "clip", test_clip },
 		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "nav", test_nav }, { "gps", test_gps }, { "airspace", test_airspace }, { "visual", test_visual }, { "approach", test_approach }, { "atc", test_atc }, { "traffic", test_traffic }, { "world", test_world }, { "plan", test_plan }, { "ifr", test_ifr }, { "information", test_information }, { "ready", test_ready }, { "zones", test_zones }, { "voiced", test_voiced }, { "flight", test_flying },
 	};
 	size_t i;
@@ -3269,6 +3301,6 @@ int main(int argc, char **argv)
 				printf(share_of > 1 ? "%s, part %d of %d: passed\n" : "%s: passed\n", argv[1], share + 1, share_of);
 			return failures != 0;
 		}
-	printf("usage: test_core maths|matrix|clip|fill|frames|panel|papi|nav|gps|airspace|visual|approach|atc|traffic|world|plan|ifr|information|ready|zones|voiced|flight\n");
+	printf("usage: test_core maths|glance|matrix|clip|fill|frames|panel|papi|nav|gps|airspace|visual|approach|atc|traffic|world|plan|ifr|information|ready|zones|voiced|flight\n");
 	return 2;
 }

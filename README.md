@@ -36,6 +36,7 @@ It needs `m68k-amigaos-gcc`, `vasmm68k_mot`, Python 3.11, and `~/git/aimatic` fo
 | Control | |
 |---|---|
 | Cursor keys, joystick | the stick: down pulls the nose up |
+| Shift and cursor keys | look left, right or (down) behind, for as long as they are held; with two of them half way between: left and up is 45 degrees to the left |
 | A / Z | more / less power |
 | , / . | left / right pedal: rudder, and nose wheel on the ground |
 | F / R | flaps down / up a notch |

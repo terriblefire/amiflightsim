@@ -26,6 +26,9 @@ extern uint32_t r_time;                 /* milliseconds, for the lights that fla
 /* transform.c */
 typedef struct { int16_t m[3][3]; } matrix_t;   /* Q14 rows: right, up, forward */
 void camera_matrix(matrix_t *out, const camera_t *cam);
+/* The head turned, as the aircraft lies: so many eighths of a turn to the right. */
+enum { GLANCE_AHEAD, GLANCE_AHEAD_RIGHT, GLANCE_RIGHT, GLANCE_BACK_RIGHT, GLANCE_BACK, GLANCE_BACK_LEFT, GLANCE_LEFT, GLANCE_AHEAD_LEFT };
+void glance_matrix(matrix_t *m, int to);
 void turned_matrix(matrix_t *out, const matrix_t *view, const camera_t *at);    /* for the points of a mover */
 
 /* clip.c: distances to the view planes, and clipping to them */
@@ -43,7 +46,7 @@ void draw_light(uint8_t *frame, const spt *p, int32_t z, const face_t *f, const 
  * their meshes by then; 0 = out of memory. */
 int render_open(const scene_t *scene, const mover_t *mover, uint32_t movers);
 void render_close(void);
-void render_prepare(const camera_t *cam);       /* transform, cull and sort */
+void render_prepare(const camera_t *cam, int to);   /* transform, cull and sort */
 void render_draw(uint8_t *frame);               /* fill the 3D window */
 
 #endif

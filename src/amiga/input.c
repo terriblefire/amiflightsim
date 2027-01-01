@@ -16,6 +16,8 @@ extern volatile struct Custom custom;
 #define KEY_DOWN  0x4d
 #define KEY_RIGHT 0x4e
 #define KEY_LEFT  0x4f
+#define KEY_LSHIFT 0x60
+#define KEY_RSHIFT 0x61
 #define KEY_A     0x20                  /* more power */
 #define KEY_Z     0x31                  /* less */
 #define KEY_COMMA 0x38                  /* left pedal */
@@ -28,6 +30,7 @@ extern volatile struct Custom custom;
 #define KEY_CLOSE 0x1b
 
 static UBYTE held[128], pressed[128];
+static UBYTE looking[128];              /* arrows pressed with Shift: they are not the stick until let go, whichever comes up first */
 static UBYTE typed[32];                 /* the last keys, repeats too, in order */
 static unsigned typed_in, typed_out;
 
@@ -40,8 +43,10 @@ void input_poll(void)
 			int key = msg->Code & 127, down = !(msg->Code & IECODE_UP_PREFIX);
 			const int once = held[key] && (key == KEY_RETURN || key == KEY_ESC);
 
-			if (down && !held[key])         /* not a repeat */
+			if (down && !held[key]) {       /* not a repeat */
 				pressed[key] = 1;
+				looking[key] = key >= KEY_UP && key <= KEY_LEFT && (msg->Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT));
+			}
 			held[key] = (UBYTE)down;
 			if (down && !once) {    /* what Return and Esc do in the menu must not go on after it */
 				typed[typed_in++ % sizeof typed] = (UBYTE)key;
@@ -130,16 +135,33 @@ int input_course(void)
 	return held[KEY_CLOSE] - held[KEY_OPEN];
 }
 
+static int stick(int key) { return held[key] && !looking[key]; }
+
+static int look(int key) { return held[key] && looking[key]; }
+
+int input_glance(void)
+{
+	static const UBYTE way[3][3] = {
+		{ GLANCE_AHEAD_LEFT, GLANCE_AHEAD, GLANCE_AHEAD_RIGHT },
+		{ GLANCE_LEFT, GLANCE_AHEAD, GLANCE_RIGHT },
+		{ GLANCE_BACK_LEFT, GLANCE_BACK, GLANCE_BACK_RIGHT },
+	};
+
+	if (!held[KEY_LSHIFT] && !held[KEY_RSHIFT])
+		return GLANCE_AHEAD;
+	return way[1 + look(KEY_DOWN) - look(KEY_UP)][1 + look(KEY_RIGHT) - look(KEY_LEFT)];
+}
+
 void input_controls(controls_t *c)
 {
 	UWORD joy = custom.joy1dat;
 	int right = joy >> 1 & 1, left = joy >> 9 & 1;
 	int back = (joy ^ joy >> 1) & 1, forward = (joy >> 8 ^ joy >> 9) & 1;
 
-	right |= held[KEY_RIGHT];
-	left |= held[KEY_LEFT];
-	back |= held[KEY_DOWN];                 /* stick back = nose up */
-	forward |= held[KEY_UP];
+	right |= stick(KEY_RIGHT);
+	left |= stick(KEY_LEFT);
+	back |= stick(KEY_DOWN);                /* stick back = nose up */
+	forward |= stick(KEY_UP);
 	c->pull = back - forward;
 	c->right = right - left;
 	c->rudder = held[KEY_POINT] - held[KEY_COMMA];

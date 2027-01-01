@@ -25,6 +25,19 @@ void camera_matrix(matrix_t *out, const camera_t *cam)
 	}
 }
 
+void glance_matrix(matrix_t *m, int to)
+{
+	const int16_t s = fx_sin((angle_t)(to << 13)), c = fx_cos((angle_t)(to << 13));
+	int i;
+
+	for (i = 0; i < 3; i++) {
+		const int16_t right = m->m[0][i], ahead = m->m[2][i];
+
+		m->m[0][i] = ROT(right, c, -ahead, s);
+		m->m[2][i] = ROT(ahead, c, right, s);
+	}
+}
+
 void turned_matrix(matrix_t *out, const matrix_t *view, const camera_t *at)
 {
 	matrix_t own;

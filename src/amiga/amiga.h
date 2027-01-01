@@ -8,6 +8,7 @@
 #include "core/atc.h"
 #include "core/flight.h"
 #include "core/menu.h"
+#include "render/render.h"
 
 /* video_aga.c: shows chunky frames of SCREEN_W by SCREEN_H. The open returns NULL or what went wrong. */
 const char *video_open(void);
@@ -30,6 +31,7 @@ void input_forget(void);                        /* what was pressed so far */
 int input_course(void);                         /* turning the course knob: -1, 0, 1 */
 int input_pressed(int rawkey);                  /* since last asked */
 void input_controls(controls_t *c);
+int input_glance(void);                         /* GLANCE_...: while Shift and one or two arrows are held */
 
 /* files.c */
 #define FILES_PATH 48

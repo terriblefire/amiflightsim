@@ -238,7 +238,7 @@ static const mesh_t *choose_mesh(const object_t *o, int l)
 	return NULL;
 }
 
-void render_prepare(const camera_t *cam)
+void render_prepare(const camera_t *cam, int to)
 {
 	const uint32_t objects = scene->near ? scene->nears : scene->objects;
 	uint32_t used = 0, i;
@@ -247,6 +247,7 @@ void render_prepare(const camera_t *cam)
 	memset(&r_stats, 0, sizeof r_stats);
 	memset(r_bucket, 0, sizeof r_bucket);
 	camera_matrix(&view, cam);
+	glance_matrix(&view, to);
 	eye = cam->pos;
 	filling = NULL;
 	room = room_end = NULL;
