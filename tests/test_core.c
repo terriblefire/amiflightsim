@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "core/engine.h"
 #include "core/menu.h"
 #include "core/flight.h"
 #include "core/palette.h"
@@ -71,6 +72,84 @@ static void test_matrix(void)
 }
 
 /* Clip random triangles; every corner left must be in view, but for rounding. */
+/* How much there is of a tone, of 1000. */
+static int tone(const int8_t *at, int n, double hz)
+{
+	double c = 0, s = 0, all = 1;
+	int i;
+
+	for (i = 0; i < n; i++) {
+		c += at[i] * cos(2 * M_PI * hz * i / ENGINE_RATE);
+		s += at[i] * sin(2 * M_PI * hz * i / ENGINE_RATE);
+		all += at[i] * at[i];
+	}
+	return (int)(1000 * sqrt((c * c + s * s) * 2 / n / all));
+}
+
+static int loudness(const int8_t *at, int n)
+{
+	double all = 0;
+	int i;
+
+	for (i = 0; i < n; i++)
+		all += at[i] * at[i];
+	return (int)sqrt(all / n);
+}
+
+/* The cabin's sound: heard at twice the revolutions, louder with power; the stall warner before the stall; and then silence. */
+static void test_engine(void)
+{
+	static int8_t heard[ENGINE_RATE * 4], *const late = heard + ENGINE_RATE * 3;
+	engine_sound_t sound = { 0 };
+	engine_t e = { 0 };
+	flight_t f;
+	const vec3 up = { 0, 0, FIX8(1000) };
+	int i, n, idle, full, cruise, clipped = 0;
+
+	flight_aloft(&f, &up, 0);
+	f.throttle = 0;
+	f.airspeed = 0;
+	f.on_ground = 1;
+	f.v[0] = f.v[1] = 0;
+	engine_hear(&e, &f);
+	CHECK(e.rpm == 700 && !e.warner && !e.wheels, "idle: %ld rpm", (long)e.rpm);
+	engine_make(&sound, &e, heard, sizeof heard);
+	idle = loudness(late, ENGINE_RATE);
+	CHECK(tone(late, ENGINE_RATE, e.rpm / 30.0) > 200, "idle has no tone: %d", tone(late, ENGINE_RATE, e.rpm / 30.0));
+	f.throttle = 16384;
+	engine_hear(&e, &f);
+	CHECK(e.rpm > 2200 && e.rpm < 2400, "full power standing: %ld rpm", (long)e.rpm);
+	engine_make(&sound, &e, heard, sizeof heard);
+	full = loudness(late, ENGINE_RATE);
+	CHECK(tone(late, ENGINE_RATE, e.rpm / 30.0) > 300, "full power has no tone: %d", tone(late, ENGINE_RATE, e.rpm / 30.0));
+	for (i = 0; i < ENGINE_RATE; i++)
+		clipped += abs(late[i]) == 127;
+	CHECK(full > idle * 2 && clipped < ENGINE_RATE / 50, "idle %d, full %d, %d clipped", idle, full, clipped);
+	flight_aloft(&f, &up, 0);
+	for (i = 0; i < 500; i++)
+		flight_step(&f, &(controls_t){ 0 }, NULL);
+	engine_hear(&e, &f);
+	cruise = (int)e.rpm;
+	CHECK(e.rpm > 1500 && e.rpm < 2700 && !e.warner && e.air, "flying: %ld rpm", (long)e.rpm);
+	/* slower and slower: the warner first, and then the stall */
+	f.throttle = 0;
+	for (i = n = 0; i < 90 * FLIGHT_HZ && !f.stalled; i++) {       /* level as long as it can be */
+		flight_step(&f, &(controls_t){ .pull = flight_climb(&f) < 0 && f.q < 1300, .throttle = -1 }, NULL);
+		engine_hear(&e, &f);
+		if (e.warner && !n)
+			n = (int)flight_knots(&f);
+	}
+	n -= (int)flight_knots(&f);
+	CHECK(f.stalled && n >= 5 && n <= 10, "warned %d knots before the stall at %ld", n, (long)flight_knots(&f));
+	engine_make(&sound, &e, heard, sizeof heard);
+	CHECK(tone(late, ENGINE_RATE, 640) > 300, "no warner: %d", tone(late, ENGINE_RATE, 640));
+	f.crashed = 1;
+	engine_hear(&e, &f);
+	engine_make(&sound, &e, heard, sizeof heard);
+	CHECK(loudness(late, ENGINE_RATE) <= 1, "it goes on after a crash: %d", loudness(late, ENGINE_RATE));
+	printf("engine: loud %d idle, %d at full power; %d rpm flying; warned %d knots before the stall\n", idle, full, cruise, n);
+}
+
 /* Level, a glance is the view of who has turned; banked, the wing tips stay where they are. */
 static void test_glance(void)
 {
@@ -3329,7 +3408,7 @@ static void test_flying(void)
 int main(int argc, char **argv)
 {
 	static const struct { const char *name; void (*run)(void); } parts[] = {
-		{ "maths", test_maths }, { "glance", test_glance }, { "matrix", test_matrix }, { "clip", test_clip },
+		{ "maths", test_maths }, { "engine", test_engine }, { "glance", test_glance }, { "matrix", test_matrix }, { "clip", test_clip },
 		{ "fill", test_fill }, { "frames", test_frames }, { "panel", test_panel }, { "papi", test_papi }, { "nav", test_nav }, { "gps", test_gps }, { "airspace", test_airspace }, { "visual", test_visual }, { "approach", test_approach }, { "atc", test_atc }, { "traffic", test_traffic }, { "world", test_world }, { "plan", test_plan }, { "ifr", test_ifr }, { "information", test_information }, { "ready", test_ready }, { "zones", test_zones }, { "voiced", test_voiced }, { "flight", test_flying },
 	};
 	size_t i;
@@ -3349,6 +3428,6 @@ int main(int argc, char **argv)
 				printf(share_of > 1 ? "%s, part %d of %d: passed\n" : "%s: passed\n", argv[1], share + 1, share_of);
 			return failures != 0;
 		}
-	printf("usage: test_core maths|glance|matrix|clip|fill|frames|panel|papi|nav|gps|airspace|visual|approach|atc|traffic|world|plan|ifr|information|ready|zones|voiced|flight\n");
+	printf("usage: test_core maths|engine|glance|matrix|clip|fill|frames|panel|papi|nav|gps|airspace|visual|approach|atc|traffic|world|plan|ifr|information|ready|zones|voiced|flight\n");
 	return 2;
 }

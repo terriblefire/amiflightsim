@@ -65,7 +65,7 @@ AMI_LDFLAGS  = -m$(1) -msoft-float -noixemul -Wl,-u,___stkinit
 
 HOST_CORE := $(CORE:src/%.c=build/host/%.o) $(GEN:%=build/host/%.o) $(HOST_LOOPS)
 
-TESTS := maths glance matrix clip fill frames panel papi nav gps airspace visual atc traffic world plan ifr information ready zones voiced flight
+TESTS := maths engine glance matrix clip fill frames panel papi nav gps airspace visual atc traffic world plan ifr information ready zones voiced flight
 PARTS := 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24     # of the approaches: all of the country's are flown
 .PHONY: test-voice test-voice-030 test-voice-060 all world fetch gazetteer test $(TESTS:%=test-%) test-approach $(PARTS:%=test-approach-%) test-amiga test-030 test-060 test-flights-030 test-flights-060 test-input bench shot shot-030 shot-060 run release test-icon clean
 all: build/amifs-host build/test_core build/amifs.030 build/amifs.060 build/AmiFS-voice build/voice-host world build/sendkeys

@@ -24,6 +24,7 @@ extern struct Window *video_window;
 void input_poll(void);                          /* read the window's messages */
 #define KEY_SPACE  0x40                 /* what to say on the radio; then the digits */
 #define KEY_1      0x01
+#define KEY_S      0x21                 /* the sound off, and on; not the radio */
 #define KEY_M      0x37                 /* the GPS on the screen, and off */
 int input_knob(knob *k);                        /* the GPS's next one turned; 0 = no more */
 int input_key(void);                            /* the next one typed, as the menu has it; 0 = no more */
@@ -45,6 +46,14 @@ void voice_close(void);
 void voice_before(atc_t *a);                    /* around each atc_update() */
 void voice_after(const atc_t *a);
 void voice_quiet(void);
+
+/* sound.c: the engine, the air and the wheels, if there are channels free */
+void sound_open(void);
+void sound_close(void);
+void sound_update(const flight_t *f, int speaking);     /* softer while somebody speaks */
+void sound_quiet(void);
+void sound_toggle(void);                        /* off, and on again */
+int sound_share(unsigned long *gaps);
 
 /* timer.c */
 int timer_open(void);

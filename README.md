@@ -12,7 +12,7 @@ parts when they are unpacked in the same place. All of it takes 115 MB of disk. 
 So far: the flat-shaded renderer, real scenery of the whole United Kingdom with 329 airports, starting at EGPK (Glasgow
 Prestwick), and a light aircraft of the Cessna 172 class to fly over it, with the six basic
 instruments. The airports have their buildings, runway markings and lights, and working PAPIs. The radio is spoken as well as shown,
-everybody in a voice of their own. There is no engine sound yet.
+everybody in a voice of their own. You hear the engine, the air, the wheels and the stall warner.
 
 ## Building it
 
@@ -42,6 +42,7 @@ It needs `m68k-amigaos-gcc`, `vasmm68k_mot`, Python 3.11, and `~/git/aimatic` fo
 | F / R | flaps down / up a notch |
 | T / G | trim nose down / up: tap for a little, hold for more |
 | B | brakes |
+| S | the sound of the flight off, and on again; not the radio |
 | M | the GPS and radios, on and off |
 | P | the GPS with its approaches |
 | L | the GPS with the flight plan |
@@ -104,6 +105,9 @@ UP BEHIND means when that one has passed you. Take off only when cleared to, and
 to land. Behind a departing aircraft of over 17 tonnes you wait two minutes for its wake, or three if you start more
 than 200 metres along the runway; behind a light one, only until it is off the ground. If you are too slow
 onto the runway for one that lands, they take the clearance back and call you again.
+
+The sound of the flight is calculated, not recorded: the engine's revolutions follow the throttle and the speed, as with a fixed
+propeller, and it is softer while somebody speaks. It takes one sound channel on each side, and the radio's voice the others.
 
 To change frequency when told to: read it back, F6, then Space and CHECK IN, which says who and where
 you are and what you are doing. The first words at the foot of the view say what to press. With the

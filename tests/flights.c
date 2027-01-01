@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "core/atc.h"
+#include "core/engine.h"
 #include "core/palette.h"
 #include "core/world.h"
 #include "render/atcview.h"
@@ -15,6 +16,9 @@
 
 static uint8_t frame[SCREEN_W * SCREEN_H];
 static traffic_t traffic;
+static engine_t engine;
+static engine_sound_t sound;
+static int8_t heard[256];
 static uint32_t seed, sum = 5381;
 static long flights, frames;
 
@@ -210,6 +214,10 @@ static void one_flight(const scene_t *s, const airport_t *there, int is_wild, lo
 			atc_draw(frame, &a, &g, &f, menu);
 			panel_update(frame, &f, &nav, 120);
 		}
+		engine_hear(&engine, &f);
+		engine_make(&sound, &engine, heard, sizeof heard);
+		for (k = 0; k < (int)sizeof heard; k++)
+			add((uint8_t)heard[k]);
 		add((uint32_t)f.pos.x);
 		add((uint32_t)f.pos.y);
 		add((uint32_t)f.pos.z);

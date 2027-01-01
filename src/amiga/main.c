@@ -206,6 +206,8 @@ static void fly(const scene_t *scene, int tell, char **aloft)
 	int i;
 	menu_t main_menu;
 	int open = 0;                   /* the GPS is on the screen */
+	int share;                      /* of the processor, for the sound */
+	unsigned long gaps;
 	ULONG drawn = 0, told = 0;
 	ULONG last = timer_ms(), since = last, shown = 0, fps10 = 0, due = 0;
 
@@ -237,6 +239,7 @@ static void fly(const scene_t *scene, int tell, char **aloft)
 		if (input_pressed(KEY_ESC)) {
 			if (!open && !menu) {
 				voice_quiet();
+				sound_quiet();
 				if (!in_menu(&main_menu, scene))
 					break;
 				panel_background(frame);
@@ -288,6 +291,8 @@ static void fly(const scene_t *scene, int tell, char **aloft)
 			y.f.flap_lever++;
 		if (input_pressed(KEY_R) && y.f.flap_lever > 0)
 			y.f.flap_lever--;
+		if (input_pressed(KEY_S))
+			sound_toggle();
 		input_controls(&c);
 		due += now - last;
 		passed = now - last;
@@ -300,6 +305,7 @@ static void fly(const scene_t *scene, int tell, char **aloft)
 		voice_before(&y.atc);
 		atc_update(&y.atc, &y.traffic, &y.gps, scene, &y.f, passed);
 		voice_after(&y.atc);
+		sound_update(&y.f, y.atc.voiced && y.atc.text[0]);
 		gps_read(&nav, &y.gps, scene, &y.f.pos, y.f.cam.heading);
 		if (tell && now - told >= 200) {
 			told = now;
@@ -327,6 +333,8 @@ static void fly(const scene_t *scene, int tell, char **aloft)
 	menu_close(&main_menu);
 	video_close();
 	report(stdout, &t);
+	share = sound_share(&gaps);
+	printf("sound: %d.%d%% of the processor, %lu gaps\n", share / 10, share % 10, gaps);
 	printf("radio: com %ld, vloc %ld, needles %d %.4s, course %lu, ", (long)y.gps.com, (long)y.gps.vloc, nav.kind, nav.name,
 	       (unsigned long)nav.course * 360 >> 16);
 	printf("ended at heading %lu, pitch %ld, %ld feet, %ld knots, %s\n",
@@ -389,7 +397,9 @@ int main(int argc, char **argv)
 
 			plans = plans_open(PLANS_FILE, &missing);
 			voice_open();
+			sound_open();
 			fly(scene, tell, tell && argc == 6 ? argv + 2 : NULL);
+			sound_close();
 			voice_close();
 			plans_close();
 		}
