@@ -101,15 +101,27 @@ def in_parallel(job, todo, chunksize=1):
         return list(pool.map(job, todo, chunksize=chunksize))
 
 
+def strips_of(grid):
+    """Its rows by and by. The country's grids have 650 million points, and NumPy makes numbers of 8 bytes of whatever it looks up
+    or counts: not of all of them at once."""
+    return [slice(k, k + STRIP * N) for k in range(0, len(grid), STRIP * N)]
+
+
+def look_up(table, index):
+    out = np.empty(index.shape, table.dtype)
+    for rows in strips_of(index):
+        out[rows] = table[index[rows]]
+    return out
+
+
 def read_strip(k):
-    """A band of the height and land cover grids, south first."""
+    """A band of the height and land cover grids, south first: into the region's."""
     r0, r1 = k * STRIP * N, min((k + 1) * STRIP * N, region.shape[0])
     west, south = region.west - STEP / 2, region.south + r0 * STEP - STEP / 2       # grid points are pixel centres
     east, north = west + region.shape[1] * STEP, south + (r1 - r0) * STEP
-    out = []
-    for paths, how, dtype in ((region.dem, rasterio.warp.Resampling.bilinear, np.float32),
-                              (region.land, rasterio.warp.Resampling.mode, np.uint8)):
-        band = np.zeros((r1 - r0, region.shape[1]), dtype)
+    for paths, how, grid in ((region.dem, rasterio.warp.Resampling.bilinear, region.height),
+                             (region.land, rasterio.warp.Resampling.mode, region.cover)):
+        band = grid[r0:r1]
         # in parts, as the sources' own north is not everywhere up
         for c0 in range(0, region.shape[1], STRIP * N):
             c1 = min(c0 + STRIP * N, region.shape[1])
@@ -120,12 +132,10 @@ def read_strip(k):
                     and q.bounds.bottom < lonlat[3] and q.bounds.top > lonlat[1]]
             if near:
                 data, src = rasterio.merge.merge(near, bounds=lonlat)
-                part = np.zeros((r1 - r0, c1 - c0), dtype)
+                part = np.zeros((r1 - r0, c1 - c0), grid.dtype)
                 rasterio.warp.reproject(data[0], part, src_transform=src, src_crs=sources[0].crs, dst_crs=region.crs,
                                         dst_transform=rasterio.transform.from_origin(box[0], north, STEP, STEP), resampling=how)
                 band[:, c0:c1] = part[::-1]
-        out.append(band)
-    return r0, *out
 
 
 def blur_strip(at):
@@ -186,10 +196,7 @@ class Region:
         strips = range(math.ceil(self.shape[0] / (STRIP * N)))
         self.height, self.cover = np.zeros(self.shape, np.float32), np.zeros(self.shape, np.uint8)
         with ThreadPoolExecutor(8) as pool:                 # GDAL does not bear being forked on a Mac
-            bands = pool.map(read_strip, strips)
-        for r0, height, cover in bands:
-            self.height[r0:r0 + len(height)] = height
-            self.cover[r0:r0 + len(cover)] = cover
+            list(pool.map(read_strip, strips))
         self.level_water()
         self.blurred = [np.zeros(self.shape, np.uint8) for _ in range(LODS)]
         for lod, r0, part in in_parallel(blur_strip, [(l, k) for l in range(LODS) for k in strips]):
@@ -218,21 +225,22 @@ class Region:
         """Flatten lakes, and put the sea at 0."""
         self.wet = wet = (self.cover == WATER) | (self.cover == 0)
         label, count = ndimage.label(wet)
-        cells = np.bincount(label.ravel(), minlength=count + 1)
+        cells = sum(np.bincount(label[rows].ravel(), minlength=count + 1) for rows in strips_of(label))
         cells[0] = 0
         area = cells * (STEP * STEP / 1e6)
         level = np.zeros(count + 1, np.float32)
         inland = (area > 0) & (area < 1000)                 # the largest is the sea, which needs no looking at
-        at = inland[label]
+        at = look_up(inland, label)
         which, high = label[at], self.height[at]
         order = np.lexsort((high, which))
         which, high = which[order], high[order]
         ids, first, n = np.unique(which, return_index=True, return_counts=True)
         level[ids] = (high[first + (n - 1) // 2] + high[first + n // 2]) / 2
         level[(area > 10) & (level < 3)] = 0
-        self.kept = sum((area >= least).astype(np.uint8) for least in LAKE_KM2)[label]      # at how many levels it is shown
+        self.kept = look_up(sum((area >= least).astype(np.uint8) for least in LAKE_KM2), label)     # at how many levels it is shown
         np.maximum(self.height, 1, out=self.height)
-        self.height[wet] = level[label[wet]]
+        for rows in strips_of(wet):
+            self.height[rows][wet[rows]] = level[label[rows][wet[rows]]]
 
     def at(self, grid, x, y):
         """Bilinear."""
