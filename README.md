@@ -1,4 +1,4 @@
-# AmiFS
+# Amiga Fight Simulator
 
 An open world civil flight simulator for accelerated Amigas (68030 at 50MHz and up, AGA),
 to be built from real-world scenery and navigation data. GPL v2 or later, see `COPYING`.
